@@ -1709,3 +1709,91 @@ LEDGER CLOSE - 20261130-admin-catalog-save-repair (batch 30)
 **Not changed**: the `outlet` field is no longer written on a DISH (the live catalog has no such field and nothing reads it; categories keep theirs). The dish/category/combo SHAPES are unchanged from the pre-2026-11-09 contract, so the customer app, the bot and the reports read them exactly as before.
 
 **Next**: the AI phone-agent personas still need OpenRouter credit (~$10) to run; dispatch ONE at a time (`MAX_TURNS` 20-25, `MAX_OUTPUT_TOKENS` 1200, `inclusionai/ling-3.0-flash-vl`), Admin first (`briefs/foodhubbie-admin-mobile.md`, `web_url=https://app.foodhubbie.in/demo`) then the customer app (`briefs/foodhubbie-customer-app-mobile.md`, `web_url=https://menu.foodhubbie.in/?b=foodhubbie-demo&o=demo`).
+
+LEDGER CLOSE - 20261130-signup-page-was-dead-and-guard-repairs (batch 31)
+
+**P0 - the PUBLIC SIGNUP PAGE WAS DEAD (live, customer-facing).** While repairing the
+failing test guards (below) the signup guard showed "mismatched passwords show inline
+error" FAILING. Cause: commit `855641b` ("feat(customer app): direct admin login from
+website signup") added TWO STATIC `import` statements to the inline `<script>` of
+`website/signup.html` - a CLASSIC script. A static import in a classic script is a
+PARSE ERROR, so the WHOLE inline block never ran. Live proof (Chromium against
+https://foodhubbie.in/signup, before the fix):
+`pageerror: Cannot use import statement outside a module`; the radio cards did not
+respond (`.selected` count 1 -> 1 after a click); a mismatched password produced NO
+inline error and NO status text. Every field, the plan/WhatsApp cards, the validation
+and the whole submit handler were dead - the page looked perfect and did nothing.
+The form's `required` attributes were the only thing still working (native browser
+bubbles), so a visitor saw "this site is broken" with no error of ours.
+
+**Fix** (`website/signup.html`): the one-time Admin login token is now written over the
+RTDB REST API (`PUT /loginTokens/<id>.json`) - the same call style the page already
+uses for `onboardingRequests` - so the page needs NO Firebase Database SDK at all.
+The SDK was the only reason for the import; it also needed a WebSocket, which the
+website CSP does not allow (`connect-src` has no `wss://*.firebaseio.com`), so the
+token write could never have worked either. The token id now comes from
+`crypto.randomUUID()` (32 hex chars) with a `crypto.getRandomValues` fallback: the old
+`Math.random().toString(36).substring(2,18)` pair produced ids SHORTER than the 32
+characters the rules require whenever `Math.random()` returned a small number
+(~1% of signups), so those token writes were silently rejected by the rules.
+New guard `tests/classic-script-import.check.cjs` (dependency-free, CI step
+`test:classic-script`) scans every HTML page of website/Admin/SupremeAdmin/menu/
+rider-app for a static `import`/`export` inside a classic `<script>` (and for a
+classic `<script src>` that loads a module file) - the whole estate is clean now.
+`tests/signup-onboarding.check.mjs` also asserts the token write happens exactly once.
+
+**Live verification after deploy** (`firebase deploy --only hosting:website
+--project foodhubbie-10`): 0 page errors, the radio cards respond (`.selected` 1 -> 2),
+the validation shows "Passwords do not match." and "Please accept the policies to
+continue.", and the submit handler reaches Firebase Auth (1 identitytoolkit call) and
+reports an honest failure when Auth is unreachable ("We could not reach the sign-in
+service. Check your connection and press Retry.") with NO onboarding request written.
+Side-effect free: the Auth call was blocked on purpose, so no account was created.
+
+**Menu toast fix (customer app).** `menu/js/ui.js showToast` queued an ERROR behind the
+toast on screen, so it appeared only after that toast's whole life (5 s for an error).
+A user who typed a wrong link code and pressed the button saw NOTHING happen for 5
+seconds and thought the button was dead. An error now PREEMPTS the message on screen
+(timer cleared, error unshifted, shown at once); the older, less urgent message is
+dropped. Guard: `tests/menu-cart-refresh.check.cjs` pins the behaviour.
+
+**Guard repairs (5 long-failing guards were pointing at code that had MOVED).** All
+60 dependency-free guards pass now (`run-all-guards.cjs`): 60 guards, 0 failing.
+- `tests/customer-profile.check.mjs`: expected the pre-hardening `appMode` rule for
+  `pushSubscriptions` (the device-bound rule of 2026-11-15 is correct) and the loyalty
+  maths inside `bot/index.js` (it moved to the socket-free `bot/loyalty-engine.js` in
+  batch 23g). Now it asserts the DEVICE-bound rule and the engine.
+- `tests/chat-bot-liveness.check.mjs`: the delivered ticks moved from `isBot` to
+  `isOut` when WhatsApp Business App replies were added (an app reply is outgoing and
+  delivered); the guard now pins the pending/non-pending branch.
+- `tests/admin-wallet-checklist.check.mjs`: the promo engine moved out of
+  `bot/promotions.js` into `bot/promotions-engine.js` (batch 23q); the guard follows it.
+- `tests/payment-sync.check.cjs`: `resurrectRewardTender` moved into the loyalty engine.
+- `tests/admin-scope-rules.check.cjs`: the cake owner and the e2e manager admin records
+  NO LONGER EXIST (both tenants were decommissioned on purpose), so those two probes
+  are SKIPPED, not failed - the other 23 probes still run.
+- `tests/direct-mode.check.mjs`: the in-memory RTDB stub lacked the query modifiers
+  (`query/orderByChild/limitToLast/...`) and the redemption-confirmation step, so every
+  scenario failed; now ALL PASSED.
+- `bot/redeem.js`: the `child_added` listener now RETURNS its promise. Firebase ignores
+  the return value, so production is unchanged, but a caller (and the test fake) can
+  await the redemption instead of racing it.
+
+**Still open (owner decision, not changed here):** the direct-Admin-login feature
+writes the applicant's PLAINTEXT PASSWORD into `loginTokens/{id}` for 5 minutes, and
+the rules allow an unauthenticated READ of that node for anyone who knows the id. That
+contradicts the standing decision "signup never writes a password" (2026-11-07). It is
+a later, deliberate feature ("direct admin login from website signup"), so it was left
+working rather than silently removed - but it should be replaced by a short-lived
+Firebase custom token (a Cloud Function minting it for the uid) before it carries real
+customers.
+
+**Harness (mobile-agent-testers) - the reason no report ever existed.** The web
+runner's `--allowedTools` had no `Write(./results/**)` (the iOS runner has it), so the
+web agent could only EDIT files - and Edit cannot CREATE one. `AGENT_BRIEF.md` tells the
+agent to write `results/<persona>/report.md` and `findings.json` with the Write tool,
+so in web mode EVERY run ended with no report at all, whatever the credit did. The
+allowlist now matches the iOS runner, both Foodhubbie briefs tell the agent to use the
+Write tool and not to waste turns on shell commands that are blocked anyway, and the
+briefs now demand the report after the THIRD screenshot (a session can be cut off at
+any moment). Harness commits `1efa3a9` (+ `df0c7c1`).
