@@ -1850,3 +1850,56 @@ request that carries BOTH a real PNG and a tool schema, and prints
 call a tool can never drive the agent, so the probe finds out in 5 requests
 (the daily free quota is 50) instead of a whole wasted session. The dispatch
 that follows uses the winner with `MAX_TURNS=10` (one turn = one request).
+
+LEDGER CLOSE - 20261130-admin-dish-name-not-cut (batch 33)
+
+**The Admin catalog cut the dish name to one line on a phone.** After the
+customer app got the same fix (batch 32), the same clipped-text sweep was run
+across every Admin tab at 320px and 390px in the LIVE demo. It found four
+catalog cards reading "Spicy Twist Loaded Piz...", "Crunchy Aloo Tikki Burg...",
+"Tandoori Paneer Pizza" and "Veggie Lover Sandwich" - the name was cut with an
+ellipsis and the card carried NO `title` attribute, so the full name was
+unreachable on the phone.
+
+**Root cause**: `Admin/style.css:1434` draws `.dish-info h4` as ONE line
+(`white-space:nowrap; overflow:hidden; text-overflow:ellipsis`). The
+admin-overrides file inherits it. (The customer app had its own copy of the same
+one-line rule, which batch 32 fixed.)
+
+**Fix**
+- `Admin/mobile-overrides.css` - a new "CLIPPING FLOOR" block: on a phone the
+  dish name wraps to TWO lines and stops there (`display:-webkit-box;
+  -webkit-line-clamp:2; -webkit-box-orient:vertical` + `word-break:break-word`).
+  The card grid is content-sized, so the extra line does not break the layout.
+- `Admin/js/features/catalog.js` - the catalog card now carries the full name
+  in a `title` attribute, so even a 3-line name is recoverable.
+- `Admin/index.html` `mobile-overrides.css?v=5.4.28`, `Admin/sw.js` shell
+  `foodhubbie-erp-shell-v5.12.85` + the matching precache URL.
+
+**Verified on the deployed demo** (`https://app.foodhubbie.in/demo`, 320px and
+390px, all 23 tabs, real Chromium): ZERO hard cuts (an element with
+`overflow:hidden` and NO line-clamp whose text is cut mid-line) on every tab;
+the catalog tab's 4 cut names are gone; "Spicy Twist Loaded Pizza" renders on
+2 lines (28px = 2 x 13.8px) and is not cut; 0 page errors.
+Guard: `tests/admin-mobile-legibility.check.cjs` now pins the 2-line clamp on
+`.dish-info h4` and the `title` attribute on the catalog card (14 checks).
+
+**The sweep itself had to be corrected first.** Its naive rule
+("`overflow:hidden` and the content is bigger than the box" = a cut text) flags
+every intentional `-webkit-line-clamp` box, because Chrome reports the
+UNCLAMPED scrollHeight for a clamped box. That produced a false positive on the
+dashboard's priority card (`.items-summary`, a deliberate 2-line summary that
+renders cleanly at 54px = 2 x 18px, with the full item list one tap away in the
+order drawer). The sweep now grades three ways - `hard` (a real cut, the only
+grade that is a defect), `clamped` (an intentional clean truncation) and
+`ellipsis` (a clean single-line truncation) - and only `hard` counts.
+
+**What the sweep checked and did NOT find (so these are not defects):**
+- the dashboard priority card's item summary is clamped to 2 lines by design
+  (clean truncation, full list in the drawer);
+- the customer-address line and the chat message previews are single-line
+  ellipses by design (clean truncations);
+- the inventory tab's 12 clamped entries are the dashboard priority cards that
+  stay in the DOM - not a second clipping bug;
+- the cart's PLACE ORDER button sits 22px below the fold at 320px, but the
+  screen scrolls and the button is fully visible and tappable after one scroll.
