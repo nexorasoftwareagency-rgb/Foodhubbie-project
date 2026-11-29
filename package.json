@@ -24,6 +24,7 @@
     "test:notify-composer": "node tests/notify-composer.check.mjs",
     "test:menu-cart": "node tests/menu-cart-refresh.check.cjs",
     "test:menu-price": "node tests/menu-price-default.check.cjs",
+    "test:menu-mobile": "node tests/menu-mobile-legibility.check.cjs",
     "test:menu-legacy-qr": "node tests/menu-legacy-qr.check.cjs",
     "test:pin": "node tests/pin-crypto.check.mjs",
     "test:onboarding": "node tests/auto-onboarding.check.cjs",

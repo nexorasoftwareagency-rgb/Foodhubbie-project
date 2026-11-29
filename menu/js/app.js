@@ -832,7 +832,6 @@ function _renderComboOffers() {
             <div class="combo-card-img">
                 <div class="combo-img-frame">${c.image && /^(https?:|data:image\/)/.test(c.image) ? `<img src="${esc(c.image)}" alt="${esc(c.name)}">` : `<div class="combo-placeholder">🏷️</div>`}</div>
                 <div class="combo-img-scrim"></div>
-                <span class="combo-img-off">${d.disc}</span>
                 <span class="${_comboVegMark(c)}" aria-label="${_comboVegMark(c) === 'combo-veg' ? 'Veg' : 'Non-Veg'}"></span>
                 <button class="combo-fab" data-action="addCombo" data-id="${c.id}" aria-label="Add ${esc(c.name)} to cart">ADD</button>
             </div>

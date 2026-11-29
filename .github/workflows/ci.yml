@@ -62,6 +62,9 @@ jobs:
       - name: Menu dish-price guard (card price == sheet default, 16px text fields)
         run: node tests/menu-price-default.check.cjs
 
+      - name: Menu mobile legibility guard (12px text floor, 24px tap targets)
+        run: node tests/menu-mobile-legibility.check.cjs
+
       - name: Legacy QR guard (outlet→business fallback + honest outdated-QR fail)
         run: node tests/menu-legacy-qr.check.cjs
 
