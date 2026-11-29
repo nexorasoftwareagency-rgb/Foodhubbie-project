@@ -121,7 +121,22 @@ export async function addCategory() {
             btn.innerHTML = '<span class="spinner-sm"></span> Processing...';
         }
 
-        // Push category first to get catId
+        // Collect the add-ons and the sort order BEFORE the write. They used
+        // to be read AFTER the push, so `order` / `addons` were still in their
+        // temporal dead zone inside the payload and every Add Category threw
+        // "Cannot access 'order' before initialization".
+        const addons = {};
+        document.querySelectorAll('#categoryAddonsList .addon-row-small').forEach(row => {
+            const inputs = row.querySelectorAll('input');
+            if (inputs[0].value && inputs[1].value) {
+                addons[inputs[0].value] = Number(inputs[1].value);
+            }
+        });
+
+        const orderInput = document.getElementById('newCatOrder');
+        const order = parseInt(orderInput?.value) || 0;
+
+        // Push category first to get catId (the upload path is keyed by id)
         const newCatRef = await push(Outlet.ref('categories'), {
             name: name,
             image: "",
@@ -142,24 +157,6 @@ export async function addCategory() {
             // Update category with image URL
             await update(child(Outlet.ref('categories'), catId), { image: imageUrl });
         }
-
-        const addons = {};
-        document.querySelectorAll('#categoryAddonsList .addon-row-small').forEach(row => {
-            const inputs = row.querySelectorAll('input');
-            if (inputs[0].value && inputs[1].value) {
-                addons[inputs[0].value] = Number(inputs[1].value);
-            }
-        });
-
-        const orderInput = document.getElementById('newCatOrder');
-        const order = parseInt(orderInput?.value) || 0;
-
-        // Update category with order and addons (image already set above)
-        await update(child(Outlet.ref('categories'), catId), {
-            name: name,
-            order: order,
-            addons: Object.keys(addons).length > 0 ? addons : null
-        });
 
         await mirrorToMenuBank(db, ref, set, 'categories', {
             name: name,
@@ -356,83 +353,126 @@ export async function saveDish() {
         return showToast("Error: Current outlet context is missing. Please refresh or select an outlet first.", "error");
     }
 
-    const newName = document.getElementById('dishName').value;
+    const newName = document.getElementById('dishName').value.trim();
     const newPrice = document.getElementById('dishPriceBase').value;
     const newCat = document.getElementById('dishCategory').value;
     const file = document.getElementById('dishFile').files[0];
 
     document.querySelectorAll('#dishModal .form-input').forEach(el => el.classList.remove('error', 'valid'));
-    if (!newName) { document.getElementById('dishName').classList.add('error'); return; }
-    if (!newCat) { document.getElementById('dishCategory').classList.add('error'); return; }
-    if (!newPrice) { document.getElementById('dishPriceBase').classList.add('error'); return; }
+    // Flag EVERY missing required field and move the caret to the first one.
+    // Flagging one field at a time left the other blanks unmarked, and with
+    // no focus the modal looked like it had done nothing at all.
+    let firstInvalid = null;
+    const flag = (id) => {
+        const el = document.getElementById(id);
+        el.classList.add('error');
+        if (!firstInvalid) firstInvalid = el;
+    };
+    if (!newName) flag('dishName');
+    if (!newCat) flag('dishCategory');
+    if (!newPrice) flag('dishPriceBase');
+    if (firstInvalid) { firstInvalid.focus(); return; }
 
-    const saveBtn = document.getElementById('btnDishSave');
-    saveBtn.disabled = true;
-    saveBtn.textContent = 'Saving...';
+    // The whole dish record. It used to be written only when a photo was
+    // picked, and it never carried the size variants, the add-ons or the
+    // veg flag - so a dish added without a photo was silently NOT saved and
+    // a dish added with one lost its prices.
+    const sizes = {};
+    document.querySelectorAll('#sizesContainer .size-row').forEach(row => {
+        const inputs = row.querySelectorAll('input');
+        if (inputs[0].value && inputs[1].value) {
+            sizes[inputs[0].value] = Number(inputs[1].value);
+        }
+    });
+    const addons = {};
+    document.querySelectorAll('#addonsContainer .addon-row').forEach(row => {
+        const inputs = row.querySelectorAll('input');
+        if (inputs[0].value && inputs[1].value) {
+            addons[inputs[0].value] = Number(inputs[1].value);
+        }
+    });
 
+    const data = {
+        name: newName,
+        category: newCat,
+        price: Number(newPrice) || 0,
+        image: document.getElementById('dishImage').value || '',
+        stock: true,
+        order: parseInt(document.getElementById('dishOrder')?.value) || 0,
+        sizes: Object.keys(sizes).length > 0 ? sizes : null,
+        addons: Object.keys(addons).length > 0 ? addons : null,
+        veg: document.getElementById('dishVeg').value !== 'nonveg',
+    };
+
+    const dishesRef = Outlet.ref('dishes');
+    const saveBtn = document.getElementById('saveDishBtn');
+    const statusLabel = document.getElementById('uploadStatus');
+    const originalBtnHtml = saveBtn?.innerHTML;
+    let pushedKey = null;
     try {
         isProcessingDish = true;
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<span class="spinner-sm"></span> Saving...';
+        }
 
-        let imageUrl = document.getElementById('dishImage').value;
-
-        if (file) {
-            const bid = BUSINESS_ID();
-            const oid = Outlet.current;
-
-            // Delete old image if editing
-            if (state.editingDishId && imageUrl) {
-                await deleteImage(imageUrl);
-            }
-
-            // Push new dish first to get dishId
-            let dishId = state.editingDishId;
-            if (!dishId) {
-                const newRef = await push(dishesRef, {
-                    name: newName,
-                    category: newCat,
-                    price: Number(newPrice) || 0,
-                    stock: true,
-                    order: 0,
-                    outlet: (window.currentOutlet || 'pizza').toLowerCase(),
+        if (state.editingDishId) {
+            await update(child(dishesRef, state.editingDishId), data);
+            if (file) {
+                if (statusLabel) statusLabel.classList.remove('hidden');
+                const oldImage = document.getElementById('dishImage').value;
+                const newUrl = await uploadImage(file, {
+                    bid: BUSINESS_ID(),
+                    oid: Outlet.current,
+                    type: 'dish',
+                    id: state.editingDishId,
                 });
-                dishId = newRef.key;
+                await update(child(dishesRef, state.editingDishId), { image: newUrl });
+                data.image = newUrl;
+                // The old object is deleted only AFTER the new one landed, so a
+                // failed upload can never leave the dish pointing at nothing.
+                if (oldImage && oldImage !== newUrl) {
+                    deleteImage(oldImage).catch(err => console.warn('[Catalog] Old image deletion failed:', err));
+                }
             }
-
-            // Upload image to Storage
-            imageUrl = await uploadImage(file, {
-                bid,
-                oid,
-                type: 'dish',
-                id: dishId,
-            });
-
-            // Update dish with image URL
-            await update(child(dishesRef, dishId), { image: imageUrl });
-        }
-
-        if (!state.editingDishId) {
-            // Already pushed above with dishId and image
+            logAudit('Catalog', `Updated Dish: ${newName}`, state.editingDishId);
         } else {
-            const updateData = {
-                name: newName,
-                category: newCat,
-                price: Number(newPrice) || 0,
-            };
-            if (file && imageUrl) {
-                updateData.image = imageUrl;
+            const newRef = await push(dishesRef, data);
+            pushedKey = newRef.key;
+            if (file) {
+                if (statusLabel) statusLabel.classList.remove('hidden');
+                try {
+                    const newUrl = await uploadImage(file, {
+                        bid: BUSINESS_ID(),
+                        oid: Outlet.current,
+                        type: 'dish',
+                        id: pushedKey,
+                    });
+                    await update(child(dishesRef, pushedKey), { image: newUrl });
+                    data.image = newUrl;
+                } catch (uploadErr) {
+                    // A half-written dish is worse than no dish: remove it.
+                    await remove(child(dishesRef, pushedKey)).catch(() => {});
+                    pushedKey = null;
+                    throw uploadErr;
+                }
             }
-            await update(child(dishesRef, state.editingDishId), updateData);
+            logAudit('Catalog', `Added New Dish: ${newName}`, pushedKey);
         }
+
+        await mirrorToMenuBank(db, ref, set, 'dishes', data, _bankSource());
 
         hideDishModal();
         loadMenu();
     } catch (e) {
+        console.error('[Catalog] Save failed:', e);
         showToast("Error: " + e.message, "error");
     } finally {
         isProcessingDish = false;
+        if (statusLabel) statusLabel.classList.add('hidden');
         if (saveBtn) {
             saveBtn.disabled = false;
-            saveBtn.textContent = saveBtn.dataset.originalText || "Save Dish";
+            saveBtn.innerHTML = originalBtnHtml || 'Save Dish';
         }
     }
 }
@@ -1764,15 +1804,16 @@ export async function showComboModal(comboId = null) {
             saveBtn.disabled = true;
             saveBtn.innerHTML = '<span class="spinner-sm"></span> Saving...';
             let image = combo?.image || null;
+            // `comboIdLocal` used to be declared INSIDE the `if (draft.file)`
+            // block and read below it, so saving a combo without a photo
+            // threw "comboIdLocal is not defined" and nothing was saved.
+            let comboIdLocal = comboId;
+            let pushedCombo = false;
             if (draft.file) {
                 const bid = BUSINESS_ID();
                 const oid = Outlet.current;
 
-                // Delete old image if editing
-                if (combo?.image) await deleteImage(combo.image);
-
-                // Push new combo first to get comboId
-                let comboIdLocal = comboId;
+                // Push new combo first to get comboId (the upload path is keyed by id)
                 if (!comboIdLocal) {
                     const newRef = await push(Outlet.ref('combos'), {
                         name: draft.name,
@@ -1786,18 +1827,26 @@ export async function showComboModal(comboId = null) {
                         outlet: (window.currentOutlet || 'pizza').toLowerCase(),
                     });
                     comboIdLocal = newRef.key;
+                    pushedCombo = true;
                 }
 
                 // Upload image to Storage
-                image = await uploadImage(draft.file, {
-                    bid,
-                    oid,
-                    type: 'combo',
-                    id: comboIdLocal,
-                });
-
-                // Update combo with image URL
-                await update(Outlet.ref(`combos/${comboIdLocal}`), { image: image });
+                try {
+                    image = await uploadImage(draft.file, {
+                        bid,
+                        oid,
+                        type: 'combo',
+                        id: comboIdLocal,
+                    });
+                } catch (uploadErr) {
+                    // A half-written combo is worse than no combo: remove it.
+                    if (pushedCombo) await remove(Outlet.ref(`combos/${comboIdLocal}`)).catch(() => {});
+                    throw uploadErr;
+                }
+                // The old object goes only AFTER the new one landed.
+                if (combo?.image && combo.image !== image) {
+                    deleteImage(combo.image).catch(err => console.warn('[Combos] Old image deletion failed:', err));
+                }
             }
             const payload = {
                 name: draft.name,

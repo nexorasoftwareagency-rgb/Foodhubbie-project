@@ -160,6 +160,25 @@ await t('+ New category: validates, saves the same record as the drawer, selects
     await page.close();
 });
 
+await t('the category drawer saves the record (the add-on/order fields are read BEFORE the write)', async () => {
+    const page = await open();
+    // The drawer is closed in this harness, so the inputs are hidden - fill
+    // them directly (the save reads the DOM values either way).
+    await page.evaluate(() => {
+        document.getElementById('newCatName').value = 'Pizzas';
+        document.getElementById('newCatOrder').value = '3';
+    });
+    await page.evaluate(() => window.__cat.addCategory());
+    await page.waitForFunction(() => Object.keys(window.__store.businesses.b1.outlets.o1.categories || {}).length === 1, null, { timeout: 5000 });
+    const rec = await page.evaluate(() => Object.values(window.__store.businesses.b1.outlets.o1.categories)[0]);
+    assert.equal(rec.name, 'Pizzas');
+    assert.equal(rec.order, 3, 'the sort order must reach the record');
+    assert.equal(rec.addons, null);
+    assert.equal(rec.outlet, 'o1');
+    assert.deepEqual(page.__errors || [], [], 'the category drawer must not throw');
+    await page.close();
+});
+
 await t('dish save still stores the same fields; live preview follows what is typed', async () => {
     const page = await open(); await openDish(page);
     await page.click('#btnDishNewCat'); await page.fill('#dishNewCatName', 'Pizzas'); await page.click('#btnDishNewCatSave');

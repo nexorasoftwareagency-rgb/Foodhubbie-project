@@ -1679,3 +1679,33 @@ LEDGER CLOSE - 20261129-admin-phone-legibility-overflow (batch 29)
 **Not changed (deliberate)**: qty steppers 38x38, the topbar back 34x34, the cart button 38x38 (a separate tap-target pass), the demo banner's step-aside while a chat conversation is open, the Admin sidebar footer geometry, the menu topbar wrapping a long store name. The `orders/$orderId` anonymous QR-read question stays an OWNER decision - no rule was changed.
 
 **Next**: the AI phone-agent personas still need OpenRouter credit (~$10) to run; dispatch ONE at a time (`MAX_TURNS` 20-25, `MAX_OUTPUT_TOKENS` 1200, `inclusionai/ling-3.0-flash-vl`), Admin first (`briefs/foodhubbie-admin-mobile.md`, `web_url=https://app.foodhubbie.in/demo`) then the customer app (`briefs/foodhubbie-customer-app-mobile.md`, `web_url=https://menu.foodhubbie.in/?b=foodhubbie-demo&o=demo`).
+
+LEDGER CLOSE - 20261130-admin-catalog-save-repair (batch 30)
+
+**Scope**: Admin Menu / Categories / Combos WRITE paths. Tier 1 (a broken save path = data loss / a restaurant cannot add a product). Public demo tenant only (`foodhubbie-demo`/`demo`, fake data, re-seeded nightly). No rules change, no money path, no EC2 change.
+
+**How it was found**: the regression sweep after batch 29 ran `tests/admin-add-flow.browser.mjs`, which had been failing for THREE WEEKS. The same failure reproduces on `ebd540a` (the pre-batch-29 HEAD) in a clean worktree, so this is **not** a batch-29 regression - it is a live production bug that sat there since **2026-11-09**, the day commit `8d8c653` ("image storage with WebP conversion") rewrote `Admin/js/features/catalog.js` to move the media to Cloud Storage.
+
+**The three broken paths** (all three meant a restaurant CANNOT add a product from the Admin):
+1. **`addCategory()` - the category drawer never saved.** The rewrite moved the `push()` ABOVE the lines that read the form, so the payload touched `order` and `addons` while they were still in their temporal dead zone: every Add Category threw `Cannot access 'order' before initialization` and landed in the catch as "Operation failed".
+2. **`saveDish()` - the dish form never saved.** Three faults in one function: it looked up `btnDishSave` while the markup says `saveDishBtn` (TypeError on the first line of the save); it used a `dishesRef` the same commit had deleted (ReferenceError); and it wrote the record ONLY inside `if (file)`, so **a dish added without a photo was silently never written** - and when a photo WAS picked, the payload lost the size variants, the add-ons and the veg flag. The audit row and the Menu Bank mirror were dropped too.
+3. **The combo wizard never saved an image-less combo.** `comboIdLocal` was declared inside the `if (draft.file)` block and read below it, so "Publish Combo" without a photo threw `comboIdLocal is not defined`. It also deleted the old photo BEFORE the upload, so a failed upload left the record pointing at a deleted object.
+
+**Shipped**:
+- `Admin/js/features/catalog.js` -
+  - `addCategory()`: the add-ons and the sort order are read BEFORE the write; the record is pushed once with the whole payload and only the image is patched afterwards.
+  - `saveDish()`: the real button (`saveDishBtn`), its own `dishesRef`, and a COMPLETE payload (`name, category, price, image, stock, order, sizes, addons, veg` - the same shape the live catalog uses). The record is written with or without a photo; a failed upload removes the half-written new dish; the old object is deleted only AFTER the new one landed; the audit row and the Menu Bank mirror are back.
+  - the combo wizard: `comboIdLocal` is hoisted out of the `if (draft.file)` block, a failed upload removes the half-written combo, and the old photo is deleted after the new one landed.
+  - the validation now flags EVERY missing required field and moves the caret to the first one (it used to flag one field and return, and the other blanks stayed unmarked with no focus - the modal looked like it had done nothing).
+- `Admin/sw.js` - shell `foodhubbie-erp-shell-v5.12.84`.
+- `tests/admin-catalog-save.check.cjs` (NEW, 24 static checks, CI) - pins the declaration order in `addCategory`, the button id and the payload fields in `saveDish`, the "not only when a photo was picked" rule, the delete-after-upload rule, `comboIdLocal`'s scope and the markup/code agreement. Wired into `package.json` (`test:admin-catalog-save`) + `.github/workflows/ci.yml`.
+- `tests/admin-add-flow.browser.mjs` - a new browser check for the category-drawer save (the path that had NO coverage, which is why it broke silently for three weeks).
+
+**Verified**:
+- Local: `node --check` OK; `admin-catalog-save` 24/24 (and the guard FAILS on the old file with "addCategory must read the category add-ons BEFORE the write"); `admin-add-flow` 12/12 (it was 10/12); `tools/build.mjs --admin` exit 0; encoding OK.
+- **Live on the public demo** (`https://app.foodhubbie.in/demo`, the real deployed bundle): a **dish added without a photo** landed with its price, veg flag, stock flag and category; a **category added through the drawer** landed with its sort order; a **combo published without a photo** landed with its items and its 10% discount. Every fixture was deleted again and the dishes / categories / combos nodes and both Menu Bank mirrors were checked back to their original keys. 0 page or console errors.
+- A repo-wide sweep for the same BUG CLASS (`getElementById('<id>')` used without a null guard where the id is not in `Admin/index.html`) now reports **zero** real hits - the catalog's `btnDishSave` was the only one (the single remaining hit, `#loyalty-new-type`, is created at runtime by `loyalty-view.js`).
+
+**Not changed**: the `outlet` field is no longer written on a DISH (the live catalog has no such field and nothing reads it; categories keep theirs). The dish/category/combo SHAPES are unchanged from the pre-2026-11-09 contract, so the customer app, the bot and the reports read them exactly as before.
+
+**Next**: the AI phone-agent personas still need OpenRouter credit (~$10) to run; dispatch ONE at a time (`MAX_TURNS` 20-25, `MAX_OUTPUT_TOKENS` 1200, `inclusionai/ling-3.0-flash-vl`), Admin first (`briefs/foodhubbie-admin-mobile.md`, `web_url=https://app.foodhubbie.in/demo`) then the customer app (`briefs/foodhubbie-customer-app-mobile.md`, `web_url=https://menu.foodhubbie.in/?b=foodhubbie-demo&o=demo`).
