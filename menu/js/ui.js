@@ -5,6 +5,7 @@
  */
 import { formatOrderId } from './order.js';
 import { computeOrderTotals, round2 } from '../shared/money-math.js';
+import { dishPrice } from '../shared/dish-pricing.js';
 
 export function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -338,12 +339,15 @@ export function renderDishList(dishes, { searchTerm, activeCategoryName }, onOpe
     list.textContent = '';
     list.insertAdjacentHTML('beforeend', dishes.map(d => {
         const vegLabel = d.veg === false ? 'Non-Veg' : 'Veg';
-        const ariaLabel = `${esc(d.name)} ${d.category ? `(${esc(d.category)})` : ''} - ${fmtMoney(d.price)} - ${vegLabel}`;
+        // The card quotes the CHEAPEST size ("from ₹X") — the same number the
+        // customise sheet opens on, so the price never jumps on tap.
+        const price = dishPrice(d);
+        const ariaLabel = `${esc(d.name)} ${d.category ? `(${esc(d.category)})` : ''} - ${fmtMoney(price)} - ${vegLabel}`;
         return `
         <button class="dish-card" data-dish-id="${esc(d.id)}" aria-label="${ariaLabel}" tabindex="0">
             <div class="dish-visual">
                 <img src="${esc(d.image || '')}" alt="${esc(d.name)}" loading="lazy" onerror="this.style.visibility='hidden'">
-                <div class="dish-overlay"><span class="price-chip">${fmtMoney(d.price)}</span></div>
+                <div class="dish-overlay"><span class="price-chip">${fmtMoney(price)}</span></div>
                 <span class="${d.veg === false ? 'combo-nonveg' : 'combo-veg'}" aria-label="${vegLabel}"></span>
             </div>
             <div class="dish-content">

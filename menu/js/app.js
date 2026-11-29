@@ -12,6 +12,7 @@ import * as UI from './ui.js';
 import { haptic } from './ui.js';
 import { esc } from './ui.js';
 import { comboPriceTotal, bakeComboUnitPrices, isComboActive } from '../../shared/combo-math.js';
+import { normalizeSizes, defaultSize, dishPrice } from '../shared/dish-pricing.js';
 import { initAppCheckout, openCheckout, cancelAppOrder } from './app-checkout.js';
 import { ensureDeviceAccess, renderOrdersTab, renderLoyaltyTab, openAccountTab, signInWithPhone, isSignedIn, initCustomer, maybeStartOnboarding, renderCustomerPromotions, rememberIdentity, getProfile, openNotificationsTab } from './customer.js';
 import { promptInstall, isInstalled, isIOS } from './pwa-install.js';
@@ -826,9 +827,6 @@ function _renderComboOffers() {
     grid.innerHTML = combos.map(c => {
         const d = _comboData(c);
         const dishNames = d.entries.map(e => `${e.dish.name} x${e.qty}`).join(', ');
-        // Cross-sell: dishes not in combo, limit 2
-        const comboDishIds = new Set(d.entries.map(e => e.dish.id));
-        const crossSell = M.dishes.filter(d => !comboDishIds.has(d.id) && d.price && d.price <= 150).slice(0, 2);
         return `
         <div class="combo-card" data-combo-id="${c.id}" tabindex="0" role="button" aria-label="${esc(c.name)} - ${d.disc} - ${UI.fmtMoney(d.comboPrice)}">
             <div class="combo-card-img">
@@ -878,12 +876,9 @@ function _renderComboOffers() {
         const cd = _comboData(combo);
         const comboDishIds = new Set(cd.entries.map(e => e.dish.id));
         const crossSell = M.dishes
-            .filter(d => !comboDishIds.has(d.id))
+            .filter(d => !comboDishIds.has(d.id) && dishPrice(d) > 0 && dishPrice(d) <= 150)
             .slice(0, 2)
-            .map(d => {
-                const p = d.price != null ? d.price : (d.sizes ? Object.values(d.sizes)[0] : 0);
-                return { id: d.id, name: d.name, price: p || 0 };
-            });
+            .map(d => ({ id: d.id, name: d.name, price: dishPrice(d) }));
         UI.showComboSheet({
             name: combo.name,
             discLabel: cd.disc,
@@ -894,8 +889,12 @@ function _renderComboOffers() {
         }, () => _addComboToCart(combo.id), (dishId) => {
             const dish = M.dishes.find(x => x.id === dishId);
             if (!dish) return;
-            const p = dish.price != null ? dish.price : (dish.sizes ? Object.values(dish.sizes)[0] : 0);
-            addLine({ dishId: dish.id, name: dish.name, img: dish.image || '', size: 'Regular', addons: [], instructions: '', qty: 1, unitPrice: Number(p) || 0 });
+            // A cross-sell goes in at its CHEAPEST size — the same number the
+            // card quoted. Adding it as "Regular" made the server re-price the
+            // line to the LARGEST size, so the customer was quoted ₹69 and
+            // charged ₹119.
+            const s = defaultSize(normalizeSizes(dish.sizes, dish.price)) || { label: 'Regular', price: Number(dish.price) || 0 };
+            addLine({ dishId: dish.id, name: dish.name, img: dish.image || '', size: s.label, addons: [], instructions: '', qty: 1, unitPrice: Number(s.price) || 0 });
             clearDiscountIfCartChanged();
             UI.showToast(`${dish.name} added to cart`);
         });
@@ -1140,12 +1139,6 @@ document.addEventListener('touchcancel', () => { _ptrActive = false; });
 // ---------------------------------------------------------------
 // CUSTOMIZATION
 // ---------------------------------------------------------------
-function _normalizeSizes(sizes, defaultPrice) {
-    if (!sizes) return [{ label: 'Regular', price: defaultPrice }];
-    if (Array.isArray(sizes)) return sizes;
-    return Object.entries(sizes).map(([label, price]) => ({ label, price: typeof price === 'number' ? price : (price.price || defaultPrice) }));
-}
-
 function openCustomize(dishId) {
     if (Session.session?.status === 'expired') { UI.showScreen('screenSessionExpired'); return; }
     const gStatus = Session.session?.orderGroups?.[Session.currentGroupId]?.status;
@@ -1157,8 +1150,10 @@ function openCustomize(dishId) {
     if (!dish) return;
     touchSession();
     M.draftDish = dish;
-    const sizes = _normalizeSizes(dish.sizes, dish.price);
-    M.draftSize = sizes[0];
+    const sizes = normalizeSizes(dish.sizes, dish.price);
+    // Open on the CHEAPEST size — the same number the dish card quoted, so
+    // the price never jumps when the customer taps a dish.
+    M.draftSize = defaultSize(sizes) || { label: 'Regular', price: Number(dish.price) || 0 };
     M.draftAddons = [];
     M.draftQty = 1;
 
@@ -1180,7 +1175,7 @@ function openCustomize(dishId) {
 
 function renderCustomizeSections() {
     const dish = M.draftDish;
-    const sizes = _normalizeSizes(dish.sizes, dish.price);
+    const sizes = normalizeSizes(dish.sizes, dish.price);
     UI.renderSizeOptions(sizes, M.draftSize.label, (idx) => { haptic(12); M.draftSize = sizes[idx]; renderCustomizeSections(); updateCustomizePrice(); });
     UI.renderAddonRows(dish.addons || [], M.draftAddons, (idx) => {
         haptic(12);

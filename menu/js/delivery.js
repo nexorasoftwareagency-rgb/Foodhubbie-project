@@ -12,6 +12,7 @@ import * as UI from './ui.js';
 import { haptic } from './ui.js';
 import { esc } from './ui.js';
 import { comboPriceTotal, bakeComboUnitPrices, isComboActive } from '../../shared/combo-math.js';
+import { normalizeSizes, defaultSize, dishPrice } from '../shared/dish-pricing.js';
 import { computeTenderPaise, round2 } from '../../shared/loyalty-math.js';
 import { computeOrderTotals } from '../../shared/money-math.js';
 import { validateCoupon } from './discount.js';
@@ -238,7 +239,7 @@ function _renderComboOffers() {
         const d = _comboData(c);
         const dishNames = d.entries.map(e => `${e.dish.name} x${e.qty}`).join(', ');
         const comboDishIds = new Set(d.entries.map(e => e.dish.id));
-        const crossSell = M.dishes.filter(d => !comboDishIds.has(d.id) && d.price && d.price <= 150).slice(0, 2).map(d => ({ id: d.id, name: d.name, price: (d.price ?? (d.sizes ? Object.values(d.sizes)[0] : 0)) || 0 }));
+        const crossSell = M.dishes.filter(d => !comboDishIds.has(d.id) && dishPrice(d) > 0 && dishPrice(d) <= 150).slice(0, 2).map(d => ({ id: d.id, name: d.name, price: dishPrice(d) }));
         return `
             <div class="combo-card" data-combo-id="${esc(c.id)}">
                 <div class="combo-card-img">
@@ -276,7 +277,7 @@ function _renderComboOffers() {
         if (!combo) return;
         const cd = _comboData(combo);
         const comboDishIds = new Set(cd.entries.map(en => en.dish.id));
-        const crossSell = M.dishes.filter(d => !comboDishIds.has(d.id) && d.price && d.price <= 150).slice(0, 2).map(d => ({ id: d.id, name: d.name, price: (d.price ?? (d.sizes ? Object.values(d.sizes)[0] : 0)) || 0 }));
+        const crossSell = M.dishes.filter(d => !comboDishIds.has(d.id) && dishPrice(d) > 0 && dishPrice(d) <= 150).slice(0, 2).map(d => ({ id: d.id, name: d.name, price: dishPrice(d) }));
         UI.showComboSheet({
             name: combo.name,
             discLabel: cd.disc,
@@ -454,18 +455,14 @@ if (_origSearchInput2) {
 // ---------------------------------------------------------------
 // Customize (identical to app.js)
 // ---------------------------------------------------------------
-function _normalizeSizes(sizes, defaultPrice) {
-    if (!sizes) return [{ label: 'Regular', price: defaultPrice }];
-    if (Array.isArray(sizes)) return sizes;
-    return Object.entries(sizes).map(([label, price]) => ({ label, price: typeof price === 'number' ? price : (price.price || defaultPrice) }));
-}
-
 function openCustomize(dishId) {
     const dish = M.dishes.find(d => d.id === dishId);
     if (!dish) return;
     M.draftDish = dish;
-    const sizes = _normalizeSizes(dish.sizes, dish.price);
-    M.draftSize = sizes[0];
+    const sizes = normalizeSizes(dish.sizes, dish.price);
+    // Open on the CHEAPEST size — the same number the dish card quoted, so
+    // the price never jumps when the customer taps a dish.
+    M.draftSize = defaultSize(sizes) || { label: 'Regular', price: Number(dish.price) || 0 };
     M.draftAddons = [];
     M.draftQty = 1;
 
@@ -483,7 +480,7 @@ function openCustomize(dishId) {
 }
 
 function renderCustomizeScreen() {
-    const sizes = _normalizeSizes(M.draftDish.sizes, M.draftDish.price);
+    const sizes = normalizeSizes(M.draftDish.sizes, M.draftDish.price);
     document.getElementById('customBasePrice').textContent = UI.fmtMoney(M.draftSize.price);
     UI.renderSizeOptions(sizes, M.draftSize.label, (idx) => { M.draftSize = sizes[idx]; renderCustomizeScreen(); });
     UI.renderAddonRows(M.draftDish.addons || [], M.draftAddons, (idx) => {

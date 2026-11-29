@@ -100,7 +100,7 @@ img{max-width:100%; display:block;}
 .recent-search-chip .remove{x-font-size:10px;cursor:pointer;color:var(--text-tertiary);margin-left:6px;}
 .recent-search-chip .remove:hover{color:var(--error);}
 .search-input-wrap{ display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:10px 14px; }
-.search-input-wrap input{flex:1; border:none; outline:none; font-size:14px; background:none;}
+.search-input-wrap input{flex:1; border:none; outline:none; font-size:16px; background:none;}
 .search-input-wrap input:focus-visible{outline:2px solid var(--primary); outline-offset:2px;}
 /* ---------- Category pills — ported from the real Admin POS's
    .category-tab design (flat pill, gradient-orange when active) so the
@@ -140,14 +140,14 @@ img{max-width:100%; display:block;}
 .dish-visual{ position:relative; aspect-ratio:16/9; overflow:hidden; background:var(--bg); }
 .dish-visual img{ width:100%; height:100%; object-fit:cover; }
 .dish-overlay{ position:absolute; bottom:6px; right:6px; }
-.price-chip{ background:#1a1a1a; color:#fff; padding:3px 8px; border-radius:6px; font-weight:800; font-size:11px; }
+.price-chip{ background:#1a1a1a; color:#fff; padding:3px 8px; border-radius:6px; font-weight:800; font-size:12px; }
 .dish-content{ padding:8px; }
 .dish-card-name{
-    font-weight:700; font-size:12px; color:var(--text); margin-bottom:1px;
+    font-weight:700; font-size:13px; color:var(--text); margin-bottom:1px;
     line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .dish-card-category{
-    font-size:9px; color:var(--text-tertiary); font-weight:600;
+    font-size:11px; color:var(--text-tertiary); font-weight:600;
     text-transform:uppercase; letter-spacing:.05em;
 }
 
@@ -175,7 +175,7 @@ img{max-width:100%; display:block;}
 .addon-checkbox{width:20px; height:20px; border-radius:6px; border:1.5px solid var(--border); flex-shrink:0; display:flex; align-items:center; justify-content:center;}
 .addon-checkbox.checked{background:var(--primary); border-color:var(--primary); color:#fff;}
 .addon-price{font-size:13px; color:var(--text-sub); font-weight:700;}
-.special-instructions{ width:100%; border:1px solid var(--border); border-radius:12px; padding:12px; font-size:13px; resize:none; min-height:64px; margin-top:8px; }
+.special-instructions{ width:100%; border:1px solid var(--border); border-radius:12px; padding:12px; font-size:16px; resize:none; min-height:64px; margin-top:8px; }
 .custom-footer{ position:sticky; bottom:0; background:var(--card); border-top:1px solid var(--border); padding:14px 16px calc(14px + var(--safe-bottom)); display:flex; gap:10px; align-items:center; }
 .qty-stepper-lg .qty-btn{width:38px; height:38px; font-size:18px;}
 .btn-add-to-order{ flex:1; background:var(--primary); color:#fff; padding:15px; border-radius:14px; font-size:14px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:8px; }
@@ -194,8 +194,8 @@ img{max-width:100%; display:block;}
 
 .checkout-fields-wrap{ padding:4px 16px 14px; display:flex; flex-direction:column; gap:10px; }
 .form-group-mini label{font-size:11px; font-weight:700; color:var(--text-sub); display:block; margin-bottom:4px;}
-.form-group-mini input{ width:100%; border:1px solid var(--border); border-radius:10px; padding:11px 12px; font-size:14px; }
-.form-group-mini textarea{ width:100%; border:1px solid var(--border); border-radius:10px; padding:11px 12px; font-size:13px; resize:none; min-height:52px; }
+.form-group-mini input{ width:100%; border:1px solid var(--border); border-radius:10px; padding:11px 12px; font-size:16px; }
+.form-group-mini textarea{ width:100%; border:1px solid var(--border); border-radius:10px; padding:11px 12px; font-size:16px; resize:none; min-height:52px; }
 .guest-stepper{ display:flex; align-items:center; gap:14px; }
 .guest-stepper .qty-btn{ width:32px; height:32px; border-radius:50%; border:1px solid var(--border); background:var(--card); font-size:16px; font-weight:700; display:flex; align-items:center; justify-content:center; color:var(--text); }
 .guest-stepper .qty-val{ font-size:16px; font-weight:700; min-width:20px; text-align:center; }
@@ -680,7 +680,7 @@ img{max-width:100%; display:block;}
 }
 .promo-input{
     flex:1; padding:12px 14px; border:1px solid var(--border);
-    border-radius:12px; font-size:14px;
+    border-radius:12px; font-size:16px;
     font-variant-numeric:tabular-nums;
     text-transform:uppercase; letter-spacing:1px;
 }
@@ -944,7 +944,7 @@ img{max-width:100%; display:block;}
     padding: 8px 12px;
     border: 1px solid var(--border, #e5e7eb);
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 16px;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     outline: none;
@@ -1453,7 +1453,7 @@ body.onb-open{ overflow:hidden; }
 .onb-label{ font-size:11.5px; font-weight:800; color:var(--text-sub); margin-top:7px; }
 .onb-input{
     width:100%; min-height:48px; border-radius:12px; border:1.5px solid var(--border);
-    background:var(--bg); padding:11px 13px; font-size:15px; color:var(--text);
+    background:var(--bg); padding:11px 13px; font-size:16px; color:var(--text);
     outline:none; transition:border-color .15s ease, box-shadow .15s ease;
 }
 .onb-input:focus{ border-color:var(--primary); box-shadow:0 0 0 3px rgba(232,73,8,.12); }
@@ -1574,6 +1574,13 @@ body.onb-open{ overflow:hidden; }
 .signin-opt { font-weight: 500; color: #94a3b8; }
 .signin-input { width: 100%; padding: 14px; font-size: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
 .signin-input:focus { outline: 2px solid var(--primary, #E84908); border-color: transparent; }
+
+/* The "enter your restaurant's link" field had no rule at all — it rendered as
+   a bare browser input (tiny, ~20px tall) and iOS zoomed the page on focus.
+   Same 16px floor as every other text field in the menu. */
+.search-input-group{ width:100%; min-height:44px; padding:11px 13px; font-size:16px;
+  border:1px solid var(--border); border-radius:12px; background:var(--card); color:var(--text); }
+.search-input-group:focus{ outline:2px solid var(--primary); border-color:transparent; }
 .signin-error { color: #b91c1c; font-size: 13px; margin-top: 6px; }
 .signin-btn { display: block; text-align: center; margin-top: 18px; padding: 15px; border: 0; border-radius: 12px; background: var(--primary, #E84908); color: #fff; font-size: 16px; font-weight: 800; text-decoration: none; cursor: pointer; }
 .signin-btn:disabled { opacity: .6; }

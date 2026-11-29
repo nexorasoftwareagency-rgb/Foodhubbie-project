@@ -19,6 +19,8 @@ const PAIRS = [
     ['shared/format-order-id.js', 'menu/shared/format-order-id.js'],
     ['shared/money-math.js', 'menu/shared/money-math.js'],
     ['shared/loyalty-math.js', 'menu/shared/loyalty-math.js'],
+    // The dish card price and the size the customise sheet opens on.
+    ['shared/dish-pricing.js', 'menu/shared/dish-pricing.js'],
     // Every site shows the same update prompt, each served from its own origin.
     ['shared/app-update.js', 'menu/shared/app-update.js'],
     ['shared/app-update.js', 'website/shared/app-update.js'],

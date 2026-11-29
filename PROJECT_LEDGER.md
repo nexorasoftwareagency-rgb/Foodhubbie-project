@@ -1500,3 +1500,86 @@ LEDGER CLOSE - 20261129-admin-mobile-shell (batch 26: the phone shell of the pub
 - HARNESS STATE (why there is no report yet): the free-model daily quota on OpenRouter is **exhausted** ("Rate limit exceeded: free-models-per-day" - "Add 10 credits to unlock 1000 free model requests per day"). The account still has ZERO paid credits, so a paid model answers 402. The 4-persona Admin run and the 4-persona customer-app run therefore CANNOT be dispatched until the quota resets (or credits are added). Everything needed for them is ready: both briefs, the 4 personas, the pinned `ubuntu-24.04` web job, the 402 fix (`CLAUDE_CODE_MAX_OUTPUT_TOKENS=4000`, `MAX_THINKING_TOKENS=0`) and the free model `particle-ai/particle-1:free`.
 - HONEST LIMITS: the free model is a weaker reader than Sonnet - every finding it files must be checked against the app before it is treated as a bug. The agent session that surfaced this batch died before writing its report, so the three defects above are the ones I could CONFIRM by measurement; there may be more in its 35 screenshots that nobody has triaged yet. `admin.foodhubbie.in` / `supreme.foodhubbie.in` still do not resolve (pre-existing DNS), so the live proof uses `app.foodhubbie.in`. The customer-app surface has NOT been agent-tested yet (same quota blocker).
 - STILL OPEN (unchanged, owner decision): `orders/$orderId` anonymous QR-read is denied by the deployed rules (136 live QR orders on `roshani-pizza/pizza`; `menu/js/app.js` reads `orders/{oid}` in 6 places, errors swallowed by `.catch(() => {})`). Options: (a) a scoped `source == 'QR'` read, or (b) a public projection node. **No rule was changed.**
+
+## LEDGER CLOSE - 20261129-customer-app-price-and-legibility (batch 27)
+
+**Shipped:** the customer app now quotes ONE price per dish — the cheapest size —
+and the customise sheet opens on that same size. Every text field in the menu is
+16px (iOS no longer zooms the page on focus) and the dish-card type scale is
+readable on a phone (13/12/11px).
+
+**The defects (found by self-triage while the AI phone-testers runs were blocked
+on an empty OpenRouter balance — NOT by the agents):**
+
+1. **The card quoted one price and the sheet charged another.** The dish card
+   rendered `d.price` (₹69 for Cheese Pizza) while the customise sheet opened on
+   `sizes[0]` — the FIRST object key, which for the live catalog is *Medium*
+   (₹119). The customer was shown ₹69 and the sheet started on ₹119. The Admin
+   POS tile had already solved this ("the tile and the default charge must never
+   disagree", 2026-11-19); the customer app had not.
+   **Fix:** new pure module `shared/dish-pricing.js` (+ byte-identical twin
+   `menu/shared/dish-pricing.js`, 10th pair in `tools/check-shared-twins.cjs`)
+   exporting `normalizeSizes()`, `defaultSize()` (cheapest tier),
+   `dishPrice()` (from-price) and `hasSizeVariants()`. `menu/js/ui.js` (card),
+   `menu/js/app.js` + `menu/js/delivery.js` (both customise sheets) and
+   `Admin/js/features/pos.js` (`posPriceInfo`) all delegate to it, so the card,
+   the sheet and the POS tile can no longer drift apart.
+2. **The combo cross-sell was quoted at one price and re-priced to another.**
+   A cross-sell was added to the cart as `size: 'Regular'`, and
+   `bot/order-pricing.js` `basePrice()` falls back to the **HIGHEST** tier for a
+   size label it does not recognise ("a tampered size can never buy a large at
+   the small price"). So Spicy Twist Loaded Pizza was shown at **₹99** and the
+   server charged **₹199** (Medium). The cross-sell now adds the dish at its
+   cheapest size, so the server resolves the exact tier that was quoted. The
+   COMBO lines keep their own rule (`dish.price` else the first tier) because
+   that mirrors the bot's `comboBase()` exactly — the guard asserts that
+   parity rather than banning the rule.
+3. **iOS zoomed the page on every text field.** `.search-input-wrap input` 14px,
+   `.form-group-mini input` 14px, `.form-group-mini textarea` 13px,
+   `.special-instructions` 13px, `.promo-input` 14px,
+   `.discount-input-row input` 13px, `.onb-input` 15px, and the
+   "enter your restaurant's link" field had **no rule at all** (a bare browser
+   input, ~20px tall). Every text field is now 16px (`.signin-input` already
+   was). The guard walks the CSS and fails on any text field below 16px.
+4. **Dish-card text was below the legibility floor.** `.dish-card-category` 9px,
+   `.price-chip` 11px, `.dish-card-name` 12px → now 11/12/13px (the hierarchy
+   is kept: name > price > category).
+
+**Guard:** `tests/menu-price-default.check.cjs` — **32 checks** (the shared
+module's contract, the card quoting `dishPrice(d)`, both sheets opening on
+`defaultSize()`, the POS delegating, the cross-sell fix, the bot's tier
+resolution, the twin, the 16px CSS floor and the card type scale). Wired into
+CI (`npm run test:menu-price`). `tests/pos-mobile.check.cjs` followed the
+cheapest-size rule to its new home (54 → **56** checks).
+
+**SW bumps:** menu `menu-shell-v66` → **`menu-shell-v67`** (and
+`./shared/dish-pricing.js` added to the precache), Admin
+`foodhubbie-erp-shell-v5.12.81` → **`v5.12.82`** (`pos.js` is precached).
+
+**Verified — local (zero Hosting egress, `tools/serve-dist.cjs menu`):** the
+Cheese Pizza card shows **₹69**, the sheet opens on **Small ₹69** (not Medium
+₹119) with base ₹69 and "ADD TO ORDER ₹69"; the cross-sell row shows
+"+₹119" for Farmhouse Pizza and the cart line carries variant **Small** at
+**₹119** (catalog: price 119, sizes {Medium 149, Small 119}); 15/15 text fields
+at 16px; 0 console errors.
+
+**Verified — LIVE on the custom domains** (`menu.foodhubbie.in`,
+`app.foodhubbie.in` — no `.web.app`):
+- menu @ **320px and 390px**: card ₹69 = sheet base ₹69 = "ADD TO ORDER ₹69",
+  selected size `Small ₹69`, 17 text fields with **0 under 16px**, card type
+  13/12/11px, no sideways scroll, **0 console/page errors**;
+- wire: `sw.js` = `menu-shell-v67`, precaches `./shared/dish-pricing.js`,
+  `/shared/dish-pricing.js` = **200** with `export function dishPrice`;
+- Admin @ 390px: POS tiles unchanged (**Cheese Pizza ₹69+**, Simply Veg ₹109+,
+  22 tiles), the item sheet still opens, `sw.js` =
+  `foodhubbie-erp-shell-v5.12.82`, version `50d6cf4.20261129T165035Z`,
+  **0 console/page errors**.
+
+**Deployed:** `firebase deploy --only hosting:menu,hosting:admin --project
+foodhubbie-10` → `foodhubbie-qrmenu` (menu.foodhubbie.in) + `foodhubbie-admins`
+(app.foodhubbie.in). **No rules change, no bot change, no tenant write** — the
+demo tenant is untouched (the demo dishes are read-only here).
+
+**Note:** the bot still re-prices every browser-written order from the catalog
+(`bot/order-pricing.js`), so the changed default changes only what the customer
+is SHOWN, never what they are legitimately charged for the size they pick.

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'menu-shell-v66';
+const CACHE_NAME = 'menu-shell-v67';
 const ASSETS = [
   './index.html',
   './delivery.html',
@@ -21,6 +21,7 @@ const ASSETS = [
   './shared/format-order-id.js',
   './shared/discount-rules.js',
   './shared/money-math.js',
+  './shared/dish-pricing.js',
   './shared/config/vapid.js',
   './manifest.json',
   './icons/icon-192.png',

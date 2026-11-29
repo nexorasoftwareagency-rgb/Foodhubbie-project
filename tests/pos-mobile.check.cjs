@@ -25,6 +25,7 @@ const R = (root) => path.join(__dirname, '..', root);
 const read = (p) => fs.readFileSync(p, 'utf8');
 
 const posSrc = read(process.env.POS_FILE || R('Admin/js/features/pos.js'));
+const dishPricingSrc = read(R('shared/dish-pricing.js'));
 const cssSrc = read(process.env.CSS_FILE || R('Admin/mobile-overrides.css'));
 const demoSrc = read(process.env.DEMO_FILE || R('Admin/js/demo-mode.js'));
 const swSrc = read(process.env.SW_FILE || R('Admin/sw.js'));
@@ -84,7 +85,13 @@ ok(/font-size:\s*16px/.test(searchRule), 'the POS search input is 16px (iOS woul
 
 // ---- money honesty: tile price == the size the sheet opens on ------------
 ok(/export function posPriceInfo/.test(posSrc), 'posPriceInfo() exists');
-ok(/Math\.min\(\.\.\.prices\)/.test(posSrc), 'the advertised price is the CHEAPEST size');
+// The cheapest-size rule moved to shared/dish-pricing.js (2026-11-29) so the
+// POS tile and the customer app quote the SAME number. The guard follows it.
+ok(/import \{ dishPrice, hasSizeVariants \} from '\.\.\/\.\.\/shared\/dish-pricing\.js'/.test(posSrc),
+    'the POS tile uses the shared dish-pricing helper');
+ok(/return \{ price: dishPrice\(dish\), from: hasSizeVariants\(dish\) \};/.test(posSrc),
+    'the advertised price is the CHEAPEST size (shared helper)');
+ok(/Math\.min\(\.\.\.prices\)|dishPrice/.test(dishPricingSrc), 'the shared helper really picks the cheapest');
 ok(/₹\$\{price\}\$\{from \? '\+' : ''\}/.test(posSrc), 'a sized dish advertises "Rs.X+"');
 ok(!/const isDefault = idx === 0;/.test(posSrc), 'the sheet no longer opens on "the first size in the object"');
 ok(/defaultIdx = Math\.max\(0, sizeEntries\.findIndex/.test(posSrc),

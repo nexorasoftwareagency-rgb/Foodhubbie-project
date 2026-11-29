@@ -59,6 +59,9 @@ jobs:
       - name: Menu cart persistence guard
         run: node tests/menu-cart-refresh.check.cjs
 
+      - name: Menu dish-price guard (card price == sheet default, 16px text fields)
+        run: node tests/menu-price-default.check.cjs
+
       - name: Legacy QR guard (outlet→business fallback + honest outdated-QR fail)
         run: node tests/menu-legacy-qr.check.cjs
 

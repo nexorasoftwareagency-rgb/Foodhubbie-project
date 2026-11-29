@@ -13,6 +13,7 @@ import { t } from '../l10n.js';
 import { evaluateDiscount, recordDiscountUsage, clearDiscountCache, getAllDiscounts, getEligibleOffersForDisplay } from './discount-evaluator.js';
 import { logger } from '../utils/logger.js';
 import { comboPriceTotal, bakeComboUnitPrices, isComboActive } from '../../shared/combo-math.js';
+import { dishPrice, hasSizeVariants } from '../../shared/dish-pricing.js';
 import { computeOrderTotals } from '../../shared/money-math.js';
 
 let _connUnsub = null;
@@ -341,12 +342,10 @@ export function applyWalkinFilters() {
  * @returns {{price:number, from:boolean}}
  */
 export function posPriceInfo(dish) {
-    const sizes = dish?.sizes || {};
-    const prices = Object.values(sizes)
-        .map(p => Number(p))
-        .filter(p => Number.isFinite(p) && p > 0);
-    if (prices.length) return { price: Math.min(...prices), from: true };
-    return { price: Number(dish?.price) || 0, from: false };
+    // shared/dish-pricing.js is the one place that decides "from ₹X" — the
+    // customer app quotes the same number on its dish card and opens its
+    // customise sheet on the same size (menu/js/ui.js + app.js + delivery.js).
+    return { price: dishPrice(dish), from: hasSizeVariants(dish) };
 }
 
 /**
