@@ -1836,14 +1836,14 @@ function _comboTilesHtml() {
             <div style="flex-shrink:0;width:52px;height:52px;border-radius:10px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:22px;">🏷️</div>
             <div style="flex:1;min-width:0;">
                 <div style="font-weight:800;font-size:14px;">${escapeHtml(c.name)}</div>
-                <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(dishNames)}</div>
+                <div style="font-size: 12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(dishNames)}</div>
                 <div style="display:flex;align-items:center;gap:8px;margin-top:3px;">
-                    <span style="font-size:11px;color:var(--text-muted);text-decoration:line-through;">₹${originalTotal}</span>
+                    <span style="font-size: 12px;color:var(--text-muted);text-decoration:line-through;">₹${originalTotal}</span>
                     <span style="font-size:15px;font-weight:800;color:var(--accent);">₹${comboPrice}</span>
-                    <span style="font-size:10px;font-weight:700;background:#fff0e6;color:#b45309;border-radius:6px;padding:2px 6px;">${disc}</span>
+                    <span style="font-size: 12px;font-weight:700;background:#fff0e6;color:#b45309;border-radius:6px;padding:2px 6px;">${disc}</span>
                 </div>
             </div>
-            <div style="flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">+ ADD</div>
+            <div style="flex-shrink:0;font-size: 12px;font-weight:700;color:var(--accent);">+ ADD</div>
         </div>`;
     }).join('');
 }

@@ -397,7 +397,7 @@ export function renderStaffTable() {
                     <div class="flex-row flex-center flex-gap-12" style="flex-wrap:wrap;align-items:center;">
                         <span class="badge ${roleBadgeClass(roleKey)}" style="font-size:12px;">${capitalize(roleKey)}</span>
                         <span class="text-muted-small">${staffList.length} staff</span>
-                        ${hasSettingsAccess ? '<span class="badge warning" style="font-size:11px;"><i data-lucide="shield" class="icon-10"></i> Settings Access</span>' : ''}
+                        ${hasSettingsAccess ? '<span class="badge warning" style="font-size: 12px;"><i data-lucide="shield" class="icon-10"></i> Settings Access</span>' : ''}
                         <span class="text-muted-small" style="margin-left:auto;">${roleDef ? `Level: ${roleDef.level}` : ''}</span>
                     </div>
                 </td>
@@ -667,7 +667,7 @@ export function renderRolesList() {
                     <div class="role-card-title">
                         <span class="badge ${roleBadgeClass(key)}" style="font-size:12px;">${escapeHtml(r.name || capitalize(key))}</span>
                         <span class="role-card-meta">${isSystem ? 'Default' : 'Custom'} · Level ${Number(r.level) ?? 0}</span>
-                        ${hasSettings ? '<span class="badge warning" style="font-size:11px;"><i data-lucide="shield" class="icon-10"></i> Settings</span>' : ''}
+                        ${hasSettings ? '<span class="badge warning" style="font-size: 12px;"><i data-lucide="shield" class="icon-10"></i> Settings</span>' : ''}
                     </div>
                     <div class="flex-row flex-gap-4">
                         <button class="btn-icon-secondary btn-edit-role" data-role="${escapeHtml(key)}" title="Edit Role">

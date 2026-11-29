@@ -511,7 +511,7 @@ export async function _preview() {
     bodyEl.innerHTML = `
         ${_mediaDataUrl ? `<div style="margin-bottom:12px;"><img src="${escapeHtml(_mediaDataUrl)}" alt="Attached media" style="max-width:100%; border-radius:8px; display:block;"></div>` : ''}
         <div class="promo-message-preview">${escapeHtml(body)}</div>
-        ${sendStop ? '' : '<div class="text-muted-small mt-8" style="font-size:11px;">ℹ️ STOP footer is OFF — no opt-out message will be sent.</div>'}
+        ${sendStop ? '' : '<div class="text-muted-small mt-8" style="font-size: 12px;">ℹ️ STOP footer is OFF — no opt-out message will be sent.</div>'}
         ${attachMenuImg && _menuImageDataUrl ? `
             <div style="margin-top:12px; padding-top:12px; border-top:1px dashed #cbd5e1;">
                 <div class="text-muted-small" style="margin-bottom:6px;">— menu image sent with your message —</div>

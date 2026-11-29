@@ -674,7 +674,7 @@ export const CUSTOMER_DASHBOARD_CSS = `
 /* The short phone labels for the action bar ("App push" / "WhatsApp"). */
 #tab-customers .cust-phone-only { display: none; }
 #tab-customers .cust-filter-row { display: flex; align-items: flex-start; gap: 10px; }
-#tab-customers .cust-filter-label { font-size: 11.5px; font-weight: 800; color: var(--mob-sub); padding-top: 6px; min-width: 58px; }
+#tab-customers .cust-filter-label { font-size: 12px; font-weight: 800; color: var(--mob-sub); padding-top: 6px; min-width: 58px; }
 #tab-customers .cust-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 #tab-customers .cust-chip {
     appearance: none;
@@ -696,13 +696,13 @@ export const CUSTOMER_DASHBOARD_CSS = `
 #tab-customers .cust-chip:hover { background: var(--mob-bg); border-color: #cbd5e1; }
 #tab-customers .cust-chip:focus-visible { outline: 2px solid var(--mob-blue); outline-offset: 2px; }
 #tab-customers .cust-chip[aria-pressed="true"] { background: var(--mob-ink); border-color: var(--mob-ink); color: #fff; }
-#tab-customers .cust-chip-count { font-size: 11px; font-weight: 800; opacity: .72; }
+#tab-customers .cust-chip-count { font-size: 12px; font-weight: 800; opacity: .72; }
 
 #tab-customers .cust-pill {
     display: inline-block;
     padding: 3px 8px;
     border-radius: 7px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 800;
     white-space: nowrap;
 }
@@ -714,7 +714,7 @@ export const CUSTOMER_DASHBOARD_CSS = `
 #tab-customers .cust-pill-bronze { background: #f3e8df; color: #92610a; }
 #tab-customers .cust-pill-neutral { background: var(--mob-bg); color: var(--mob-sub); }
 
-#tab-customers .cust-reach { font-size: 11px; font-weight: 700; margin-top: 3px; }
+#tab-customers .cust-reach { font-size: 12px; font-weight: 700; margin-top: 3px; }
 #tab-customers .cust-reach-ok { color: var(--mob-green); }
 #tab-customers .cust-reach-warn { color: #b45309; }
 #tab-customers .cust-reach-bad { color: var(--mob-red); }
@@ -730,7 +730,7 @@ export const CUSTOMER_DASHBOARD_CSS = `
     min-height: 0;
     min-width: 0;
     border-radius: 0;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--mob-sub);
     text-decoration: underline;
@@ -868,10 +868,10 @@ export const CUSTOMER_DASHBOARD_CSS = `
 
 #tab-customers.cust-dense .mob-data-table thead th { padding: 7px 10px; }
 #tab-customers.cust-dense .mob-data-table tbody td { padding: 5px 10px; font-size: 12.5px; }
-#tab-customers.cust-dense .mob-cust-avatar { width: 24px; height: 24px; font-size: 11px; }
+#tab-customers.cust-dense .mob-cust-avatar { width: 24px; height: 24px; font-size: 12px; }
 #tab-customers.cust-dense .mob-td-sub, #tab-customers.cust-dense .cust-joined { display: none; }
-#tab-customers.cust-dense .cust-pill { padding: 2px 6px; font-size: 10px; }
-#tab-customers.cust-dense .cust-action { font-size: 11.5px; }
+#tab-customers.cust-dense .cust-pill { padding: 2px 6px; font-size: 12px; }
+#tab-customers.cust-dense .cust-action { font-size: 12px; }
 
 /* A laptop (the 220px sidebar leaves ~900px of card) cannot show nine
    columns without clipping the customer name, so the Address column folds
@@ -1026,7 +1026,7 @@ export const CUSTOMER_DASHBOARD_CSS = `
         padding: 10px 16px;
     }
     #tab-customers .cust-filter-row { flex-direction: column; align-items: stretch; gap: 6px; }
-    #tab-customers .cust-filter-label { padding-top: 0; flex: 0 0 auto; min-width: 0; font-size: 11px; }
+    #tab-customers .cust-filter-label { padding-top: 0; flex: 0 0 auto; min-width: 0; font-size: 12px; }
     #tab-customers .cust-chips {
         flex-wrap: wrap;
         overflow: visible;
@@ -1297,7 +1297,7 @@ export const CUSTOMER_DASHBOARD_CSS = `
        count instead of taking a whole row of its own */
     #tab-customers .cust-batch-actions { display: contents; }
     #tab-customers .cust-batch-left { grid-area: left; gap: 8px; }
-    #tab-customers .cust-batch-reach { grid-area: reach; font-size: 11.5px; gap: 8px; }
+    #tab-customers .cust-batch-reach { grid-area: reach; font-size: 12px; gap: 8px; }
     #tab-customers .cust-batch-actions [data-cust-notify="push"] { grid-area: push; }
     #tab-customers .cust-batch-actions [data-cust-notify="wa"] { grid-area: wa; }
     /* "Clear" hugs the right edge of the count row */

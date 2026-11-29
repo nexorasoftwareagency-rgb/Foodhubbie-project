@@ -249,7 +249,7 @@ function _render() {
                             <div class="cost-detail-value">₹${PROMO_RATE} / token</div>
                         </div>
                     </div>
-                    <div style="margin-top:14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#64748b;">Per-source rates</div>
+                    <div style="margin-top:14px;font-size: 12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#64748b;">Per-source rates</div>
                     <div class="cost-rate-chips">
                         ${Object.keys(LABELS).filter(k => k in rates).map(k =>
                             `<span class="cost-rate-chip">${_label(k)}: ${rateLabel(k, mode, rates).replace('/order', '')}</span>`).join('')}

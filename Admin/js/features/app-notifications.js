@@ -383,11 +383,11 @@ function _renderTemplatesList() {
             <div style="flex:1; min-width:0;">
                 <div style="font-weight:600; color:var(--text-primary);">${_escHtml(t.name)}</div>
                 <div style="font-size:12px; color:var(--text-tertiary);">${_escHtml(t.title || '')}</div>
-                <div style="font-size:11px; color:var(--text-tertiary);">${t.type} • ${new Date(t.updatedAt).toLocaleDateString()}</div>
+                <div style="font-size: 12px; color:var(--text-tertiary);">${t.type} • ${new Date(t.updatedAt).toLocaleDateString()}</div>
             </div>
             <div style="display:flex; gap:6px; flex-shrink:0;">
-                <button class="btn-secondary" style="font-size:11px; padding:4px 8px;" data-tpl-action="insert" data-tpl-id="${t.id}">Use</button>
-                <button class="btn-secondary" style="font-size:11px; padding:4px 8px; color:var(--error);" data-tpl-action="delete" data-tpl-id="${t.id}">Delete</button>
+                <button class="btn-secondary" style="font-size: 12px; padding:4px 8px;" data-tpl-action="insert" data-tpl-id="${t.id}">Use</button>
+                <button class="btn-secondary" style="font-size: 12px; padding:4px 8px; color:var(--error);" data-tpl-action="delete" data-tpl-id="${t.id}">Delete</button>
             </div>
         </div>
     `).join('');

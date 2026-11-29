@@ -67,10 +67,10 @@ const CSS = `
   box-shadow:0 0 0 3px rgba(52,211,153,.22);flex:0 0 auto}
 #demoModeBanner .dmb-text{flex:1 1 auto;min-width:0}
 #demoModeBanner .dmb-text b{display:block;font-size:12px;font-weight:700;letter-spacing:.01em}
-#demoModeBanner .dmb-text span{display:block;color:#94a3b8;font-size:11px;white-space:nowrap;
+#demoModeBanner .dmb-text span{display:block;color:#94a3b8;font-size: 12px;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 #demoModeBanner .dmb-exit{flex:0 0 auto;border:1px solid rgba(248,250,252,.22);
-  background:rgba(248,250,252,.08);color:#f8fafc;font:inherit;font-size:11.5px;font-weight:600;
+  background:rgba(248,250,252,.08);color:#f8fafc;font:inherit;font-size: 12px;font-weight:600;
   padding:6px 10px;border-radius:9px;cursor:pointer}
 #demoModeBanner .dmb-exit:hover{background:rgba(248,250,252,.18)}
 #demoModeBanner .dmb-exit:focus-visible{outline:2px solid #f8fafc;outline-offset:2px}
@@ -78,8 +78,8 @@ const CSS = `
   bottom:calc(70px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 16px);padding:6px 8px 6px 10px;
   gap:8px;border-radius:12px}
   #demoModeBanner .dmb-text span{display:none}
-  #demoModeBanner .dmb-text b{font-size:11px;line-height:1.2}
-  #demoModeBanner .dmb-exit{padding:4px 9px;font-size:11px}}
+  #demoModeBanner .dmb-text b{font-size: 12px;line-height:1.2}
+  #demoModeBanner .dmb-exit{padding:4px 9px;font-size: 12px}}
 /* The POS item sheet owns the screen: the banner must not sit on top of its
    price / "Add to Cart" footer (it is painted over the whole app shell). */
 body.pos-selection-mode #demoModeBanner{display:none !important}

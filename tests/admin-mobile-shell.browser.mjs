@@ -187,6 +187,73 @@ try {
         }
         await context.close();
     }
+    // 7. every tab: nothing readable under 12px, and no sideways scroll.
+    //    (The phone-testers sweep found 27 sub-12px elements across the 24
+    //    Admin tabs in the LIVE demo; this pins the whole set, not just the
+    //    shell chrome the checks above look at.)
+    {
+        const context = await browser.newContext({ viewport: { width: 320, height: 720 } });
+        const page = await context.newPage();
+        await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('.bottom-nav .nav-item', { state: 'attached', timeout: 45000 });
+        await page.waitForFunction(() => window.__demoMode === true, null, { timeout: 60000 });
+        await page.waitForFunction(() => {
+            const l = document.getElementById('locked-screen');
+            return !l || l.style.display === 'none';
+        }, null, { timeout: 60000 });
+        await page.waitForTimeout(2500);
+
+        const tabs = await page.evaluate(() => Array.from(document.querySelectorAll('.sidebar li[id^="menu-"]'))
+            .filter((el) => el.querySelector('button[data-action="switchTab"]'))
+            .map((el) => el.id));
+        assert.ok(tabs.length >= 12, 'the sidebar exposes the tabs to sweep (' + tabs.length + ')');
+
+        for (const id of tabs) {
+            const switched = await page.evaluate((navId) => {
+                const li = document.getElementById(navId);
+                const btn = li && li.querySelector('button[data-action="switchTab"]');
+                if (!btn || getComputedStyle(li).display === 'none') return false;
+                btn.click();
+                return true;
+            }, id);
+            if (!switched) continue;
+            await page.waitForTimeout(1400);
+            const m = await page.evaluate(() => {
+                const pane = document.querySelector('main .tab-content:not(.hidden)') || document.querySelector('.tab-content:not(.hidden)');
+                const tiny = [];
+                const scan = (root) => {
+                    if (!root) return;
+                    root.querySelectorAll('*').forEach((el) => {
+                        const cs = getComputedStyle(el);
+                        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return;
+                        if (!el.getClientRects().length) return;
+                        const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim());
+                        if (!own) return;
+                        const px = parseFloat(cs.fontSize);
+                        if (px < 12) tiny.push({ cls: String(el.className).slice(0, 30) || el.tagName, px, t: (el.textContent || '').trim().slice(0, 20) });
+                    });
+                };
+                scan(pane);
+                const clientW = document.documentElement.clientWidth;
+                return {
+                    paneId: pane ? pane.id : null,
+                    tiny: tiny.slice(0, 6),
+                    tinyCount: tiny.length,
+                    scrollW: document.documentElement.scrollWidth,
+                    clientW,
+                    // a fixed element that overflows the layout viewport makes
+                    // Chrome grow innerWidth past clientWidth
+                    grew: window.innerWidth > clientW + 0.5,
+                };
+            });
+            assert.ok(m.paneId, id + ': a tab pane opened');
+            assert.equal(m.tinyCount, 0, id + ' at 320px: ' + m.tinyCount + ' elements render text under 12px: ' + JSON.stringify(m.tiny));
+            assert.ok(m.scrollW <= m.clientW + 1, id + ' at 320px: sideways scroll (' + m.scrollW + ' > ' + m.clientW + ')');
+            assert.ok(!m.grew, id + ' at 320px: the layout viewport grew past the screen (the 100vw trap)');
+        }
+        ok('all ' + tabs.length + ' tabs: nothing under 12px, no sideways scroll, no viewport growth at 320px');
+        await context.close();
+    }
 } finally {
     await browser.close();
 }

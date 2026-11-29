@@ -301,7 +301,7 @@ async function _renderUsageList() {
                                         <td style="padding:8px 10px; border-bottom:1px solid #f1f5f9;">${orderLink}</td>
                                         <td style="padding:8px 10px; border-bottom:1px solid #f1f5f9;">${escapeHtml(dateStr)}</td>
                                         <td style="padding:8px 10px; border-bottom:1px solid #f1f5f9; text-align:center;">${u.orderId ? `
-                                            <button type="button" class="btn-text" data-action="viewReceiptFromUsage" data-order-id="${escapeHtml(u.orderId)}" title="View Receipt" style="font-size:11px;">
+                                            <button type="button" class="btn-text" data-action="viewReceiptFromUsage" data-order-id="${escapeHtml(u.orderId)}" title="View Receipt" style="font-size: 12px;">
                                                 <i data-lucide="receipt"></i> View
                                             </button>` : '—'}</td>
                                     </tr>

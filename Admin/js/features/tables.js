@@ -1645,7 +1645,7 @@ async function _renderTableBillOffers() {
 
         const typeLabel = d.type === 'firstOrder' ? 'New customer' : d.type === 'category' ? 'Category' : 'Storewide';
         const mismatchNote = d.type === 'category' && d._categoryMatches === false
-            ? `<div class="walkin-offer-mismatch" style="color:#ef4444; font-size:11px; margin-top:4px;">Requires items from: ${categoryNames}</div>`
+            ? `<div class="walkin-offer-mismatch" style="color:#ef4444; font-size: 12px; margin-top:4px;">Requires items from: ${categoryNames}</div>`
             : '';
 
         return `
@@ -2288,10 +2288,10 @@ function _printTableKOT(tableId) {
     w.document.write(`<html><head><title>KOT — Table ${escapeHtml(t.number)}</title><style>
         body{font-family:'Courier New',monospace;padding:16px;width:280px;}
         h2{text-align:center;margin-bottom:2px;font-size:18px;}
-        .sub{text-align:center;font-size:11px;color:#555;margin-bottom:14px;border-bottom:1px dashed #000;padding-bottom:10px;}
+        .sub{text-align:center;font-size: 12px;color:#555;margin-bottom:14px;border-bottom:1px dashed #000;padding-bottom:10px;}
         .kot-item-row{display:flex;gap:8px;font-size:14px;padding:4px 0;border-bottom:1px dotted #ccc;}
         .kot-item-row span:first-child{font-weight:700;min-width:30px;}
-        .foot{margin-top:14px;font-size:11px;text-align:center;color:#777;}
+        .foot{margin-top:14px;font-size: 12px;text-align:center;color:#777;}
         </style></head><body>
         <h2>KOT — TABLE ${escapeHtml(t.number)}</h2>
         <div class="sub">${new Date().toLocaleString('en-IN')} · Session ${escapeHtml(sess.sessionId || '')}</div>
@@ -2512,7 +2512,7 @@ function _qrCardMarkup({ storeName, poweredBy, tableNumber, qrSrc, compact }) {
                 <div class="qr-table-label">TABLE</div>
                 <div class="qr-table-number">${escapeHtml(String(tableNumber))}</div>
                 <div class="qr-scan-cta">📷                 <div class="qr-scan-cta">📷 Scan & Crave</div>
-                <div class="qr-img-frame">${qrSrc ? `<img src="${qrSrc}" width="${qrSize}" height="${qrSize}">` : '<p style="font-size:11px;color:#c81d11;">QR failed</p>'}</div>
+                <div class="qr-img-frame">${qrSrc ? `<img src="${qrSrc}" width="${qrSize}" height="${qrSize}">` : '<p style="font-size: 12px;color:#c81d11;">QR failed</p>'}</div>
             </div>
             ${footer}
         </div>
@@ -2528,21 +2528,21 @@ const QR_CARD_CSS = `
     .qr-frame-compact .qr-header{ padding:11px 10px 10px; }
     .qr-store-name{ font-size:17px; font-weight:900; letter-spacing:.01em; text-transform:uppercase; line-height:1.2; }
     .qr-frame-compact .qr-store-name{ font-size:13px; }
-    .qr-tagline{ font-size:10px; opacity:.92; margin-top:3px; font-weight:700; letter-spacing:.1em; }
+    .qr-tagline{ font-size: 12px; opacity:.92; margin-top:3px; font-weight:700; letter-spacing:.1em; }
     .qr-body{ padding:20px 18px 16px; }
     .qr-frame-compact .qr-body{ padding:13px 12px 10px; }
-    .qr-table-label{ font-size:11px; font-weight:800; color:#E84908; letter-spacing:.14em; }
+    .qr-table-label{ font-size: 12px; font-weight:800; color:#E84908; letter-spacing:.14em; }
     .qr-table-number{ font-size:40px; font-weight:900; color:#1a1a1a; line-height:1; margin:2px 0 12px; }
     .qr-frame-compact .qr-table-number{ font-size:28px; margin-bottom:8px; }
     .qr-scan-cta{ font-size:12px; font-weight:800; color:#C81D11; margin-bottom:12px; }
-    .qr-frame-compact .qr-scan-cta{ font-size:10px; margin-bottom:8px; }
+    .qr-frame-compact .qr-scan-cta{ font-size: 12px; margin-bottom:8px; }
     .qr-img-frame{ display:inline-block; padding:10px; background:#fff7ed; border:3px solid #FFB347; border-radius:14px; }
     .qr-frame-compact .qr-img-frame{ padding:6px; border-radius:11px; border-width:2px; }
     .qr-img-frame img{ display:block; }
     .qr-divider{ border-top:2px dashed #f3cba8; margin:14px 18px 0; }
     .qr-frame-compact .qr-divider{ margin:10px 12px 0; }
-    .qr-footer{ padding:10px 14px 16px; font-size:10px; color:#b97a4e; font-weight:600; }
-    .qr-frame-compact .qr-footer{ padding:7px 10px 11px; font-size:8px; }
+    .qr-footer{ padding:10px 14px 16px; font-size: 12px; color:#b97a4e; font-weight:600; }
+    .qr-frame-compact .qr-footer{ padding:7px 10px 11px; font-size: 12px; }
     .qr-footer b{ color:#E84908; }
 `;
 
@@ -2656,13 +2656,13 @@ async function _bulkQrPrint() {
     // 2 BIG cards per A4 landscape page — inline styles, no CSS class conflicts
     const cardHtml = ({ num, src }) => {
         const footer = poweredByClean
-            ? `<div style="border-top:2px dashed #f3cba8;margin:12px 20px 0;"></div><div style="padding:8px 20px 14px;font-size:11px;color:#b97a4e;font-weight:600;">Powered by <b style="color:#E84908;">${escapeHtml(poweredByClean)}</b></div>`
+            ? `<div style="border-top:2px dashed #f3cba8;margin:12px 20px 0;"></div><div style="padding:8px 20px 14px;font-size: 12px;color:#b97a4e;font-weight:600;">Powered by <b style="color:#E84908;">${escapeHtml(poweredByClean)}</b></div>`
             : '';
         return `<div style="display:inline-block;vertical-align:top;width:38%;margin:3%;background:linear-gradient(135deg,#FFB347,#E84908 55%,#C81D11);border-radius:26px;padding:6px;page-break-inside:avoid;">
             <div style="background:#fff;border-radius:22px;overflow:hidden;text-align:center;font-family:-apple-system,'Segoe UI',sans-serif;">
                 <div style="background:linear-gradient(135deg,#FF8A3D,#E84908);color:#fff;padding:20px 18px 18px;">
                     <div style="font-size:22px;font-weight:900;text-transform:uppercase;line-height:1.2;">${escapeHtml(storeName)}</div>
-                    <div style="font-size:11px;opacity:.92;margin-top:4px;font-weight:700;letter-spacing:.12em;">DINE-IN MENU</div>
+                    <div style="font-size: 12px;opacity:.92;margin-top:4px;font-weight:700;letter-spacing:.12em;">DINE-IN MENU</div>
                 </div>
                 <div style="padding:24px 20px 20px;">
                     <div style="font-size:13px;font-weight:800;color:#E84908;letter-spacing:.14em;">TABLE</div>

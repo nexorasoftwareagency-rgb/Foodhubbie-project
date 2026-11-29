@@ -139,7 +139,7 @@ function _renderRiderTable(data) {
             </td>
             <td>
                 <div style="min-width:80px;">
-                    <div style="display:flex;justify-content:space-between;margin-bottom:2px;"><span class="mob-td-sub">Success</span><span style="font-size:11px;font-weight:700;">${ratingLabel}</span></div>
+                    <div style="display:flex;justify-content:space-between;margin-bottom:2px;"><span class="mob-td-sub">Success</span><span style="font-size: 12px;font-weight:700;">${ratingLabel}</span></div>
                     <div style="height:4px;background:var(--mob-border);border-radius:2px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:#4472C4;border-radius:2px;"></div></div>
                 </div>
             </td>

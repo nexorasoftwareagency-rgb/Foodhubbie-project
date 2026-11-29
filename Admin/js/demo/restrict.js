@@ -33,7 +33,7 @@ const MODAL_CSS = `
 .demo-modal__icon i{width:24px;height:24px}
 .demo-modal__title{margin:0 0 10px;font-size:17px;font-weight:800;letter-spacing:-.3px;color:#0f172a}
 .demo-modal__text{margin:0;font-size:13px;line-height:1.6;color:var(--text-secondary,#475569)}
-.demo-modal__feature{margin:12px 0 0;font-size:11.5px;font-weight:600;color:var(--text-tertiary,#94a3b8);
+.demo-modal__feature{margin:12px 0 0;font-size: 12px;font-weight:600;color:var(--text-tertiary,#94a3b8);
   background:#f8fafc;border:1px dashed rgba(15,23,42,.08);border-radius:9px;padding:6px 10px}
 .demo-modal__btn{margin-top:18px;width:100%;justify-content:center}
 body.demo-modal-open{overflow:hidden}

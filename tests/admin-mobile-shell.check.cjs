@@ -92,8 +92,11 @@ ok(!/overflow:\s*hidden/.test(navLabel),
 
 const badgeRule = ruleFor('.mobile-count-badge');
 ok(/position:\s*absolute/.test(badgeRule), 'the count badge is out of the nav flow (position: absolute)');
-ok(/top:\s*-7px/.test(badgeRule) && /right:\s*-11px/.test(badgeRule), 'the count badge hangs on the icon corner');
-ok(/min-width:\s*16px/.test(badgeRule) && /border-radius:\s*8px/.test(badgeRule), 'the count badge is a 16px pill');
+ok(/top:\s*-8px/.test(badgeRule) && /right:\s*-12px/.test(badgeRule), 'the count badge hangs on the icon corner');
+// The badge holds a 12px digit (the batch-29 type floor), so a 16px pill
+// clipped the number - it is 18px with a 9px radius now.
+ok(/min-width:\s*18px/.test(badgeRule) && /border-radius:\s*9px/.test(badgeRule) && /height:\s*18px/.test(badgeRule),
+    'the count badge is an 18px pill (it has to hold a 12px digit)');
 
 const navIcon = ruleFor('.bottom-nav .nav-icon');
 ok(/position:\s*relative/.test(navIcon), 'the icon wrapper is the badge positioning context');

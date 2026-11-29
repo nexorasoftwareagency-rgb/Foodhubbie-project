@@ -113,7 +113,7 @@ export function initAuth() {
         diagBtn.id = 'diagnosticBtn';
         diagBtn.type = 'button';
         diagBtn.innerText = '🔍 Run Diagnostics';
-        diagBtn.style.cssText = 'margin-top: 20px; background: rgba(15,23,42,0.04); color: #64748b; border: 1px solid rgba(15,23,42,0.12); padding: 10px 20px; border-radius: 12px; cursor: pointer; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; transition: all 0.3s;';
+        diagBtn.style.cssText = 'margin-top: 20px; background: rgba(15,23,42,0.04); color: #64748b; border: 1px solid rgba(15,23,42,0.12); padding: 10px 20px; border-radius: 12px; cursor: pointer; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; transition: all 0.3s;';
         diagBtn.onmouseover = () => diagBtn.style.background = 'rgba(15,23,42,0.08)';
         diagBtn.onmouseout = () => diagBtn.style.background = 'rgba(15,23,42,0.04)';
         diagBtn.onclick = () => {

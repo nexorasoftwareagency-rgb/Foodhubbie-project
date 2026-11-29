@@ -621,7 +621,7 @@ export async function renderOrders(snap) {
                         <span class="name">${safeCustomerName}</span>
                         <div class="action-group-v4 mt-5">
                             <span class="sub">${escapeHtml(o.phone || 'Guest')}</span>
-                            ${o.phone ? `<button data-action="chatOnWhatsapp" data-phone="${o.phone}" class="btn-action-v4 success" style="width:20px;height:20px;font-size:10px;" aria-label="Chat on WhatsApp"><i data-lucide="message-square" style="width:10px;"></i></button>` : ''}
+                            ${o.phone ? `<button data-action="chatOnWhatsapp" data-phone="${o.phone}" class="btn-action-v4 success" style="width:20px;height:20px;font-size: 12px;" aria-label="Chat on WhatsApp"><i data-lucide="message-square" style="width:10px;"></i></button>` : ''}
                         </div>
                     </div>
                 </td>
@@ -1376,7 +1376,7 @@ function renderDrawerContext(order, orderType) {
             <div class="dw-section">
                 <div class="dw-ctx-compact">
                     <div class="dw-ctx-table-badge"><i data-lucide="armchair" style="width:15px;height:15px;"></i> Table ${escapeHtml(order.tableNo)}</div>
-                    <span style="font-size:11px;color:#94a3b8;font-weight:600;">Dine-in${order.source === 'QR' ? ' · QR Order' : ''}</span>
+                    <span style="font-size: 12px;color:#94a3b8;font-weight:600;">Dine-in${order.source === 'QR' ? ' · QR Order' : ''}</span>
                 </div>
             </div>`;
         }
@@ -1461,7 +1461,7 @@ export async function openOrderDrawer(id) {
             </div>
             <div class="dw-item-price">
                 <span>₹${item.price || item.total || 0}</span>
-                ${item.qty > 1 ? `<br><span style="font-size:11px;opacity:.65">₹${((item.price || item.total || 0) / (item.qty || 1)).toFixed(0)} each</span>` : ''}
+                ${item.qty > 1 ? `<br><span style="font-size: 12px;opacity:.65">₹${((item.price || item.total || 0) / (item.qty || 1)).toFixed(0)} each</span>` : ''}
             </div>
         </div>`;
     }).join('');

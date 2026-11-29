@@ -705,7 +705,7 @@ function _renderPromoOffers(offers) {
             <div class="promo-offer-row ${isSelected ? 'selected' : ''} ${archived ? 'archived' : ''}" role="button" tabindex="0" aria-label="${_escHtml(d.name || d.couponCode)}, ${valueTxt}, ${statusLabel}" data-offer-id="${d.id}">
                 <label class="promo-offer__select" style="display:flex;align-items:center;gap:8px;">
                     <input type="checkbox" ${isSelected ? 'checked' : ''} data-sel-id="${d.id}" style="appearance:none;width:18px;height:18px;border:2px solid var(--border,#e5e7eb);border-radius:4px;cursor:pointer;${isSelected ? 'background:var(--primary,#E84908);border-color:var(--primary,#E84908)' : ''}">
-                    <span style="font-size:11px;color:var(--text-tertiary);">${archived ? 'Archived' : channelOk ? '' : 'Not on website'}</span>
+                    <span style="font-size: 12px;color:var(--text-tertiary);">${archived ? 'Archived' : channelOk ? '' : 'Not on website'}</span>
                 </label>
                 <div class="promo-offer__info" style="flex:1;min-width:0;cursor:pointer;">
                     <div class="promo-offer__name">${_escHtml(d.name || d.couponCode)}</div>
@@ -2758,7 +2758,7 @@ function _renderQuickControls(subsRaw, discounts, dishes, cats, store) {
                 <span class="qa-badge qa-badge--${c.badge}">${c.badge === 'live' ? 'Live in app' : 'Saved only'}</span>
             </div>
             <div class="qa-card__title">${_escHtml(c.title)}</div>
-            <div class="qa-card__value">${_escHtml(c.value)} <span style="font-size:10px;opacity:.6">${_escHtml(c.sub)}</span></div>
+            <div class="qa-card__value">${_escHtml(c.value)} <span style="font-size: 12px;opacity:.6">${_escHtml(c.sub)}</span></div>
             <div class="qa-card__actions">
                 <button type="button" class="qa-btn ${c.primaryClass}" data-qa-action="${c.title.replace(/\s+/g,'-').toLowerCase()}" title="${c.primaryLabel}" ${c.canEdit === false ? 'disabled' : ''}>
                     <i data-lucide="${c.primaryIcon}"></i> <span>${c.primaryLabel}</span>

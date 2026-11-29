@@ -178,12 +178,18 @@ export async function renderMobileAnalytics(salesData, prevPeriodData) {
     const rangeFrom = fromEl?.value || dayKey(Date.now() - 7 * 86400000);
     const rangeTo = toEl?.value || dayKey(Date.now());
 
+    // cleanupMobileAnalytics() nulls the cache when the user leaves the tab,
+    // which can happen while this render is still awaiting its reads - so the
+    // lookup uses a local snapshot instead of the module-level cache.
+    const customers = _customersCache || {};
+    const contacts = _customersContacts || {};
+
     // Phone per order: order.phone (delivery/POS) → tableSessionsContact[sessionId] (QR); normalized to last 10 digits.
-    const orderPhone = o => _pk(o.phone || o.customerPhone || (_customersContacts[o.sessionId] || {}).customerPhone || (_customersContacts[o.sessionId] || {}).guestPhone) || null;
+    const orderPhone = o => _pk(o.phone || o.customerPhone || (contacts[o.sessionId] || {}).customerPhone || (contacts[o.sessionId] || {}).guestPhone) || null;
     const phonesInRange = new Set(delivered.map(orderPhone).filter(Boolean));
     let newCustCount = 0, repeatCustCount = 0;
     phonesInRange.forEach(phone => {
-        const c = _customersCache[phone];
+        const c = customers[phone];
         const registeredDate = c?.registeredAt ? dayKey(c.registeredAt) : null;
         if (registeredDate && registeredDate >= rangeFrom && registeredDate <= rangeTo) newCustCount++;
         else if (registeredDate && registeredDate < rangeFrom) repeatCustCount++;
@@ -194,7 +200,7 @@ export async function renderMobileAnalytics(salesData, prevPeriodData) {
     const pToKey = dayKey(new Date(rangeFrom).getTime() - 86400000);
     let prevNewCustCount = 0, prevRepeatCustCount = 0;
     prevPhonesInRange.forEach(phone => {
-        const c = _customersCache[phone];
+        const c = customers[phone];
         const registeredDate = c?.registeredAt ? dayKey(c.registeredAt) : null;
         if (registeredDate && registeredDate >= pFromKey && registeredDate <= pToKey) prevNewCustCount++;
         else if (registeredDate && registeredDate < pFromKey) prevRepeatCustCount++;
@@ -221,7 +227,7 @@ export async function renderMobileAnalytics(salesData, prevPeriodData) {
         }
     });
     Object.entries(firstOrderByPhone).forEach(([phone, firstTs]) => {
-        const c = _customersCache[phone];
+        const c = customers[phone];
         const registeredDate = c?.registeredAt ? dayKey(c.registeredAt) : null;
         if (registeredDate && registeredDate >= rangeFrom && registeredDate <= rangeTo) {
             const orderDay = dayKey(firstTs);

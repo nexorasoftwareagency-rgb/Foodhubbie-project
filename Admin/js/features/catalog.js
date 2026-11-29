@@ -279,7 +279,7 @@ dishes.sort((a, b) => ((a.order ?? a.sort) || 0) - ((b.order ?? b.sort) || 0));
             if (d.sizes) {
                 sizesHtml = `
                 <div class="dish-pricing-box">
-                    <div style="font-size:9px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:5px; letter-spacing:0.5px;">Sizes & Pricing</div>
+                    <div style="font-size: 12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:5px; letter-spacing:0.5px;">Sizes & Pricing</div>
                     ${Object.entries(d.sizes).map(([size, price]) => `
                         <div class="dish-price-row">
                             <span style="color:var(--text-main)">${escapeHtml(size)}</span>
@@ -555,12 +555,12 @@ export function showAddDishChoice() {
                 <button class="btn-primary btn-choice" data-choice="self" style="justify-content: center; padding: 16px; font-size: 15px;">
                     <i data-lucide="edit-3" class="icon-20" style="margin-right: 10px;"></i>
                     <span>Add by yourself</span>
-                    <span style="font-size: 11px; font-weight: 400; opacity: 0.8; margin-left: auto;">Create from scratch</span>
+                    <span style="font-size: 12px; font-weight: 400; opacity: 0.8; margin-left: auto;">Create from scratch</span>
                 </button>
                 <button class="btn-secondary btn-choice" data-choice="bank" style="justify-content: center; padding: 16px; font-size: 15px;">
                     <i data-lucide="library" class="icon-20" style="margin-right: 10px;"></i>
                     <span>Browse menu items</span>
-                    <span style="font-size: 11px; font-weight: 400; opacity: 0.8; margin-left: auto;">Pick from shared Menu Bank</span>
+                    <span style="font-size: 12px; font-weight: 400; opacity: 0.8; margin-left: auto;">Pick from shared Menu Bank</span>
                 </button>
             </div>
             <button class="btn-cancel" style="margin-top: 16px; width: 100%;" data-choice="cancel">Cancel</button>
@@ -1053,7 +1053,7 @@ export function loadCombos() {
                         <span class="browser-price-chip combo-price-orig"><s>₹${orig}</s></span>
                         <span class="browser-price-chip combo-price-final">₹${price}</span>
                     </div>
-                    <div class="browser-dish-category combo-meta" style="font-size:11px;">${fmt(c.startAt)} → ${fmt(c.endAt)} · ${escapeHtml(capText)}</div>
+                    <div class="browser-dish-category combo-meta" style="font-size: 12px;">${fmt(c.startAt)} → ${fmt(c.endAt)} · ${escapeHtml(capText)}</div>
                     <div class="browser-dish-actions">
                         <label class="toggle-switch combo-toggle" title="${disabled ? 'Enable combo' : 'Pause combo'}">
                             <input type="checkbox" data-action="toggleCombo" data-id="${c.id}" ${disabled ? '' : 'checked'} onchange="window.__toggleCombo('${c.id}', this.checked)">
@@ -1317,7 +1317,7 @@ export async function showComboModal(comboId = null) {
         .cbw-body { flex: 1; width: 100%; max-width: 880px; margin: 0 auto; padding: 22px 26px 90px; }
         .cbw-section { display: none; }
         .cbw-section.on { display: block; }
-        .cbw-sec-title { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-sub, #888); margin: 6px 0 12px; }
+        .cbw-sec-title { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-sub, #888); margin: 6px 0 12px; }
         .cbw-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 14px 26px; background: var(--surface, #fff); border-top: 1px solid var(--card-border, #e5e7eb); }
         .cbw-foot .cbw-spacer { flex: 1; }
         .cbw-draft-hint { font-size: 12px; color: var(--text-sub, #888); font-weight: 600; }
@@ -1332,7 +1332,7 @@ export async function showComboModal(comboId = null) {
         .cbw-card-body { padding: 10px 12px 12px; }
         .cbw-card-name { font-size: 13px; font-weight: 700; color: var(--text-main, #1e293b); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .cbw-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
-        .cbw-cat { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-sub, #94a3b8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .cbw-cat { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-sub, #94a3b8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .cbw-price { font-size: 13px; font-weight: 800; color: var(--primary-dark, #c43d00); flex-shrink: 0; }
         .cbw-stepperbar { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
         .cbw-stepperbar button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--card-border, #ddd); background: var(--surface, #fff); font-weight: 700; cursor: pointer; line-height: 1; font-size: 15px; }
@@ -1584,7 +1584,7 @@ export async function showComboModal(comboId = null) {
                         <button type="button" data-act="dec" aria-label="Decrease quantity of ${escapeHtml(d.name)}" ${on ? '' : 'disabled'}>−</button>
                         <span aria-live="polite">${on ? qty : 0}</span>
                         <button type="button" data-act="inc" aria-label="Increase quantity of ${escapeHtml(d.name)}">+</button>
-                        <span class="cbw-norm ${on ? '' : 'off'}" style="font-size:10px;padding:3px 9px;">${on ? 'Added' : 'Add'}</span>
+                        <span class="cbw-norm ${on ? '' : 'off'}" style="font-size: 12px;padding:3px 9px;">${on ? 'Added' : 'Add'}</span>
                     </div>
                 </div>
             </div>`;

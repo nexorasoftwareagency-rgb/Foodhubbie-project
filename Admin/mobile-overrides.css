@@ -107,7 +107,11 @@
         padding: 0 !important;
         margin: 0 !important;
         overflow-x: hidden !important;
-        width: 100vw !important;
+        /* 100vw includes the scrollbar gutter, which made Chrome widen the
+           layout viewport to 327px on a 320px screen (the fixed header and
+           bottom nav then hung 7px off the right edge). 100% is the
+           containing block width, so it can never exceed the screen. */
+        width: 100% !important;
         background: #f8fafc !important;
         -webkit-font-smoothing: antialiased !important;
         overscroll-behavior-y: none !important;
@@ -220,7 +224,7 @@
         position: sticky;
         right: 0;
         top: 0;
-        font-size: 9px;
+        font-size: 12px;
         font-weight: 800;
         text-transform: uppercase;
         color: var(--primary);
@@ -286,7 +290,7 @@
         justify-content: center !important;
         gap: 4px !important;
         color: var(--text-secondary) !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
         font-weight: 700 !important;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
         position: relative !important;
@@ -514,7 +518,7 @@
 
     .sheet-clear-btn {
         padding: 8px 16px !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
         font-weight: 700 !important;
         text-transform: uppercase !important;
         letter-spacing: 0.5px !important;
@@ -690,6 +694,15 @@
         font-size: 16px !important;
     }
 
+    /* The compact-input padding above resets every input to 12px, which
+       cancels the desktop `.input-with-icon { padding-left: 38px }` - the
+       absolutely-positioned search icon then sits ON the placeholder
+       ("Search ID or name" rendered as "⌕earch ID or name"). Restore the
+       icon's clearance. */
+    .input-with-icon {
+        padding-left: 38px !important;
+    }
+
     .glass-card {
         padding: var(--section-padding) !important;
         border-radius: var(--card-radius) !important;
@@ -750,7 +763,7 @@
         flex: 1 !important;
         overflow: visible !important;
         width: 100% !important;
-        max-width: 100vw !important;
+        max-width: 100% !important;
 
         padding: 0 !important;
     }
@@ -918,7 +931,7 @@
     }
 
     #tab-walkin .pos-dish-btn-v4 .dish-category {
-        font-size: 9px !important;
+        font-size: 12px !important;
         letter-spacing: 0.3px !important;
         white-space: nowrap !important;
         overflow: hidden !important;
@@ -927,13 +940,13 @@
     }
 
     #tab-walkin .pos-dish-btn-v4 .price-chip {
-        font-size: 11px !important;
+        font-size: 12px !important;
         padding: 3px 7px !important;
         border-radius: 7px !important;
     }
 
     #tab-walkin .pos-dish-btn-v4 .oos-overlay {
-        font-size: 9.5px !important;
+        font-size: 12px !important;
         letter-spacing: 0.3px !important;
         padding: 0 4px;
         text-align: center;
@@ -957,7 +970,7 @@
     }
 
     #tab-walkin .pos-combo-tile > div:last-child {
-        font-size: 11px !important;
+        font-size: 12px !important;
         font-weight: 800 !important;
         color: #fff !important;
         background: var(--primary) !important;
@@ -1156,7 +1169,7 @@
 
     .discount-presets .chip {
         padding: 6px 10px !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
     }
 
     .input-discount {
@@ -1376,7 +1389,7 @@
         color: #94a3b8 !important;
         text-align: left !important;
         text-transform: uppercase !important;
-        font-size: 10px !important;
+        font-size: 12px !important;
         letter-spacing: 0.5px !important;
         flex: 1 !important;
         min-width: clamp(70px, 22vw, 90px) !important;
@@ -1469,7 +1482,7 @@
     }
 
     .dish-price-row {
-        font-size: 10px !important;
+        font-size: 12px !important;
         margin-bottom: 3px !important;
     }
 
@@ -1479,25 +1492,25 @@
     }
 
     .dish-actions .edit-btn {
-        font-size: 9px !important;
+        font-size: 12px !important;
         padding: 4px 0 !important;
     }
 
     .dish-actions .delete-btn {
         width: 22px !important;
         padding: 4px 0 !important;
-        font-size: 9px !important;
+        font-size: 12px !important;
     }
 
     .stock-badge {
         padding: 3px 8px !important;
-        font-size: 8px !important;
+        font-size: 12px !important;
         top: 6px !important;
         right: 6px !important;
     }
 
     .dish-price-val {
-        font-size: 11px !important;
+        font-size: 12px !important;
     }
 
     .priority-card,
@@ -1512,7 +1525,7 @@
 
     .p-meta {
         margin-top: 8px !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
     }
 
     .p-meta .p-total {
@@ -1526,7 +1539,7 @@
     }
 
     .status-select-mini {
-        font-size: 10px !important;
+        font-size: 12px !important;
         padding: 5px !important;
         border-radius: 6px !important;
     }
@@ -1538,13 +1551,13 @@
     .premium-stat-row .rank-box {
         width: 28px !important;
         height: 28px !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
     }
     .premium-stat-row .title {
         font-size: 13px !important;
     }
     .premium-stat-row .value-chip {
-        font-size: 11px !important;
+        font-size: 12px !important;
         padding: 4px 8px !important;
     }
 
@@ -1773,7 +1786,7 @@
 
     .glass-table th {
         padding: 12px 15px !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
         text-transform: uppercase !important;
         letter-spacing: 0.5px !important;
         color: #64748b !important;
@@ -1832,7 +1845,7 @@
     #tab-liveTracker #btnToggleTrackerSidebar {
         display: none;
     }
-    #trackerStats { font-size: 10px; padding: 4px 8px; }
+    #trackerStats { font-size: 12px; padding: 4px 8px; }
     .tracker-stat-sep { display: none; }
     #trackerLastUpdateTime { font-weight: 700; }
     #tab-live h3.desktop-only { display: block !important; font-size: 18px; margin-bottom: 16px; }
@@ -1843,8 +1856,8 @@
     h3 { font-size: 18px !important; }
     h4 { font-size: 16px !important; }
     .section-title { font-size: 15px !important; margin-bottom: 12px !important; }
-    .premium-table-v4 th { padding: 8px 10px !important; font-size: 10px !important; }
-    .premium-table-v4 td { padding: 10px 8px !important; font-size: 11px !important; }
+    .premium-table-v4 th { padding: 8px 10px !important; font-size: 12px !important; }
+    .premium-table-v4 td { padding: 10px 8px !important; font-size: 12px !important; }
 
     /* Convert order table to stacked cards on mobile for touch scrolling */
     .tab-content .scroll-x {
@@ -1889,7 +1902,7 @@
     .tab-content .premium-row-v4 td[data-label]:before {
         content: attr(data-label) ": ";
         font-weight: 600;
-        font-size: 10px;
+        font-size: 12px;
         color: #94a3b8;
         text-transform: uppercase;
         letter-spacing: 0.5px;
@@ -1911,7 +1924,7 @@
     .tab-content .premium-row-v4 td[data-label="Rider"] { flex: 0 0 auto; }
     .tab-content .premium-row-v4 td[data-label="Address"] {
         flex: 1 1 100%;
-        font-size: 11px;
+        font-size: 12px;
         color: #64748b;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1922,10 +1935,10 @@
     }
     .tab-content .premium-row-v4 td[data-label="Details"] {
         flex: 1 1 100%;
-        font-size: 11px;
+        font-size: 12px;
     }
     .kpi-info .val { font-size: 16px !important; }
-    .kpi-info .lbl { font-size: 10px !important; }
+    .kpi-info .lbl { font-size: 12px !important; }
     .kpi-icon-box { width: 35px !important; height: 35px !important; }
     .pos-dish-btn-v4 { padding: 8px !important; }
     .dish-visual { height: 100px !important; }
@@ -1942,8 +1955,8 @@
     #tab-walkin .walkin-cartItems { flex: 1; overflow-y: auto; padding-bottom: 20px; }
     #tab-walkin .walkin-dish-card { padding: 8px 4px; min-height: 80px; display: flex; flex-direction: column; justify-content: center; }
     #tab-walkin .walkin-dish-card .dish-emoji { font-size: 14px; margin-bottom: 2px; }
-    #tab-walkin .walkin-dish-card h5 { font-size: 9px; line-height: 1.1; margin-bottom: 2px; }
-    #tab-walkin .walkin-dish-card .dish-price { font-size: 9px; }
+    #tab-walkin .walkin-dish-card h5 { font-size: 12px; line-height: 1.1; margin-bottom: 2px; }
+    #tab-walkin .walkin-dish-card .dish-price { font-size: 12px; }
 
     /* --- 16. MOBILE OVERRIDES FOR ANALYTICS, REPORTS & MODALS (Phase 6) --- */
     #tab-riderAnalytics .kpi-row { grid-template-columns: repeat(3, 1fr) !important; }
@@ -2242,12 +2255,12 @@
         padding: 2px 6px !important;
     }
     #tab-menu .price-chip-v4 .size {
-        font-size: 9px !important;
+        font-size: 12px !important;
         margin-right: 4px !important;
         padding-right: 4px !important;
     }
     #tab-menu .price-chip-v4 .price {
-        font-size: 11px !important;
+        font-size: 12px !important;
     }
     #tab-menu .dish-info h4 {
         font-size: 12px !important;
@@ -2359,7 +2372,7 @@
         height: 44px !important;
     }
     #tab-menu-browser .browser-dish-category {
-        font-size: 10px !important;
+        font-size: 12px !important;
     }
 
     /* --- MENU PAGE: very small mobile compaction --- */
@@ -2375,31 +2388,31 @@
         border-radius: 10px !important;
     }
     #tab-menu .dish-info h4 {
-        font-size: 11px !important;
+        font-size: 12px !important;
     }
     #tab-menu .price-chip-v4 {
         padding: 2px 5px !important;
     }
     #tab-menu .price-chip-v4 .size {
-        font-size: 8px !important;
+        font-size: 12px !important;
     }
     #tab-menu .price-chip-v4 .price {
-        font-size: 10px !important;
+        font-size: 12px !important;
     }
     #tab-menu .btn-action-v4 {
         width: 32px !important;
         height: 32px !important;
     }
     #tab-menu .notif-time-badge-premium {
-        font-size: 9px !important;
+        font-size: 12px !important;
         padding: 2px 5px !important;
     }
     #tab-menu .stock-badge {
-        font-size: 8px !important;
+        font-size: 12px !important;
         padding: 2px 6px !important;
     }
     #tab-menu .dish-category-badge {
-        font-size: 8px !important;
+        font-size: 12px !important;
         padding: 2px 5px !important;
     }
 
@@ -2459,7 +2472,7 @@
         font-size: 16px !important;
     }
     #tab-riderAnalytics .kpi-card-v4 .lbl {
-        font-size: 10px !important;
+        font-size: 12px !important;
     }
     #tab-riderAnalytics .kpi-card-v4.warning {
         grid-column: span 2;
@@ -2637,7 +2650,7 @@
 }
 #tab-customers .mob-map-link {
     color: var(--mob-blue);
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 800;
     text-decoration: none;
     margin-left: 2px;
@@ -2831,7 +2844,7 @@
     line-height: 1.15;
 }
 .mob-kpi-trend {
-    font-size: 11.5px;
+    font-size: 12px;
     margin-top: 4px;
     min-height: 15px;
     font-weight: 700;
@@ -2940,14 +2953,14 @@
     pointer-events: none;
 }
 .mob-donut-total { font-size: 16px; font-weight: 900; color: var(--mob-ink); }
-.mob-donut-label { font-size: 10.5px; color: var(--mob-sub); font-weight: 700; margin-top: 1px; }
+.mob-donut-label { font-size: 12px; color: var(--mob-sub); font-weight: 700; margin-top: 1px; }
 .mob-legend { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 10px; }
 .mob-legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .mob-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .mob-legend-label { color: var(--mob-sub); font-weight: 700; flex: 1; }
 .mob-legend-val { font-weight: 900; color: var(--mob-ink); }
 .mob-legend-pct {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 900;
     padding: 3px 8px;
     border-radius: 8px;
@@ -2982,7 +2995,7 @@
     color: var(--mob-sub);
     text-align: left;
     padding: 12px 14px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     text-transform: none;
     letter-spacing: 0;
@@ -2993,8 +3006,8 @@
     background: #fff;
 }
 .mob-data-table thead th:hover { background: var(--mob-bg); }
-.mob-data-table thead th.mob-sort-asc::after { content: ' \25B2'; font-size: 9px; }
-.mob-data-table thead th.mob-sort-desc::after { content: ' \25BC'; font-size: 9px; }
+.mob-data-table thead th.mob-sort-asc::after { content: ' \25B2'; font-size: 12px; }
+.mob-data-table thead th.mob-sort-desc::after { content: ' \25BC'; font-size: 12px; }
 .mob-data-table tbody td {
     padding: 12px 14px;
     border-bottom: 1px solid var(--mob-border);
@@ -3005,7 +3018,7 @@
 .mob-data-table tbody tr:last-child td { border-bottom: none; }
 .mob-th-right { text-align: right !important; }
 .mob-td-strong { font-weight: 800; color: var(--mob-ink); font-size: 13.5px; }
-.mob-td-sub { font-size: 11.5px; color: var(--mob-sub); font-weight: 600; margin-top: 1px; }
+.mob-td-sub { font-size: 12px; color: var(--mob-sub); font-weight: 600; margin-top: 1px; }
 .mob-td-items {
     font-size: 12.5px;
     color: var(--mob-sub);
@@ -3021,7 +3034,7 @@
 .mob-table-empty { text-align: center; padding: 30px; color: var(--mob-sub); font-weight: 600; white-space: normal; }
 
 .mob-outlet-chip {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 800;
     padding: 3px 9px;
     border-radius: 7px;
@@ -3044,7 +3057,7 @@
 
 .mob-badge {
     display: inline-block;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 800;
     padding: 4px 10px;
     border-radius: 8px;
@@ -3078,7 +3091,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     padding: 4px 8px;
     border-radius: 6px;
@@ -3216,17 +3229,17 @@
         flex-wrap: wrap;
     }
     .discount-card .discount-type-badge {
-        font-size: 10px;
+        font-size: 12px;
         padding: 1px 6px;
     }
     .discount-card .badge {
-        font-size: 10px;
+        font-size: 12px;
     }
     .discount-card code {
-        font-size: 10px;
+        font-size: 12px;
     }
     .discount-card .text-muted-small {
-        font-size: 11px;
+        font-size: 12px;
     }
     .discount-card .promo-slider {
         width: 32px;
@@ -3274,16 +3287,16 @@
         grid-template-columns: 1fr auto;
         gap: 1px 6px;
         padding: 6px;
-        font-size: 11px;
+        font-size: 12px;
     }
     .drcr-discount { grid-column: 1 / -1; font-size: 12px; margin-bottom: 2px; }
     .drcr-time { grid-row: 2; }
     .drcr-amount { grid-column: 2; grid-row: 2; align-self: center; }
-    .drcr-customer { grid-row: 3; grid-column: 1 / -1; font-size: 10px; }
-    .drcr-order { grid-row: 4; grid-column: 1; font-size: 10px; }
-    .drcr-channel { grid-row: 4; grid-column: 2; font-size: 10px; text-align: right; }
+    .drcr-customer { grid-row: 3; grid-column: 1 / -1; font-size: 12px; }
+    .drcr-order { grid-row: 4; grid-column: 1; font-size: 12px; }
+    .drcr-channel { grid-row: 4; grid-column: 2; font-size: 12px; text-align: right; }
     .drcr-source { display: none; }
-    .drcr-channel .channel-chip { font-size: 9px; padding: 1px 4px; }
+    .drcr-channel .channel-chip { font-size: 12px; padding: 1px 4px; }
 
     .drc-row {
         grid-template-columns: 14px 1fr auto;
@@ -3432,7 +3445,7 @@
         padding: 6px !important;
     }
     #inventoryMenuGrid .dish-info h4 {
-        font-size: 11px !important;
+        font-size: 12px !important;
         margin-bottom: 2px !important;
         white-space: normal !important;
         overflow-wrap: anywhere !important;
@@ -3445,7 +3458,7 @@
         padding: 6px 0;
     }
     #inventoryMenuGrid .avail-label {
-        font-size: 10px;
+        font-size: 12px;
     }
     #inventoryMenuGrid .stock-adjust-btn {
         min-width: 28px !important;
@@ -3469,7 +3482,7 @@
         padding: 6px 0;
     }
     #inventoryMenuGrid .stock-label {
-        font-size: 10px;
+        font-size: 12px;
         width: 100%;
         justify-content: center;
     }
@@ -3558,7 +3571,7 @@
     font-variant-numeric: tabular-nums;
 }
 .wa-breakdown-label {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-secondary, #6b7280);
     line-height: 1.3;
 }
@@ -3580,7 +3593,7 @@
     gap: 4px;
 }
 .wa-trend-bar-val {
-    font-size: 10px;
+    font-size: 12px;
     color: var(--text-secondary, #6b7280);
     font-variant-numeric: tabular-nums;
 }
@@ -3593,7 +3606,7 @@
     transition: height .3s;
 }
 .wa-trend-bar-date {
-    font-size: 9px;
+    font-size: 12px;
     color: var(--text-tertiary, #9ca3af);
     white-space: nowrap;
 }
@@ -3663,7 +3676,7 @@
     gap: 2px;
 }
 .expense-today-total .label {
-    font-size: 11px;
+    font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-secondary, #9ca3af);
@@ -3693,10 +3706,10 @@
 }
 .expense-category-chip .chip-amount {
     margin-left: 4px;
-    font-size: 11px;
+    font-size: 12px;
     opacity: 0.8;
 }
-.expense-category-chip i { font-size: 11px; }
+.expense-category-chip i { font-size: 12px; }
 
 .expense-filter-bar {
     display: flex;
@@ -3787,7 +3800,7 @@
 .ecat-icon i { width: 20px; height: 20px; }
 .ecat-name { flex: 1 1 auto; font-weight: 700; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
 .ecat-sys {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
     padding: 2px 7px;
     border-radius: 99px;
@@ -3812,7 +3825,7 @@
 .ecat-pct {
     border-radius: 99px;
     flex: 0 0 auto;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
     padding: 3px 8px;
 }
@@ -3882,7 +3895,7 @@
     margin-bottom: 16px;
 }
 .ecat-color-input { height: 42px; padding: 4px; }
-.ecat-hint { display: block; font-size: 11px; color: var(--text-muted, #9ca3af); margin-top: 4px; }
+.ecat-hint { display: block; font-size: 12px; color: var(--text-muted, #9ca3af); margin-top: 4px; }
 
 @media (max-width: 768px) {
     .expense-subtabs {
@@ -3896,7 +3909,7 @@
         font-size: 12px;
     }
     .expense-today-total .value { font-size: 22px; }
-    .expense-category-chip { padding: 4px 10px; font-size: 11px; }
+    .expense-category-chip { padding: 4px 10px; font-size: 12px; }
     .expense-filter-bar { gap: 6px; }
     .expense-filter-bar input,
     .expense-filter-bar select {
@@ -3967,7 +3980,7 @@
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     gap: 6px;
     line-height: 1.3;
@@ -4020,7 +4033,7 @@
 }
 .rr-report-item:hover { background: var(--bg-subtle, #f1f5f9); }
 .rr-report-item.active { background: var(--mob-orange-light, rgba(232,73,8,.14)); color: var(--primary, #E84908); font-weight: 600; }
-.rr-report-item .rr-lock { font-size: 11px; color: var(--text-secondary, #64748b); }
+.rr-report-item .rr-lock { font-size: 12px; color: var(--text-secondary, #64748b); }
 .rr-skeleton { padding: 8px 0; }
 .rr-skel-line {
     height: 14px; border-radius: 7px; margin: 12px 0;
@@ -4160,17 +4173,17 @@
 
   .mobile-count-badge {
     position: absolute !important;
-    top: -7px !important;
-    right: -11px !important;
-    min-width: 16px;
-    height: 16px;
+    top: -8px !important;
+    right: -12px !important;
+    min-width: 18px;
+    height: 18px;
     padding: 0 4px;
-    border-radius: 8px;
+    border-radius: 9px;
     background: var(--primary, #e8590c);
     color: #fff;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
-    line-height: 16px;
+    line-height: 18px;
     text-align: center;
     white-space: nowrap;
     pointer-events: none;
@@ -4393,12 +4406,12 @@ a { display: inline-block !important; min-height: 24px !important; }
   .bottom-nav .nav-item i { width: 24px !important; height: 24px !important; }
 
   /* Stock badge minimum readable size */
-  .stock-badge { font-size: 10px !important; padding: 4px 8px !important; }
+  .stock-badge { font-size: 12px !important; padding: 4px 8px !important; }
 
   /* Menu category / dish badges on very small screens */
   #tab-menu .stock-badge,
   #tab-menu .dish-category-badge,
-  #tab-menu .notif-time-badge-premium { font-size: 10px !important; }
+  #tab-menu .notif-time-badge-premium { font-size: 12px !important; }
 
   /* Rider status pill spans (from live/kitchen tab) */
   .rider-status-pill-v4 span { font-size: 12px !important; }
@@ -4419,4 +4432,160 @@ a { display: inline-block !important; min-height: 24px !important; }
   #tab-settings span { font-size: 12px !important; }
   #tab-settings div { font-size: 12px !important; }
   #tab-settings * { font-size: 12px !important; }
+
+  /* ======================================================================
+     BATCH 29 — PHONE LEGIBILITY + HORIZONTAL OVERFLOW REPAIR
+     Measured on the live demo at 320/360/390px (Chromium mobile
+     emulation, --hide-scrollbars): 27 elements still rendered under the
+     12px type floor this block claims to guarantee, and four structures
+     pushed the page wider than the screen. The layout viewport grew
+     320 -> 327px, so the FIXED mobile header and the bottom nav were
+     7px wider than the screen and the whole page scrolled sideways.
+     Everything below is phone-only; the desktop layout is untouched.
+     ====================================================================== */
+
+  /* ---------- TYPE FLOOR: order + status pills ---------- */
+  .status { font-size: 12px !important; }
+  .status-badge { font-size: 12px !important; }
+  .badge-payment-v4 { font-size: 12px !important; }
+  .source-badge { font-size: 12px !important; }
+  .kitchen-time { font-size: 12px !important; }
+
+  /* ---------- TYPE FLOOR: dashboard stat strip ---------- */
+  .premium-stat-row .rank-box { font-size: 12px !important; }
+  .premium-stat-row .value-chip { font-size: 12px !important; }
+  .kpi-card .kpi-label { font-size: 12px !important; }
+
+  /* ---------- TYPE FLOOR: menu card overlays ---------- */
+  .dish-category-badge { font-size: 12px !important; }
+  .notif-time-badge-premium { font-size: 12px !important; }
+
+  /* ---------- TYPE FLOOR: inventory ---------- */
+  #inventoryMenuGrid .dish-price-val { font-size: 12px !important; }
+  .stock-status-badge { font-size: 12px !important; }
+  .inventory-dish-card .track-dish-btn { font-size: 12px !important; }
+
+  /* ---------- TYPE FLOOR: Customer APP tab ---------- */
+  .qa-badge { font-size: 12px !important; }
+  /* the sub-count is rendered with an inline font-size (10px) */
+  .qa-card__value span { font-size: 12px !important; }
+  .qa-row__meta { font-size: 12px !important; }
+
+  /* ---------- TYPE FLOOR: order drawer ---------- */
+  .dw-type-badge,
+  .dw-age-chip,
+  .dw-completed-banner span,
+  .dw-eyebrow,
+  .dw-item-size,
+  .dw-pay-badge,
+  .dw-act-btn { font-size: 12px !important; }
+
+  /* ---------- TYPE FLOOR: loyalty tier legend ---------- */
+  .lyd-legend-count small { font-size: 12px !important; }
+
+  /* ---------- TYPE FLOOR: WhatsApp chat list ---------- */
+  .chat-thread-time { font-size: 12px !important; }
+  /* the pill must grow with its 12px digit */
+  .chat-unread-badge {
+    font-size: 12px !important;
+    min-width: 22px !important;
+    height: 22px !important;
+  }
+
+  /* ---------- TYPE FLOOR: live tracker ---------- */
+  .tracker-chip { font-size: 12px !important; }
+  .tracker-chip-status { font-size: 12px !important; }
+  .tracker-chip-empty { font-size: 12px !important; }
+  .tracker-chip-avatar {
+    font-size: 12px !important;
+    width: 24px !important;
+    height: 24px !important;
+  }
+  .rider-marker-pill { font-size: 12px !important; }
+  .rider-marker-name { font-size: 12px !important; }
+
+  /* ---------- TYPE FLOOR: POS / walk-in buttons ---------- */
+  #tab-walkin .btn-sm { font-size: 12px !important; }
+
+  /* ======================================================================
+     OVERFLOW 1 — the order card action group
+     A phone card row is a flex line: the field label (min 70-90px) plus
+     the field value. The Actions field carries a 175px status dropdown
+     and a 44px action button = 227px, which cannot share a 236px line
+     with the label, so the button hung 33px past the card (and past the
+     viewport). The action group now takes its own line, and the status
+     label may wrap instead of forcing a nowrap width.
+     ====================================================================== */
+  .mobile-card-table td[data-label="Actions"] {
+    flex-wrap: wrap !important;
+  }
+  .mobile-card-table td[data-label="Actions"] .action-group-v4 {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+  }
+  .mobile-card-table .status-dropdown,
+  .tab-content .premium-row-v4 .status-dropdown {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .mobile-card-table .status-dropdown-trigger,
+  .tab-content .premium-row-v4 .status-dropdown-trigger {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    white-space: normal !important;
+    line-height: 1.15 !important;
+    text-align: left !important;
+  }
+
+  /* ======================================================================
+     OVERFLOW 2 — the POS cart panel
+     The cart is a flex item of the column-flex .walkin-layout, and a
+     flex item's automatic minimum size is its min-content width: the
+     "Order Summary + End Shift + Clear All" header is 354px wide, so
+     the whole cart became 388px inside a 320px screen.
+     ====================================================================== */
+  #tab-walkin .walkin-cart {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  #tab-walkin .walkin-cart .panel,
+  #tab-walkin .walkin-cart .sticky-cart {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #tab-walkin .walkin-cart .flex-between.flex-center,
+  #tab-walkin .walkin-cart .flex-row.flex-gap-6 {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  /* ======================================================================
+     OVERFLOW 3 — the rider-analytics card header
+     "Delivery Performance" plus the [Send to Admin] [PDF] button pair
+     cannot share a 296px line (the button pair alone is 230px), so the
+     PDF button hung 29px past the card.
+     ====================================================================== */
+  #tab-riderAnalytics .flex-row.justify-between.flex-center.mb-20 {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  #tab-riderAnalytics .flex-row.justify-between.flex-center.mb-20 > .flex-row.flex-gap-10 {
+    flex-wrap: wrap !important;
+    max-width: 100% !important;
+    justify-content: flex-start !important;
+  }
+
+  /* ======================================================================
+     OVERFLOW 4 — the reports hero
+     #reportsMobileView bleeds -16px on each side, but the phone tab
+     padding is 12px, so the hero stuck out 4px past the screen.
+     ====================================================================== */
+  #reportsMobileView {
+    margin-left: -12px !important;
+    margin-right: -12px !important;
+  }
 }

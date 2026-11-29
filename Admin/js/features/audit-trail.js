@@ -121,12 +121,12 @@ export async function renderAuditLog(containerId) {
                     <div style="font-weight:600;color:var(--text-primary);">${_escHtml(e.target)} ${actionLabel}</div>
                     <div style="font-size:12px;color:var(--text-secondary);">${e.targetId ? `ID: ${_escHtml(e.targetId)}` : ''}</div>
                 </div>
-                <div style="font-size:11px;color:var(--text-tertiary);text-align:right;line-height:1.4;">
+                <div style="font-size: 12px;color:var(--text-tertiary);text-align:right;line-height:1.4;">
                     <div>${at}</div>
                     <div>${_escHtml(e.byName || e.by)}</div>
                     <div style="margin-top:4px;">
-                        <span style="font-size:10px;color:var(--text-tertiary);">Old: ${oldStr}</span>
-                        <div style="font-size:10px;color:var(--text-tertiary);">New: ${newStr}</div>
+                        <span style="font-size: 12px;color:var(--text-tertiary);">Old: ${oldStr}</span>
+                        <div style="font-size: 12px;color:var(--text-tertiary);">New: ${newStr}</div>
                     </div>
                 </div>
             </div>

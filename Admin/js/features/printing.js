@@ -447,17 +447,17 @@ export async function printKotById(orderId) {
             const addons = [];
             if (i.addon && i.addon !== 'None') addons.push(i.addon);
             if (i.addons) i.addons.forEach(a => { if (a.name) addons.push(a.name); });
-            return `<tr><td style="font-size:14px;font-weight:700;padding:4px 0;">${i.qty || 1}x</td><td style="font-size:14px;padding:4px 0 4px 8px;">${i.name || 'Item'} ${i.size && i.size !== '- Default -' ? `(${i.size})` : ''}${addons.length ? `<br><span style="font-size:11px;color:#666;">+ ${addons.join(', ')}</span>` : ''}</td></tr>`;
+            return `<tr><td style="font-size:14px;font-weight:700;padding:4px 0;">${i.qty || 1}x</td><td style="font-size:14px;padding:4px 0 4px 8px;">${i.name || 'Item'} ${i.size && i.size !== '- Default -' ? `(${i.size})` : ''}${addons.length ? `<br><span style="font-size: 12px;color:#666;">+ ${addons.join(', ')}</span>` : ''}</td></tr>`;
         }).join('');
 
         const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
             body{width:80mm;margin:0;padding:8mm 3mm;font-family:'Courier New',monospace;font-size:13px;color:#222;}
             h2{text-align:center;font-size:18px;margin:0 0 4px;}
-            .sub{text-align:center;font-size:11px;color:#666;margin:0 0 8px;}
+            .sub{text-align:center;font-size: 12px;color:#666;margin:0 0 8px;}
             .divider{border-top:1px dashed #999;margin:8px 0;}
             table{width:100%;border-collapse:collapse;}
             .note{margin-top:8px;padding:6px;border:1px dashed #999;font-size:12px;color:#555;}
-            .footer{text-align:center;font-size:11px;color:#999;margin-top:12px;}
+            .footer{text-align:center;font-size: 12px;color:#999;margin-top:12px;}
         </style></head><body>
             <h2>${storeName}</h2>
             <div class="sub">KITCHEN ORDER TICKET</div>
