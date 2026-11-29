@@ -1583,3 +1583,69 @@ demo tenant is untouched (the demo dishes are read-only here).
 **Note:** the bot still re-prices every browser-written order from the catalog
 (`bot/order-pricing.js`), so the changed default changes only what the customer
 is SHOWN, never what they are legitimately charged for the size they pick.
+
+## LEDGER CLOSE - 20261129-customer-app-phone-legibility (batch 28)
+
+**Shipped:** the customer app now holds a **12px text floor on every screen** (the
+same standard the Admin mobile pass set on 2026-11-21), its action buttons are
+real 44px buttons instead of the browser's default grey 17px ones, and the combo
+card's "ADD" pill no longer sits on top of the discount badge.
+
+**The defects (found by self-triage while the AI phone-testers runs were blocked
+on an empty OpenRouter balance — NOT by the agents):**
+
+1. **59 CSS rules rendered text as small as 9px.** Labels, hints, badges, status
+   pills, nav labels and tracking-step text across the whole menu app (`.nav-item`,
+   `.cart-item-name`, `.order-status-pill`, `.track-step-label`, …) were 9–11px.
+   A phone customer literally could not read them. All now sit on the 12px floor.
+   Two inline `font-size:11.5px` paragraphs in `menu/index.html` and two in the
+   JS templates (`customer.js` loyalty-earn copy, `delivery.js` "You'll receive
+   order updates there" — the latter was also `#aaa` on white, so it is now a
+   theme colour) were raised too.
+2. **`.btn-primary` / `.btn-secondary` had NO CSS rule anywhere.** The
+   customer-app screen's "Go", "Download FoodHubbie" and "Share App" buttons were
+   the browser's default grey 17px buttons — unstyled, undersized, and
+   indistinguishable from a disabled control. They are now real buttons in the
+   app's own design language (orange primary, outlined secondary, 44px min-height).
+   The lesson is now a guard rule: **a markup class with no CSS rule is a defect
+   unless the JS uses it as a hook** (e.g. `direct-only`).
+3. **The combo card's "ADD" button covered the "₹40 OFF" badge.** The badge sat
+   bottom-left of a 92px image and the FAB hangs off its bottom-right; on the
+   agent's own screenshot they overlapped. The badge was a **duplicate** of the
+   discount the card body already prints, so it was deleted (both the markup and
+   the `.combo-img-off` rule) rather than repositioned.
+4. **Two tap targets were below the 24px WCAG 2.5.8 minimum:** the dish search
+   field was 21px tall and the "Go" button 17px wide. Both now meet the floor.
+5. **The count pills were sized for a 10px digit.** `.topbar-cart-count` and
+   `.bottom-nav-badge` were re-sized for their 12px digit (cart 20×20, nav
+   18×18) so the number is not clipped.
+
+**Guard:** `tests/menu-mobile-legibility.check.cjs` — **27 checks** (the 12px
+floor in CSS + HTML + all 16 menu JS files, the tap-target minimums, the
+unstyled-button class, the deleted combo badge, the "every markup class is
+styled unless it is a JS hook" rule and the SW bump). Wired into CI
+(`npm run test:menu-mobile`).
+
+**SW bump:** menu `menu-shell-v67` → **`menu-shell-v68`**.
+
+**Verified — local (zero Hosting egress, `tools/serve-dist.cjs menu`):** the
+sweep at 320/360/390px reports `tiny=0`, `smallTargets=0`, `sideways=false`,
+0 console/page errors. The remaining `overflow=50` on `screenMenu` is the
+intentional horizontal combo carousel, and the 1–3 "behind nav" hits are false
+positives (the dish list carries 80px of bottom padding, the tracking body 78px).
+The sheet probe opens on **Small ₹69** with the label "ADD TO ORDER ₹69"; the
+washed-out "+" in the agent screenshot was anti-aliasing, not a bug (the svg
+stroke is `rgb(255,255,255)`).
+
+**Verified — live** (`https://menu.foodhubbie.in/?b=foodhubbie-demo&o=demo`,
+320/360/390px): `tiny=0`, `smallTargets=0`, `sideways=false`, 0 console/page
+errors on every width. Over the wire: `sw.js` = **`menu-shell-v68`**,
+`/css/app.css` served with the `.btn-primary` rule and no `combo-img-off`,
+`/js/app.js` carries no `combo-img-off`, `version.json` =
+`a3fe730.20261129T173409Z`.
+
+**Deployed:** `firebase deploy --only hosting:menu --project foodhubbie-10` →
+`foodhubbie-qrmenu` (menu.foodhubbie.in). **No rules change, no bot change, no
+tenant write** — the demo tenant is untouched.
+
+**Commit:** `a3fe730`.
