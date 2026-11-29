@@ -193,7 +193,7 @@ Any other order leaves the list empty, stale, or reading a node that does not ex
 
 | Suite | Result | Notes |
 |-------|--------|-------|
-| `tests/chat-tab.check.cjs` | 42+ checks | DOM ids exist, modals after `</main>`, `.modal.active` pattern, map-shaped labels, rules free of Firestore-only helpers, 24 h window math, behavioural assertions on the pure module |
+| `tests/chat-tab.check.cjs` | 50+ checks | DOM ids exist, modals after `</main>`, `.modal.active` pattern, map-shaped labels, rules free of Firestore-only helpers, 24 h window math, behavioural assertions on the pure module, **+ 8 mobile checks** (nav-aware pane height, `dvh`, the `body.chat-conv-open` marker, the banner step-aside, and the SW precache version matching `index.html`) |
 | `tests/app-notifications.check.mjs` | 20/20 | Duplicate DOM ids, id existence, wiring idempotency, quiet-hours gate, send history |
 | `bot/tests/unit.test.js` | 28/28 | Bot unit incl. chat-log / clock-pinned promo guard |
 | `tests/admin-query-chain.check.cjs` | CI step | Fails the `.orderByChild` bug class across 142 files |
@@ -213,6 +213,10 @@ Any other order leaves the list empty, stale, or reading a node that does not ex
 4. Both modals were nested inside the hidden `#tab-settings` pane → moved after `</main>`.
 5. The Send button kept its amber warning after a normal send → cleared.
 6. The archive menu item had a static label ("Archive chat") even when the thread was archived → now follows the state ("Unarchive chat").
+
+**Bugs found and fixed by the mobile-agent-testers probe (batch 25, 2026-11-29):**
+1. **P0 — the reply composer sat under the bottom navigation.** `#tab-chat` was sized for the desktop topbar (`height: calc(100vh - 60px)`, and `calc(100vh - 56px)` below 768px), but the app shell adds a fixed **60px** header **and** a fixed **65px** bottom nav. The composer therefore ran to y 681 on a 667px viewport and `#chatSendBtn` (627→671) was **40 of its 44px behind the nav** (z 5000) — a WhatsApp reply could not be sent at all. Proven at 320 / 360 / 390 / 700 / 820 / 1024px: every width that shows the nav. Fixed: `#tab-chat` is now `calc(100dvh − --mobile-header-height − --bottom-nav-height − --safe-bottom − 10px)` in a `@media (max-width: 1024px)` block that comes **after** the old phone rule; `dvh` so the soft keyboard shrinks the pane too.
+2. **The demo banner covered the composer.** `#demoModeBanner` is `position: fixed; bottom: 16px; z-index: 9000` — on a phone it floated exactly over the reply field. Fixed: opening a conversation now sets `body.chat-conv-open`, and the banner hides for that state (the same pattern as `body.pos-selection-mode` and `body.cust-sheet-open`).
 
 ---
 

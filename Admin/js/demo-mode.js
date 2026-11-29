@@ -90,6 +90,10 @@ body.cust-batch-open #demoModeBanner{display:none !important}
 /* Same story for the Customers filter sheet: it is a modal that owns the
    screen, and the banner is painted over the whole app shell. */
 body.cust-sheet-open #demoModeBanner{display:none !important}
+/* Same story in the Chat tab: with a conversation open on a phone the reply
+   composer sits exactly where the banner floats, and the banner would cover
+   the message field (and the Send button next to it). */
+body.chat-conv-open #demoModeBanner{display:none !important}
 `;
 
 function injectStyles() {

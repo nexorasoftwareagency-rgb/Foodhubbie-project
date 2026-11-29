@@ -484,7 +484,12 @@ async function _openThread(customerId) {
 
     // Mobile: swap list pane for the conversation pane
     const app = document.getElementById('chatApp');
-    if (app && window.innerWidth <= 768) app.classList.add('chat-conv-open');
+    if (app && window.innerWidth <= 768) {
+        app.classList.add('chat-conv-open');
+        // The reply composer owns the bottom of the screen on a phone: the
+        // shell (the demo banner) has to step aside, or it covers the field.
+        document.body.classList.add('chat-conv-open');
+    }
 }
 
 /**
@@ -603,7 +608,11 @@ function _wire() {
         const sendBtn = e.target.closest('#chatSendBtn');
         if (sendBtn) { e.preventDefault(); _sendMessage(); return; }
         const backBtn = e.target.closest('#chatBackBtn');
-        if (backBtn) { app.classList.remove('chat-conv-open'); return; }
+        if (backBtn) {
+            app.classList.remove('chat-conv-open');
+            document.body.classList.remove('chat-conv-open');
+            return;
+        }
         const thread = e.target.closest('.chat-thread');
         if (thread && thread.dataset.chatId) { _openThread(thread.dataset.chatId); return; }
     });
@@ -874,6 +883,7 @@ export function cleanupChat() {
     _stopUsageListener();
     const app = document.getElementById('chatApp');
     if (app) app.classList.remove('chat-conv-open');
+    document.body.classList.remove('chat-conv-open');
 }
 
 // ── WhatsApp-style blocked contacts (3-dot menu) ─────────────────────

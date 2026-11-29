@@ -583,6 +583,21 @@
     }
 }
 
+/* ── Every width that shows the bottom nav (phones AND small tablets) ──────
+   #tab-chat was sized for the desktop topbar (100vh - 60px, and - 56px below
+   768px). The app shell adds a fixed 60px header AND a fixed 65px bottom nav,
+   so the reply composer - and its Send button - ended up UNDER the nav: a
+   WhatsApp reply could not be sent at all (proven at 320/360/390/700/820/1024
+   px: the Send button was 40-44px behind the nav). Size the pane to the space
+   that is really left, and use dvh so the soft keyboard shrinks it as well. */
+@media (max-width: 1024px) {
+    #tab-chat {
+        height: calc(100vh - var(--mobile-header-height, 60px) - var(--bottom-nav-height, 65px) - var(--safe-bottom, 0px) - 10px) !important;
+        height: calc(100dvh - var(--mobile-header-height, 60px) - var(--bottom-nav-height, 65px) - var(--safe-bottom, 0px) - 10px) !important;
+        margin-bottom: 0 !important;
+    }
+}
+
 /* ── 3-dot menu (WhatsApp-style) ──────────────────────────────────────── */
 .chat-list-header-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
 .chat-menu-wrap { position:relative; }

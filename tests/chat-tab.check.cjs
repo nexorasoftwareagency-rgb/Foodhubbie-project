@@ -212,6 +212,34 @@ ok(/chatThreadWindow/.test(src) && /chatWindowNotice/.test(src),
     ok(stripped.c === undefined, 'stripLabelFromState: untouched threads are not returned');
     ok(Object.keys(m.stripLabelFromState({}, 'x')).length === 0, 'stripLabelFromState: an empty map is safe');
 
+    // ── Mobile: the reply composer must clear the bottom nav ────────────────
+    // The pane was sized for the desktop topbar, so on every width that shows
+    // the bottom nav (phones AND small tablets) the Send button sat UNDER the
+    // nav and a WhatsApp reply could not be sent at all.
+    const chatCss = read('Admin/chat.css');
+    const demoMode = read('Admin/js/demo-mode.js');
+    const sw = read('Admin/sw.js');
+    const navRule = chatCss.slice(chatCss.indexOf('@media (max-width: 1024px)'));
+    ok(navRule !== '' && /#tab-chat/.test(navRule),
+       'css: a rule for #tab-chat covers every width that shows the bottom nav (≤1024px)');
+    ok(/100dvh/.test(navRule) && /--bottom-nav-height/.test(navRule),
+       'css: the pane height subtracts the bottom nav (and uses dvh, so the soft keyboard shrinks it too)');
+    ok(/--mobile-header-height/.test(navRule) && /--safe-bottom/.test(navRule),
+       'css: the pane height also subtracts the fixed mobile header and the safe area');
+    ok(chatCss.indexOf('100dvh') > chatCss.indexOf('calc(100vh - 56px)'),
+       'css: the nav-aware rule comes AFTER the old phone rule, so it wins');
+    ok(/document\.body\.classList\.add\('chat-conv-open'\)/.test(code),
+       'chat: opening a conversation marks the body, so the shell can step aside');
+    ok(/document\.body\.classList\.remove\('chat-conv-open'\)/.test(code),
+       'chat: leaving the conversation clears the body class again');
+    ok(/body\.chat-conv-open #demoModeBanner\{display:none !important\}/.test(demoMode),
+       'demo: the banner hides when the chat composer owns the bottom of the screen');
+    // The served-file rule: the SW must precache the SAME chat.css the page asks for.
+    const htmlCss = (html.match(/chat\.css\?v=([\d.]+)/) || [])[1];
+    const swCss = (sw.match(/chat\.css\?v=([\d.]+)/) || [])[1];
+    ok(!!htmlCss && htmlCss === swCss,
+       'sw: the precached chat.css version matches the one in index.html (' + htmlCss + ')');
+
     if (fails) { console.error(`\n${fails} check(s) failed`); process.exit(1); }
     console.log('\nAll chat-tab checks passed');
 })();
