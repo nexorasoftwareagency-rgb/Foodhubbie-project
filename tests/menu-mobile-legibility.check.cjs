@@ -137,10 +137,24 @@ const ok = (msg) => { checks++; console.log('  ok  ' + msg); };
     }
     ok('the combo card shows the discount once (no badge over the ADD button)');
 
-    // ---- 7. the service worker knows about the CSS change -----------------
+    // ---- 7. a dish name is never cut to one line -------------------------
+    // The phone sweep found the menu card showing "Spicy Twist Loaded Piz…"
+    // and "Crunchy Aloo Tikki Burg…" at 320px: the name was a single line
+    // with an ellipsis, so the customer could not tell two dishes apart on
+    // the card itself. The name now wraps to two lines (and only two).
+    const dishName = badge('.dish-card-name');
+    assert.ok(!/white-space:\s*nowrap/.test(dishName), '.dish-card-name is nowrap (the dish name is cut to one line)');
+    assert.ok(/-webkit-line-clamp:\s*2/.test(dishName), '.dish-card-name clamps to two lines');
+    ok('.dish-card-name wraps to two lines (no dish name is cut on the card)');
+    const comboItems = badge('.combo-card-items');
+    assert.ok(!/white-space:\s*nowrap/.test(comboItems), '.combo-card-items is nowrap (the combo contents are cut to one line)');
+    assert.ok(/-webkit-line-clamp:\s*2/.test(comboItems), '.combo-card-items clamps to two lines');
+    ok('.combo-card-items wraps to two lines (the combo contents are readable)');
+
+    // ---- 8. the service worker knows about the CSS change -----------------
     const sw = read('menu/sw.js');
     assert.ok(sw.includes("'./css/app.css'"), 'the menu SW precaches the stylesheet');
-    assert.ok(/menu-shell-v6[7-9]|menu-shell-v[7-9]\d/.test(sw), 'the menu SW cache was bumped');
+    assert.ok(/menu-shell-v(7\d|8\d|9\d|\d{3,})/.test(sw), 'the menu SW cache was bumped (it must be v70 or later)');
     ok('the menu service worker ships the new stylesheet');
 
     console.log(`\nmenu-mobile-legibility: ${checks} checks passed`);
