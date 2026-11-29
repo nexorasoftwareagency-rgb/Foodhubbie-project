@@ -1,0 +1,288 @@
+# 49 — Direct WhatsApp send from Functions, and the inbound flag flip
+
+**Date:** 2026-11-29
+**Commit:** `61d228b`
+**Batch:** 23r
+**Deployed surface:** 42 v2 functions
+
+---
+
+## 1. Why this exists
+
+Batch 23o put operator replies on Functions (`onBotCommand` →
+`SEND_GENERIC_MESSAGE`), but every one of those paths still needs a **flag** and a
+**queue write**. There was no way to answer the only question that matters while
+Meta access was being sorted out:
+
+> *Does this outlet's Cloud API number actually send?*
+
+`tenantApiWhatsappSend` is that question as an endpoint. No flag on a trigger, no
+RTDB command document, no socket — one authenticated POST, one Graph call, one
+answer.
+
+It is also the verification gate for the asset grant in §5: the moment the
+system user owns the WABA, this endpoint stops returning `code 100`.
+
+---
+
+## 2. The endpoint
+
+```
+POST /tenant-api/whatsapp/send
+Authorization: Bearer <Firebase ID token>
+
+{
+  "to": "919724649971",        // any shape, normalised (see §3)
+  "message": "Hello",
+  "type": "text",              // text | template | button | image
+  "templateName": "proactive_promo",   // template only
+  "templateParams": ["..."],           // template only
+  "url": "https://...",                // button + image only
+  "buttonTitle": "Order Now"           // button only
+}
+```
+
+Success `200`:
+
+```json
+{ "ok": true, "sent": true, "messageId": "wamid.HBgM...", "via": "text" }
+```
+
+| Failure | Status | Body |
+|---|---|---|
+| no token | 401 | `{ "error": "Missing bearer token" }` |
+| bad/expired token | 401 | `{ "error": "Invalid or expired token" }` |
+| demo tenant | 403 | `{ "ok": false, "error": "demo tenant not allowed" }` |
+| flag off | 403 | `{ "ok": false, "error": "whatsapp relay not enabled on this outlet" }` |
+| no number connected | 403 | `{ "ok": false, "error": "no WhatsApp number connected for this outlet" }` |
+| cost guard | 403 | `{ "ok": false, "error": "blocked by the Meta cost guard" }` |
+| bad phone / no message | 400 | `{ "error": "A valid Indian phone number is required" }` |
+| Graph rejection | 502 | `{ "ok": false, "error": "send failed", "code": 100, "subcode": 33 }` |
+
+**Tenant resolution is the security boundary.** `tenantFromToken` reads
+`admins/{uid}` → `outlet` → business → the outlet must really exist under that
+business. A caller can only message from its **own** outlet's number; there is no
+`bid`/`oid` in the payload to tamper with.
+
+---
+
+## 3. The phone normaliser is strict on purpose
+
+`normalizeWaPhone` accepts exactly four shapes and nothing else:
+
+| Input | Result |
+|---|---|
+| `9724649971` | `9724649971` |
+| `09724649971` | `9724649971` |
+| `919724649971` | `9724649971` |
+| `+91 97246 49971` | `9724649971` |
+| `123`, `91972464997` | `null` → 400 |
+
+The first live run of this endpoint failed with *"A valid 10-digit phone number is
+required"* because the original `cleanPhone` only accepted a bare 10-digit string
+and the probe sent `919724649971`. The fix was to **accept the four real shapes**,
+not to loosen the pattern: a naive `slice(-10)` turns `9197246499` into
+`197246499` — a different person's number. A messaging endpoint must never do that.
+
+The jid comes from the **vendored** `bot/utils.js` `formatJid`, i.e. the same
+function `bot/transport.js` uses, so the cloud and the (future) box cannot drift
+on what a phone number means.
+
+---
+
+## 4. What each `type` maps to
+
+| `type` | Transport call | Notes |
+|---|---|---|
+| `text` | `transport.sendMessage(jid, {text})` | |
+| `template` | `transport.sendTemplate(jid, {name, language:'en', components})` | `templateParams` → the single `BODY` `{{1}}`; no params → `message` IS `{{1}}` |
+| `button` | `transport.sendButton(jid, {body, url, title})` | the sock falls back to `body + url` text on a Meta rejection |
+| `image` | `transport.sendMessage(jid, {image:{url}, caption})` | `url` must be `http(s)`; the sock degrades to text otherwise |
+
+The image branch deliberately does **not** call `transport.sendWhatsAppImage` —
+`makeMetaTransport` does not expose it. The sock's `sendMessage` already routes
+`content.image.url` to `waSend.sendWhatsAppImage`, and its own fallback is the
+behaviour we want. Calling a non-existent method behind a truthiness check is how
+this class of bug hides (`await transport.x ? ... : ...` parses as
+`(await transport.x) ? ... : ...`, which is truthy for any function, so the
+fallback would never run).
+
+---
+
+## 5. 🔴 The blocker: the system user owns zero Meta assets
+
+`debug_token` on `WA_PERMANENT_TOKEN` returns **all six scopes present**:
+
+```
+business_management, whatsapp_business_management, whatsapp_business_messaging,
+manage_app_solution, whatsapp_business_manage_events, public_profile
+```
+
+…and **every `granular_scopes` target list EMPTY**:
+
+```
+business_management               0 targets
+whatsapp_business_management      0 targets
+whatsapp_business_messaging       0 targets
+manage_app_solution               0 targets
+whatsapp_business_manage_events   0 targets
+```
+
+plus `GET /me/businesses` → `[]`.
+
+A scope is a *permission*; a `granular_scope` target is the *object* it applies
+to. The token is valid but has been granted nothing to act on, so every Graph
+call answers `code 100 / subcode 33` ("object does not exist, cannot be loaded
+due to missing permissions, or does not support this operation").
+
+### The fix (owner, ~2 minutes, no new token)
+
+Business Settings → **System users** → `Conversions API System User` →
+**Add assets**:
+
+- **WhatsApp Accounts** → `2589174454849821` → **Full control**
+- **Apps** → `Foodhubbie` → **Full control**
+
+### What does NOT work
+
+The **app access token** (`APP_ID|APP_SECRET`) cannot substitute. Probed live:
+
+| Call | Result |
+|---|---|
+| `GET /me` | `code 2500` — "An active access token must be used…" |
+| `GET /{phoneNumberId}` | `code 102` — "A user access token is required to request this resource" |
+| `GET /{wabaId}` | `190` |
+| `POST /{phoneNumberId}/messages` | `190` |
+
+---
+
+## 6. 🔴 The project id is `foodhubbie-10`
+
+`foodhubbee-10` (two `e`s) **does not exist**. Every earlier "the deploy is
+blocked by IAM" conclusion came from that typo:
+
+| Project | Result |
+|---|---|
+| `foodhubbie-10` | `200 { projectNumber: "372428105696", lifecycleState: "ACTIVE" }` |
+| `foodhubbee-10` | `403 PERMISSION_DENIED` |
+
+**No IAM change was ever needed.** The Resource Manager Viewer grant added while
+chasing this was harmless and irrelevant.
+
+Correct command (or omit `--project` — `.firebaserc` default is already right):
+
+```bash
+npx --yes firebase-tools deploy --only functions:<name> --project foodhubbie-10
+```
+
+`functions:deploy` is not a subcommand; only `deploy --only` exists.
+
+Any historical doc, ledger entry or checkpoint that says `foodhubbee-10` is
+wrong. `config/adminUrl`, `config/mediaUrl`, `config/notifyUrl` and every
+deployed host all use the correct spelling already.
+
+---
+
+## 7. Inbound: flag flipped, callback pending
+
+`config/webhookInbox` was absent; it is now:
+
+```json
+{ "enabled": true, "by": "batch-23m-flip", "since": 1795951863732,
+  "note": "EC2 is down; the cloud trigger is the only inbound consumer. Flag first, Meta callback second." }
+```
+
+**Why flipping now is safe.** `onWebhookInboxMessage` fires on
+`onValueWritten` of `businesses/{bid}/outlets/{oid}/webhookInbox/{pushId}`. With
+the flag off it returns **without deleting** the entry — which orphans it, because
+no later write re-fires the trigger. That is exactly why the documented rollout
+order is flag FIRST, callback SECOND. With EC2 dead there is no competing drainer,
+and Meta has not been pointed at the function yet, so the flag currently produces
+zero traffic.
+
+The webhook itself is verified working:
+
+| Probe | Result |
+|---|---|
+| GET correct `hub.verify_token` | **200 `CHALLENGE_123`** (echoes the challenge) |
+| GET wrong token | **403** |
+| GET no params | **403** |
+
+Identical on both `https://us-central1-foodhubbie-10.cloudfunctions.net/whatsappWebhook`
+and `https://whatsappwebhook-xydqit33wq-uc.a.run.app`.
+
+### The one remaining inbound step (owner)
+
+App Dashboard → **WhatsApp → Configuration**:
+
+- Callback URL: `https://us-central1-foodhubbie-10.cloudfunctions.net/whatsappWebhook`
+- Verify token: `05af5e0291daed08d3ace69e45138af5` (Secret Manager `WA_VERIFY_TOKEN`)
+- Subscribe to the **`messages`** field
+
+Then message the test number `+1 555-661-9086` from a number on the app's
+**5-recipient test list**.
+
+---
+
+## 8. Live evidence
+
+```
+GET  /health                                 200 {"ok":true,"service":"tenant-api-whatsapp-send"}
+POST /tenant-api/whatsapp/send   (no token)  401 {"error":"Missing bearer token"}
+POST ...                         (garbage)   401 {"error":"Invalid or expired token"}
+POST ...  {"to":"919724649971"}  (no msg)    400 {"error":"message is required"}
+POST ...  {"to":"123","message"}             400 {"error":"A valid Indian phone number is required"}
+POST ...  {"to":"919724649971","message"}    502 {"ok":false,"error":"send failed","code":100,"subcode":33}
+```
+
+The `502` is the **proof of the whole path**: the token verified, the tenant
+resolved to `roshani-pizza/pizza`, the transport was built from that outlet's own
+`whatsapp` node and the platform token, and Graph was actually called. Only Meta's
+asset grant is missing.
+
+---
+
+## 9. Live RTDB state after this batch
+
+| Path | Value |
+|---|---|
+| `config/whatsappRelay` | `{enabled:true}` |
+| `config/webhookInbox` | `{enabled:true, by:'batch-23m-flip', since:…}` |
+| `config/pushRelay` / `orderFinalizer` / `loyaltyRelay` / `riderRelay` | `enabled:true` |
+| `config/botCommands` / `orderStatusAlert` / `dailyReports` / `promotionsRelay` | **absent** |
+| `businesses/roshani-pizza/outlets/pizza/whatsapp` | `{phoneNumberId:'1211796118690392', wabaId:'2589174454849821', displayPhoneNumber:'+1 555-661-9086', status:'active', verifiedName:'Test Number'}` |
+| `phoneNumberIndex/1211796118690392` | `{businessId:'roshani-pizza', outletId:'pizza'}` |
+| `businesses/roshani-pizza/outlets/pizza/bot/transport` | `"meta"` |
+
+---
+
+## 10. Remaining work, in order
+
+1. **Owner:** grant the system user the WABA + App assets (§5).
+2. Re-run the send probe — expect `200 {ok:true, messageId:"wamid…"}`.
+3. **Owner:** set the Meta callback + subscribe `messages` (§7).
+4. Message the test number; confirm the greeting, the menu image and the order
+   link arrive, and that `chats/{phone}` gains the thread.
+5. Only then flip the remaining independent flags one at a time
+   (`config/botCommands`, `config/orderStatusAlert`, `config/dailyReports`,
+   `config/promotionsRelay`) — each has its own doc and each is inert without a
+   live send path.
+6. Record the three App Review screencasts
+   (`whatsapp_business_messaging`, `whatsapp_business_manage_events`,
+   `whatsapp_business_management`).
+7. Real per-tenant numbers once asset access works (Path B, one WABA per
+   restaurant — see `docs/PLAN-PER-TENANT-WABA.md`).
+
+---
+
+## 11. Honest limits
+
+- A real Graph **success** has never been observed from this project — the only
+  thing that has ever blocked it is the asset grant, which is owner-side.
+- The test number can only message its **5 seeded test recipients**; real customer
+  delivery needs a real registered number.
+- The endpoint is `text|template|button|image` only. There is no media upload, no
+  reaction, no read receipt (the Cloud API has neither).
+- `messageId` falls back to `wa-${Date.now()}` when Graph returns no
+  `messages[0].id`, so a caller must not treat the field as a Graph id by
+  contract — check `via` and `sent` first.
