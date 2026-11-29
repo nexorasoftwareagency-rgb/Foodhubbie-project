@@ -1797,3 +1797,56 @@ allowlist now matches the iOS runner, both Foodhubbie briefs tell the agent to u
 Write tool and not to waste turns on shell commands that are blocked anyway, and the
 briefs now demand the report after the THIRD screenshot (a session can be cut off at
 any moment). Harness commits `1efa3a9` (+ `df0c7c1`).
+
+LEDGER CLOSE - 20261130-customer-app-dish-name-not-cut (batch 32)
+
+**The dish name was cut to one line on the card.** A deterministic phone journey
+through the LIVE customer app (`https://menu.foodhubbie.in/?b=foodhubbie-demo&o=demo`,
+320px and 390px, real Chromium, real demo tenant) found the menu card showing
+"Spicy Twist Loaded Piz…" (cut by 25px), "Crunchy Aloo Tikki Burg…" (35px),
+"Tandoori Paneer Pizza" (8px) and "Veggie Lover Sandwich" (15px). The rule was
+`.dish-card-name{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis }`
+- ONE line, so on a narrow phone the customer cannot tell two dishes apart on
+the card itself (the full name only appears after a tap). The combo card had the
+same defect and worse: `.combo-card-items` cut the item list by 261px at 390px
+and by 324px at 320px, so a 3-item combo showed about one item.
+
+**Fix** (`menu/css/app.css`): both now wrap to TWO lines and stop there
+(`display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical` +
+`word-break:break-word`). The card grid is content-sized, so the extra line
+does not break the layout (verified: the dish grid still lays out 22 cards,
+no sideways scroll, no layout growth).
+
+**Verified** on the deployed app (menu.foodhubbie.in, after
+`firebase deploy --only hosting:menu --project foodhubbie-10`): 320px and 390px
+- clipped text: NONE (only the intentional `.sr-only` screen-reader heading),
+  text under 12px: NONE, tap targets under 24px: NONE, sideways scroll: false,
+  0 page/console errors. Over the wire: `sw.js` = `menu-shell-v70`,
+  the served CSS has the 2-line clamp and no `white-space:nowrap` on the name.
+Guard: `tests/menu-mobile-legibility.check.cjs` now pins the clamp on both rules
+(29 checks) and the SW shell at v70 or later.
+
+**What the sweep checked and did NOT find (so these are not defects):**
+- the cart's PLACE ORDER button sits 22px below the fold at 320px, but the
+  screen scrolls and the button is fully visible and tappable after one scroll
+  (it opens the checkout) - a below-the-fold primary action is not a defect
+  when the screen scrolls;
+- the offline banner's "Tap to retry" button measured 76x17px, but the banner
+  is hidden with `transform:translateY(-100%)` - it is off-screen, not small;
+  the sweep now ignores anything parked outside the viewport;
+- the customise sheet opens on the CHEAPEST size ("Small ₹69" for Cheese Pizza,
+  whose card says ₹69+) and the ADD button repeats that price
+  ("ADD TO ORDER ₹69") - the batch-27 single source of truth holds;
+- every checkout field is 16px with a 45-66px height, the place-order button is
+  52-72px tall, the size options are 140-175x57px and the qty steppers 38x38.
+
+**Harness (mobile-agent-testers) - the free-model route.** The credit-billed
+models now die after 3-5 turns with HTTP 402 (the OpenRouter balance is gone:
+`total_credits: 0`), and the free models answered HTTP 429
+"free-models-per-day" - that quota resets at 00:00 UTC. New workflow
+`free-model-probe.yml` asks the provider, once per free vision model, a single
+request that carries BOTH a real PNG and a tool schema, and prints
+`PROBE <model> http=... kinds=[...]` - a model that cannot see a screenshot or
+call a tool can never drive the agent, so the probe finds out in 5 requests
+(the daily free quota is 50) instead of a whole wasted session. The dispatch
+that follows uses the winner with `MAX_TURNS=10` (one turn = one request).
