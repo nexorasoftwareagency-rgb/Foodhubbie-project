@@ -52,6 +52,12 @@ await page.route('**/*', r => {
     calls.push(m + ' secrets'); // must never happen again
     return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   }
+  if (u.includes('/loginTokens/') && u.includes('.json')) {
+    // The one-time Admin login token. Aborted on purpose: the page then
+    // navigates to app.foodhubbie.in, which must not happen in the test.
+    calls.push(m + ' tokens');
+    return r.abort();
+  }
   return r.abort(); // no real Firebase Auth traffic: the stub handles it
 });
 await page.goto(url);
@@ -112,6 +118,10 @@ function okBody() {
 }
 ok(await page.locator('#successMsg').isVisible(), 'success shown');
 ok(await page.locator('#fPassword').inputValue() === '', 'password cleared from the DOM after success');
+// The one-time Admin login token is written over REST (not with the Database
+// SDK: a static import in this classic script had killed the whole page).
+ok(calls.filter(c => c === 'PUT tokens').length === 1, 'the one-time login token is written once');
+ok((await page.evaluate(() => window.__fhSignupAuth.calls.length)) === 1, 'still one Auth account');
 const before = calls.length;
 await page.evaluate(() => document.getElementById('signupForm').requestSubmit());
 await page.waitForTimeout(200);

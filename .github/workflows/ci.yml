@@ -20,6 +20,9 @@ jobs:
       - name: Encoding guard (no mojibake / BOM / C1 controls)
         run: node tests/encoding-check.mjs
 
+      - name: Classic-script guard (no static import in a classic <script>)
+        run: node tests/classic-script-import.check.cjs
+
       - name: Customer public-read guard (anonymous diner keeps tax/fee/table/coupon reads)
         run: node tests/customer-public-reads.check.cjs
 
