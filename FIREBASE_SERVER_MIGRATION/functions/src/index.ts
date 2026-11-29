@@ -12,6 +12,11 @@ export { whatsappWebhook } from './api/whatsappWebhook';
 // valuable to move first — every dish/category/combo/status image save goes
 // through them, and they need no pm2 or socket. Wired by `config/mediaUrl`.
 export { tenantMedia } from './api/tenantMedia';
+// Batch 23r: direct outbound WhatsApp send — the Admin dashboard (or any
+// authenticated caller) can send a WhatsApp message through the outlet's own
+// Cloud API number without the EC2 socket worker or the RTDB bot/commands
+// queue. Wired by `config/whatsappRelay/enabled`.
+export { tenantApiWhatsappSend } from './api/tenantApiWhatsappSend';
 // Batch 23d-2: the App Notifications send route. Pure cloud (verified token →
 // tenant → FCM + inbox), so admin push works with the box down. Wired by
 // `config/notifyUrl`.
