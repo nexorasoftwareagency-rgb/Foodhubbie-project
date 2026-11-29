@@ -4460,6 +4460,22 @@ a { display: inline-block !important; min-height: 24px !important; }
   .dish-category-badge { font-size: 12px !important; }
   .notif-time-badge-premium { font-size: 12px !important; }
 
+  /* ---------- CLIPPING FLOOR: a dish name is never cut on a phone ------- */
+  /* style.css draws .dish-info h4 as ONE line with an ellipsis, so on a
+     320px phone the owner read "Spicy Twist Loaded Piz..." / "Crunchy Aloo
+     Tikki Burg..." with no way to see the full name (the catalog card carries
+     no title attribute). The name now wraps to two lines and stops there. */
+  .dish-info h4 {
+      white-space: normal !important;
+      overflow: hidden !important;
+      text-overflow: clip !important;
+      display: -webkit-box !important;
+      -webkit-line-clamp: 2 !important;
+      -webkit-box-orient: vertical !important;
+      line-height: 1.25 !important;
+      word-break: break-word;
+  }
+
   /* ---------- TYPE FLOOR: inventory ---------- */
   #inventoryMenuGrid .dish-price-val { font-size: 12px !important; }
   .stock-status-badge { font-size: 12px !important; }

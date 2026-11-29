@@ -129,6 +129,35 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true })
         'the phone input padding must not cancel the search icon clearance');
     ok('the search icon keeps its 38px clearance');
 
+    // ---- 6c. a dish name is never cut on a phone ------------------------
+    // style.css draws .dish-info h4 as ONE line with an ellipsis, so on a
+    // 320px phone the owner read "Spicy Twist Loaded Piz..." / "Crunchy Aloo
+    // Tikki Burg..." with no way to see the full name. The name now wraps to
+    // two lines on a phone.
+    // the phone rule for the dish name is the rule whose selector list ends
+    // with ".dish-info h4" (the file also has id-scoped variants for other
+    // grids, and the rule lives inside a @media block, so the raw text before
+    // the last "{" also carries the media query)
+    let dishName = null;
+    const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const rule of cssNoComments.split('}')) {
+        const idx = rule.lastIndexOf('{');
+        if (idx < 0) continue;
+        const sel = rule.slice(0, idx);
+        const body = rule.slice(idx + 1);
+        const parts = sel.split(',').map(s => s.trim().replace(/\s+/g, ' '));
+        if (parts.includes('.dish-info h4')) { dishName = body; break; }
+    }
+    assert.ok(dishName, 'no phone rule for .dish-info h4');
+    assert.ok(!/white-space:\s*nowrap/.test(dishName), '.dish-info h4 is nowrap on a phone (the dish name is cut to one line)');
+    assert.ok(/-webkit-line-clamp:\s*2/.test(dishName), '.dish-info h4 must clamp to two lines on a phone');
+    ok('.dish-info h4 wraps to two lines on a phone (no dish name is cut)');
+    // and the catalog card carries the full name for hover / the long-press
+    const catalog = read('Admin/js/features/catalog.js');
+    assert.ok(/<h4 class="mb-8" title="\$\{escapeHtml\(d\.name/.test(catalog),
+        'the catalog dish card must carry the full name in a title attribute');
+    ok('the catalog dish card carries the full name in a title attribute');
+
     // ---- 7. the reports race fix ---------------------------------------
     const am = read('Admin/js/features/analytics-mobile.js');
     assert.ok(/const customers = _customersCache \|\| \{\}/.test(am),

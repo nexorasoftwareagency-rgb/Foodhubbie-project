@@ -303,7 +303,7 @@ dishes.sort((a, b) => ((a.order ?? a.sort) || 0) - ((b.order ?? b.sort) || 0));
                     <div class="dish-category-badge">${escapeHtml(d.category || 'General')}</div>
                 </div>
                 <div class="dish-info">
-                    <h4 class="mb-8">${escapeHtml(d.name)}</h4>
+                    <h4 class="mb-8" title="${escapeHtml(d.name || '')}">${escapeHtml(d.name)}</h4>
                     
                     <div class="dish-pricing-v4 mb-15">
                         ${d.sizes ? Object.entries(d.sizes).map(([size, price]) => `
