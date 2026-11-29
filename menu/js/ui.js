@@ -177,7 +177,20 @@ function _showNextToast() {
 }
 
 export function showToast(msg, type) {
-    _toastQueue.push({ msg, type: type || 'info' });
+    const entry = { msg, type: type || 'info' };
+    // An ERROR has to be seen NOW. Queued behind the toast on screen it was
+    // delayed by that toast's whole life (5s for an error), so a user who
+    // typed a wrong link code and pressed the button saw nothing happen for
+    // 5 seconds and thought the button was dead. An error now replaces the
+    // message on screen; the older message is dropped (it was less urgent).
+    if (entry.type === 'error' && _toastShowing) {
+        const t = document.getElementById('toast');
+        if (t) { clearTimeout(t.__hideTimer); t.classList.remove('show'); t.textContent = ''; }
+        _toastQueue.unshift(entry);
+        _toastShowing = false;
+    } else {
+        _toastQueue.push(entry);
+    }
     if (!_toastShowing) _showNextToast();
 }
 

@@ -168,6 +168,12 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     assert.ok(/id="toast"/.test(html), 'menu/index.html has the #toast element');
     assert.ok(/getElementById\('toast'\)/.test(ui), 'ui.js showToast targets #toast');
     assert.ok(/if \(!t\) \{ _toastShowing = false; return; \}/.test(ui), 'a missing surface can never wedge the toast queue');
+    // An error used to queue BEHIND the toast on screen, so it was delayed by
+    // that toast's whole life (5s for an error). A wrong link code looked like
+    // a dead button. The error now replaces what is on screen.
+    assert.ok(/entry\.type === 'error' && _toastShowing/.test(ui), 'an error toast preempts the message on screen');
+    assert.ok(/_toastQueue\.unshift\(entry\)/.test(ui), 'the error goes to the front of the queue');
+    assert.ok(/clearTimeout\(t\.__hideTimer\)/.test(ui), 'the preempted toast timer is cleared');
 
     const css = read('menu/css/app.css');
     const toastRule = (css.match(/\.toast\{[^}]*\}/) || [''])[0];
