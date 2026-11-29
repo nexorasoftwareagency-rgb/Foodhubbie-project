@@ -11,6 +11,8 @@
     "test:customer-reads": "node tests/customer-public-reads.check.cjs",
     "test:query-chain": "node tests/admin-query-chain.check.cjs",
     "test:chat-tab": "node tests/chat-tab.check.cjs",
+    "test:admin-mobile-shell": "node tests/admin-mobile-shell.check.cjs",
+    "test:admin-mobile-shell-browser": "node tests/admin-mobile-shell.browser.mjs",
     "test:admin-sw": "node tests/admin-sw-networkfirst.check.cjs",
     "test:tables-window": "node tests/tables-session-window.check.cjs",
     "test:session-lifecycle": "node tests/session-lifecycle.check.cjs",

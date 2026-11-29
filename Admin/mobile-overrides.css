@@ -4079,6 +4079,103 @@
    ====================================================================== */
 @media (max-width: 768px) {
 
+  /* ---------- MOBILE HEADER: the tab title must never be clipped ----------
+     The header is FIXED at 60px and its centre block holds the tab title plus
+     the role chip. Two defects lived here:
+     (1) "Admin - Demo Dashboard" wrapped to 3 lines in an 84px column, so the
+     vertically-centred block grew to 70px and the title was pushed 5px ABOVE
+     the viewport: every screen showed half a title. The chip is the secondary
+     element, so it is the one that truncates.
+     (2) the chip's min-content width (140px) made the centre block DEMAND
+     space, squeezing the title down to "Dashbo...". The centre now takes the
+     FREE space instead of demanding any (width:0 + flex-grow), so the title
+     gets the room and the chip truncates inside it. */
+  .mobile-header-center {
+    min-width: 0;
+    flex: 1 1 auto;
+    width: 0;
+    text-align: center;
+  }
+
+  #mobileTabTitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  #mobileRoleDisplay {
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  /* The outlet badge is a 143px-wide green pill in the demo ("Demo
+     Dashboard"), and a real outlet name is no shorter ("Roshani Pizza"), so
+     it ate the whole header and left the tab title 39px. It is a secondary
+     label - the full name is in the sidebar and the profile - so it is
+     capped and truncates instead. */
+  #mobileOutletBadge {
+    max-width: 30vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-block;
+  }
+
+  /* ---------- BOTTOM NAV: 6 labels do not fit 6 equal slices ----------
+     At 320px each item was 50px, but "Dashboard" is 64px wide: the labels
+     overlapped by 2px ("DashboardOrders"), and "Walk-in" wrapped to 2 lines,
+     pushing that item 9px below the nav. Two causes, both fixed here:
+     (1) the global mobile "button { padding: 10px 16px }" rule gave every
+     nav item 32px of horizontal padding - 6 items x 32px = 192px of the
+     300px rail, so the flex row shrank every item below its own label and
+     the text overlapped or wrapped; (2) "overflow: hidden" on the label
+     (needed for an ellipsis) lets a flex item shrink to ZERO, which is what
+     silently squeezed the text. The labels are fixed and short, so the item
+     is sized to its text and the label is never truncated. */
+  .bottom-nav .nav-item {
+    flex: 0 1 auto !important;
+    min-width: 44px !important;
+    max-width: 30% !important;
+    padding-left: 2px !important;
+    padding-right: 2px !important;
+  }
+
+  .bottom-nav .nav-item > span:not(.nav-icon):not(.mobile-count-badge) {
+    white-space: nowrap;
+  }
+
+  /* The count badge had NO styles anywhere in the repo: it rendered as a bare
+     digit ("Kitchen 3") in the nav flow and made the item 78px tall, 13px
+     taller than the 65px nav, so it hung below the nav. Hang it on the icon
+     instead, where it takes no room at all. */
+  .bottom-nav .nav-icon {
+    position: relative !important;
+    display: inline-flex !important;
+    line-height: 0 !important;
+  }
+
+  .mobile-count-badge {
+    position: absolute !important;
+    top: -7px !important;
+    right: -11px !important;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--primary, #e8590c);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
   /* ---------- TYPE FLOOR: nothing readable smaller than 12px ---------- */
 
 /* Mobile header role chip + outlet badge */

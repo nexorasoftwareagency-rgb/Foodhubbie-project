@@ -29,6 +29,9 @@ jobs:
       - name: Chat tab guard (chatMeta query list, dismissible onboarding wall)
         run: node tests/chat-tab.check.cjs
 
+      - name: Admin mobile-shell guard (header title, nav sizing, count-badge pill)
+        run: node tests/admin-mobile-shell.check.cjs
+
       - name: Admin SW guard (app code is network-first, S-W-R static only)
         run: node tests/admin-sw-networkfirst.check.cjs
 

@@ -179,7 +179,7 @@
 
     <link rel="stylesheet" href="style.css?v=5.4.20" fetchpriority="high">
 
-    <link rel="stylesheet" href="mobile-overrides.css?v=5.4.25" fetchpriority="high">
+    <link rel="stylesheet" href="mobile-overrides.css?v=5.4.26" fetchpriority="high">
 
     <link rel="stylesheet" href="chat.css?v=5.3.36" fetchpriority="high">
 
@@ -7026,11 +7026,9 @@
 
         <button class="nav-item" data-tab="live" data-action="switchTab" title="Kitchen" aria-label="Kitchen">
 
-            <i data-lucide="chef-hat"></i>
+            <span class="nav-icon"><i data-lucide="chef-hat"></i><span id="badge-live-mobile" class="mobile-count-badge hidden" aria-label="Kitchen order count">0</span></span>
 
             <span>Kitchen</span>
-
-            <span id="badge-live-mobile" class="mobile-count-badge hidden" aria-label="Kitchen order count">0</span>
 
         </button>
 
@@ -7044,11 +7042,9 @@
 
         <button class="nav-item" data-tab="tables" data-action="switchTab" title="Dine-In Table Management" aria-label="Tables">
 
-            <i data-lucide="layout-grid"></i>
+            <span class="nav-icon"><i data-lucide="layout-grid"></i><span id="badge-tables-mobile" class="mobile-count-badge hidden">0</span></span>
 
             <span>Tables</span>
-
-            <span id="badge-tables-mobile" class="mobile-count-badge hidden">0</span>
 
         </button>
 
