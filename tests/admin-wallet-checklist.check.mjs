@@ -218,7 +218,11 @@ try {
   if (!read('shared/cost-math.js').includes('export function promoSendUsage')) throw new Error('shared prepaid-token split missing');
   if (!read('Admin/js/features/costs.js').includes('promoSendUsage(')) throw new Error('Admin Costs does not apply the prepaid split');
   if (!read('SupremeAdmin/js/billing-shared.js').includes('promoSendUsage(')) throw new Error('Supreme does not apply the prepaid split');
-  if (!read('bot/promotions.js').includes('campaigns/${campaignId}/isTest')) throw new Error('the bot does not stamp test campaigns');
+  // The campaign engine moved out of bot/promotions.js into the socket-free
+  // bot/promotions-engine.js (batch 23q); promotions.js is now a thin
+  // adapter. The engine is where the self-test flag is stamped.
+  if (!read('bot/promotions-engine.js').includes('update({ isTest: true })')) throw new Error('the bot does not stamp test campaigns');
+  if (!read('bot/promotions.js').includes('promotions-engine')) throw new Error('bot/promotions.js does not use the shared engine');
   console.log('PASS promo self-test rule is shared by Admin, Supreme and the bot');
   // --- source guards: every support hand-off carries the tenant identity ---
   for (const f of ['Admin/js/ui.js', 'Admin/js/features/costs.js', 'Admin/js/features/wallet-alert.js', 'Admin/js/features/setup-checklist.js']) {

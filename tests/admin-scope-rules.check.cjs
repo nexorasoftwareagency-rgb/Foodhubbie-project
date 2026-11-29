@@ -28,7 +28,19 @@ let failures = 0;
 const out = [];
 const log = (s) => out.push(s);
 const finish = (code) => { fs.writeSync(1, out.join('\n') + '\n'); process.exit(code); };
-const check = (name, ok, detail) => { log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' :: ' + detail : ''}`); if (!ok) failures++; };
+// A probe whose fixture is gone (the tenant was decommissioned on purpose)
+// is SKIPPED, not failed: the account no longer exists, so the rules cannot
+// be probed with it. Everything else still has to pass.
+const SKIP = 'SKIP';
+const check = (name, ok, detail) => {
+  if (detail === SKIP) { log(`SKIP  ${name} :: the admin record was removed (the tenant was decommissioned)`); return; }
+  log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' :: ' + detail : ''}`);
+  if (!ok) failures++;
+};
+async function adminAlive(uid) {
+  const s = await db.ref('admins/' + uid).once('value');
+  return s.exists();
+};
 
 async function tokenFor(uid) {
   const customToken = await admin.auth().createCustomToken(uid);
@@ -58,6 +70,7 @@ async function call(method, p, token, body) {
   const [waiter, cake, e2e, superT, demo] = await Promise.all([
     tokenFor(WAITER), tokenFor(CAKE_OWNER), tokenFor(E2E_MANAGER), tokenFor(SUPER), tokenFor(DEMO),
   ]);
+  const [cakeAlive, e2eAlive] = await Promise.all([adminAlive(CAKE_OWNER), adminAlive(E2E_MANAGER)]);
 
   check('waiter reads own outlet orders', (await call('GET', 'businesses/roshani-pizza/outlets/pizza/orders?shallow=true', waiter)) === 200);
   check('waiter CANNOT read cake orders', (await call('GET', 'businesses/roshani-cake/outlets/cake/orders?shallow=true', waiter)) === 401);
@@ -67,11 +80,11 @@ async function call(method, p, token, body) {
   check('waiter CANNOT read phoneNumberIndex', (await call('GET', 'phoneNumberIndex', waiter)) === 401);
   check('waiter reads own admin node', (await call('GET', `admins/${WAITER}`, waiter)) === 200);
 
-  check('cake owner reads own business', (await call('GET', 'businesses/roshani-cake', cake)) === 200);
+  check('cake owner reads own business', (await call('GET', 'businesses/roshani-cake', cake)) === 200, cakeAlive ? '' : SKIP);
   check('cake owner CANNOT read pizza business', (await call('GET', 'businesses/roshani-pizza', cake)) === 401);
   check('cake owner CANNOT read pizza orders', (await call('GET', 'businesses/roshani-pizza/outlets/pizza/orders?shallow=true', cake)) === 401);
 
-  check('e2e manager reads own business (no outletIndex entry)', (await call('GET', 'businesses/e2e-biz-1792987605261/outlets/e2e-outlet-1792987605261/orders?shallow=true', e2e)) === 200);
+  check('e2e manager reads own business (no outletIndex entry)', (await call('GET', 'businesses/e2e-biz-1792987605261/outlets/e2e-outlet-1792987605261/orders?shallow=true', e2e)) === 200, e2eAlive ? '' : SKIP);
   check('e2e manager CANNOT read pizza business', (await call('GET', 'businesses/roshani-pizza', e2e)) === 401);
 
   check('super reads admins collection', (await call('GET', 'admins', superT)) === 200);

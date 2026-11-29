@@ -91,9 +91,15 @@ const PH = '9876543210';
 
     // 7) source guard: the earn transaction must carry pointsSpent forward
     // (it used to rebuild the node without it, refunding redeemed points).
-    const src = require('fs').readFileSync(require('path').join(__dirname, '../bot/index.js'), 'utf8');
-    assert.match(src, /pointsSpent: spent,/, 'accrual tx keeps pointsSpent');
-    assert.match(src, /points: Math\.max\(0, lifetime - spent\)/, 'balance = lifetime - spent');
+    // The accrual lives in the socket-free loyalty engine (batch 23g) so the
+    // bot and the Cloud Function run the same bytes; bot/index.js only builds
+    // the engine.
+    const fs = require('fs'), path = require('path');
+    const engine = fs.readFileSync(path.join(__dirname, '../bot/loyalty-engine.js'), 'utf8');
+    assert.match(engine, /pointsSpent: spent,/, 'accrual tx keeps pointsSpent');
+    assert.match(engine, /points: Math\.max\(0, lifetime - spent\)/, 'balance = lifetime - spent');
+    const bot = fs.readFileSync(path.join(__dirname, '../bot/index.js'), 'utf8');
+    assert.match(bot, /loyalty-engine/, 'bot/index.js builds the shared loyalty engine');
 
     console.log('loyalty-redeem OK');
 })().catch(e => { console.error(e); process.exit(1); });

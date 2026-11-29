@@ -71,9 +71,13 @@ const PH = '9876543210', ID = 'A100';
     assert.match(src, /function isWebOrderSource/, 'APP orders share web-order finalization');
     assert.match(src, /source\s*===\s*'APP'/, 'bot recognises APP orders');
     assert.match(src, /'Pickup'/, 'pickup handled (no rider broadcast)');
-    // review fixes (bot)
-    assert.match(src, /async function resurrectRewardTender/, 'reward goes back on cancel even if no points were earned');
-    assert.match(src, /if \(isCancel\) await resurrectRewardTender/, 'cancel path restores the reward before the accrual check');
+    // review fixes (bot). The reward resurrection moved into the socket-free
+    // loyalty engine (batch 23g) so the bot and the Cloud Function run the
+    // same bytes; bot/index.js only builds the engine.
+    const loySrc = fs2.readFileSync(path2.join(__dirname, '../bot/loyalty-engine.js'), 'utf8');
+    assert.match(loySrc, /async function resurrectRewardTender/, 'reward goes back on cancel even if no points were earned');
+    assert.match(loySrc, /if \(isCancel\) await resurrectRewardTender/, 'cancel path restores the reward before the accrual check');
+    assert.match(src, /loyalty-engine/, 'bot/index.js builds the shared loyalty engine');
     assert.match(src, /order\.source === 'APP'\s*\n?\s*\? `\$\{WEBVIEW_DELIVERY_HOST\}\/\?b=/, 'app push opens the app, not delivery.html');
     assert.match(src, /missedWebOrder/, 'web/app orders placed during bot downtime are still finalized');
     assert.match(finSrc, /base\.app\?\.consent\?\.offers/, 'app orders never force promotional consent on');

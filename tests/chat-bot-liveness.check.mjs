@@ -71,11 +71,16 @@ ok(/botStatusChange/.test(chat),
     'the Chat tab reacts to liveness changes while it is open');
 
 // ---- 3. a queued reply never looks delivered ------------------------------
-const stateExpr = (chat.match(/const state = isPending[\s\S]*?;/ ) || [])[0] || '';
+// The delivered ticks live in the NOT-pending branch of the state expression,
+// so a queued command can never look delivered. (They moved from isBot to
+// isOut when the WhatsApp Business App replies were added: an app reply is
+// outgoing too, and it is delivered.)
+const stateExpr = (chat.match(/const state = isPending[\s\S]*?''\);/) || [])[0] || '';
 ok(/isPending/.test(stateExpr),
     'the bubble renderer branches on the pending (queued) marker');
-ok(stateExpr.includes('✓✓') === false || /isBot \? ' <span class="chat-ticks">✓✓/.test(stateExpr),
-    'the delivered ✓✓ ticks are only on real (non-pending) bot messages');
+ok(stateExpr.includes('✓✓') === false
+    || /:\s*\(isOut\s*\?\s*' <span class="chat-ticks">✓✓<\/span>'\s*:\s*''\)/.test(stateExpr),
+    'the delivered ✓✓ ticks are only on real (non-pending) outgoing messages');
 ok(/pending:\s*true/.test(chat),
     'the optimistic echo is marked as pending (a queued command, not a delivery)');
 ok(/chat-msg-state--queued/.test(chat) && /chat-msg-state--sending/.test(chat),

@@ -128,7 +128,10 @@ function initRedeemListener({ db, resolvePath, OUTLET }) {
     qRef.off('child_changed');
 
     qRef.on('child_added', (snap) => {
-        redeemRewardRequest({ db, resolvePath, OUTLET, key: String(snap.key || ''), req: snap.val() || {}, owner: 'bot' })
+        // The promise is returned so a caller (and the test fake) can await the
+        // redemption; Firebase ignores the return value, so this changes
+        // nothing in production.
+        return redeemRewardRequest({ db, resolvePath, OUTLET, key: String(snap.key || ''), req: snap.val() || {}, owner: 'bot' })
             .catch(e => console.warn('[Redeem] handler error:', e.message));
     });
     console.log(`[Bot] Redeem listener started on bot/redeemQueue`);

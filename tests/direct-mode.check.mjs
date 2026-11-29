@@ -54,6 +54,19 @@ export const set = async (r, v) => { if (r.path.includes('/devices/') && window.
 export const update = async (r, o) => { window.__writes.push({ path: r.path, update: o }); const cur = at(r.path) || {}; put(r.path, { ...cur, ...o }); };
 export const push = (r) => { const k = 'k' + Math.random().toString(36).slice(2, 8); return { path: r.path + '/' + k, key: k }; };
 export const runTransaction = async (r, fn) => { const cur = at(r.path); const nv = fn(cur === undefined ? null : cur); put(r.path, nv); return { committed: true, snapshot: snap(nv) }; };
+// The customer app reads its order history through a bounded query. The
+// stub answers it with the whole node (the modifiers are recorded, not
+// applied) - it only has to exist, or the module import throws and every
+// scenario in this guard fails with a page error.
+export const query = (r, ...mods) => ({ path: r.path, mods });
+export const orderByChild = (k) => ({ type: 'orderByChild', k });
+export const orderByKey = () => ({ type: 'orderByKey' });
+export const limitToLast = (n) => ({ type: 'limitToLast', n });
+export const limitToFirst = (n) => ({ type: 'limitToFirst', n });
+export const startAt = (v) => ({ type: 'startAt', v });
+export const endAt = (v) => ({ type: 'endAt', v });
+export const equalTo = (v) => ({ type: 'equalTo', v });
+export const serverTimestamp = () => ({ type: 'serverTimestamp' });
 `;
 const STUBS = {
     'firebase-app.js': 'export const initializeApp = () => ({});',
@@ -291,6 +304,9 @@ await scenario('loyalty: Redeem queues a device-bound request (no OTP prompt)', 
     await page.goto(URL_DIRECT + '&tab=loyalty');
     await page.waitForSelector('.reward-btn', { timeout: 8000 });
     await page.click('.reward-btn');
+    // The redemption asks for a confirmation first (spend N points).
+    await page.waitForSelector('.fh-confirm-ok', { timeout: 5000 });
+    await page.click('.fh-confirm-ok');
     await page.waitForFunction(() => window.__writes.some(w => /bot\/redeemQueue\//.test(w.path)), null, { timeout: 8000 });
     const req = await page.evaluate(() => window.__writes.find(w => /bot\/redeemQueue\//.test(w.path)).value);
     assert.equal(req.phone, '9876543210');

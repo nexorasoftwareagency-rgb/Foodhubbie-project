@@ -15,7 +15,16 @@ assert.ok(outlet.customers.$phone.app, 'customers/{phone}/app rule missing');
 assert.match(outlet.customers.$phone.app['.validate'], /consent/);
 assert.ok(outlet.pushInbox.$phone, 'pushInbox rule missing');
 assert.deepEqual(outlet.pushInbox.$phone['.indexOn'], ['sentAt']);
-assert.match(outlet.pushSubscriptions.$tokenKey['.write'], /appMode/);
+// The subscription write is DEVICE-bound (hardened 2026-11-15): a browser may
+// only register a subscription for a phone it owns. The old rule (any phone,
+// no auth) is the "appMode" shape the customer-app package shipped with and
+// it must NOT come back.
+const subWrite = outlet.pushSubscriptions.$tokenKey['.write'];
+assert.match(subWrite, /auth != null/, 'pushSubscriptions write requires a signed-in device');
+assert.match(subWrite, /sign_in_provider == 'anonymous'/, 'the customer path is the anonymous device');
+assert.match(subWrite, /devices/, 'the device must own the phone it registers');
+assert.match(subWrite, /token/, 'the row must carry the token it claims');
+assert.doesNotMatch(subWrite, /appMode/, 'the pre-hardening appMode rule must stay gone');
 
 const customer = read('menu/js/customer.js');
 assert.match(customer, /customers\/\$\{profile\.phone\}\/app/);
@@ -53,9 +62,15 @@ assert.match(server, /prunePushInbox/);
 assert.match(bot, /prunePushInbox/);
 
 // --- loyalty: canonical record path + earn rate (5 points per ₹100) ---
-assert.match(bot, /earnRatePaisePerPoint \|\| 5000/, "bot earn rate must default to 5000 paise/point (1 point per Rs 50, about 2% back)");
-assert.match(bot, /customers\/\$\{phone\}\/loyalty/, 'bot must write the canonical loyalty record');
-assert.doesNotMatch(bot, /`loyalty\/customers/, 'loyalty/customers is dead — nothing reads it');
+// The loyalty maths moved out of bot/index.js into the socket-free engine
+// (bot/loyalty-engine.js, batch 23g) so the bot and the Cloud Function run
+// the same bytes. The engine is the owner of the record paths and of the
+// earn rate; bot/index.js only builds it.
+const engine = read('bot/loyalty-engine.js');
+assert.match(engine, /earnRatePaisePerPoint \|\| 5000/, "bot earn rate must default to 5000 paise/point (1 point per Rs 50, about 2% back)");
+assert.match(engine, /customers\/\$\{phone\}\/loyalty/, 'the bot must write the canonical loyalty record');
+assert.doesNotMatch(engine, /loyalty\/customers/, 'loyalty/customers is dead — nothing reads it');
+assert.match(bot, /loyalty-engine/, 'bot/index.js builds the shared loyalty engine');
 assert.match(customer, /earnRatePaisePerPoint: 5000/, "customer fallback config must match the bot");
 assert.match(customer, /loyalty\/rankings\/\$\{_profile\.phone\}/, 'customer must read only its own ranking entry');
 assert.doesNotMatch(customer, /outletRef\('loyalty\/rankings'\)/, 'bulk leaderboard read leaks other customers');
