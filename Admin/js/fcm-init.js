@@ -2,6 +2,7 @@ import { getMessaging, getToken, onMessage, deleteToken } from "https://www.gsta
 import { app, auth, db, ref, set, remove, onAuthStateChanged } from './firebase.js';
 import { showToast } from '../../shared/dom/modal.js';
 import { VAPID_PUBLIC_KEY } from '../../shared/config/vapid.js';
+import { isPushSupported } from '../../shared/fcm-support.js';
 
 let messaging = null;
 let fcmInitDone = false;
@@ -28,6 +29,15 @@ function getAuthReady() {
 
 function getMessagingInstance() {
   if (typeof Capacitor !== 'undefined') return null;
+  // A browser that cannot push must never reach the SDK: getMessaging()
+  // succeeds there and the SDK's own support check then rejects as an
+  // UNHANDLED promise ("messaging/unsupported-browser") - an uncaught error
+  // on every page load (iOS Safari in a tab, in-app webviews, WebKit).
+  // Found by a mobile-agent run on 2026-11-30.
+  if (!isPushSupported()) {
+    console.warn('[FCM] This browser cannot use web push (no PushManager/Notification) - push alerts are off here.');
+    return null;
+  }
   if (!messaging) {
     try {
       messaging = getMessaging(app);

@@ -100,6 +100,7 @@
 
     body.pos-immersion-active .tab-content {
         padding-top: 0 !important;
+        padding-bottom: 0 !important; /* the nav is hidden in immersion mode */
         height: 100% !important;
     }
 
@@ -216,7 +217,24 @@
         width: 100% !important;
         max-width: 100% !important;
         padding-top: calc(var(--mobile-header-height) + 10px) !important; /* Mobile Header height + buffer */
-        padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 35px) !important; /* Space for bottom nav */
+        /* The bottom-nav clearance used to live HERE, and that was wrong.
+           .main is a fixed-height, overflow:visible box: a pane TALLER than
+           the box escapes it, and the padding-bottom stayed at the BOX bottom
+           - 100px ABOVE the real end of the content. So the last row of the
+           Discounts / Loyalty / Riders tabs ended UNDER the fixed nav: at
+           320px the last Discounts row's edit/delete buttons sat at
+           639-683px with the nav at 655px, i.e. their CENTRE was on the nav
+           and a tap hit the nav instead of the button (found by the
+           overlap sweep, 2026-11-30). The clearance has to live on the PANE,
+           which is the thing that overflows - see .tab-content below. */
+    }
+
+    /* Bottom-nav clearance on the content that actually overflows.
+       #tab-chat sizes itself to the space that is left (100dvh - header - nav,
+       see Admin/chat.css) and #tab-walkin is a full-height POS layout with
+       its own contract, so neither may get this padding. */
+    .tab-content:not(#tab-chat):not(#tab-walkin) {
+        padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 35px) !important;
     }
 
     .scroll-x::after {

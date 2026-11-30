@@ -38,6 +38,9 @@ jobs:
       - name: Admin mobile-legibility guard (12px type floor, no 100vw, phone overflow)
         run: node tests/admin-mobile-legibility.check.cjs
 
+      - name: Web-push support guard (a browser that cannot push never reaches the SDK)
+        run: node tests/fcm-support.check.cjs
+
       - name: Admin catalog-save guard (dish / category / combo write paths)
         run: node tests/admin-catalog-save.check.cjs
 

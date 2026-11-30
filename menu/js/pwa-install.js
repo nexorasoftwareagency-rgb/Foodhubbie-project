@@ -27,6 +27,7 @@
 import { getMessaging, getToken, onMessage, deleteToken } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging.js";
 import { app, outletRef, set, update, OUTLET, BUSINESS_ID } from './firebase.js';
 import { VAPID_PUBLIC_KEY } from '../../shared/config/vapid.js';
+import { isPushSupported } from '../../shared/fcm-support.js';
 
 const PHONE_STORAGE_KEY = 'fh_customer_phone';
 
@@ -70,6 +71,16 @@ function getFcmRegistration() {
 }
 
 function getMessagingInstance() {
+    // A browser that cannot push must never reach the SDK: getMessaging()
+    // succeeds there and the SDK's own support check then rejects as an
+    // UNHANDLED promise ("messaging/unsupported-browser") - an uncaught error
+    // on every page load (iOS Safari in a tab, in-app webviews, WebKit).
+    // Found by a mobile-agent run on 2026-11-30. With the guard, the customer
+    // gets the honest "not supported in this browser" answer instead.
+    if (!isPushSupported()) {
+        console.warn('[PWA] This browser cannot use web push (no PushManager/Notification).');
+        return null;
+    }
     if (!messagingInstance) {
         try {
             messagingInstance = getMessaging(app);

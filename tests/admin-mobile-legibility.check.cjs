@@ -191,6 +191,37 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true })
     assert.ok(/dmb-exit[^{]*\{[^}]*pointer-events:\s*auto/.test(phoneBlock), 'the demo Exit button must stay tappable');
     ok('the demo banner is in the flow on a phone (it can never cover a control)');
 
+    // ---- 6f. the bottom-nav clearance lives on the PANE ------------------
+    // .main is a fixed-height, overflow:visible box. A pane TALLER than the
+    // box escapes it, so a padding-bottom on .main stayed at the BOX bottom -
+    // 100px ABOVE the real end of the content. The last row of the Discounts
+    // / Loyalty / Riders tabs therefore ended UNDER the fixed nav: at 320px
+    // the last Discounts row's edit/delete buttons sat at 639-683px with the
+    // nav at 655px, so their CENTRE was on the nav and a tap hit the nav
+    // instead of the button (found by the overlap sweep, 2026-11-30).
+    const mainRule = css.match(/\.main\s*\{[^}]*\}/);
+    assert.ok(mainRule, 'no phone rule for .main');
+    assert.ok(!/padding-bottom:\s*calc\(var\(--bottom-nav-height\)/.test(mainRule[0]),
+        'the bottom-nav clearance must not sit on .main - a pane that overflows the box escapes it');
+    assert.ok(/\.tab-content:not\(#tab-chat\):not\(#tab-walkin\)\s*\{[^}]*padding-bottom:\s*calc\(var\(--bottom-nav-height\)/.test(css),
+        'the bottom-nav clearance must live on the pane that actually overflows');
+    assert.ok(/body\.pos-immersion-active \.tab-content\s*\{[^}]*padding-bottom:\s*0/.test(css),
+        'the POS immersion mode hides the nav, so its pane must not keep the clearance');
+    ok('the bottom-nav clearance lives on the overflowing pane, not on .main');
+
+    // ---- 6g. a browser that cannot push never reaches the SDK ----------
+    // getMessaging() SUCCEEDS in a browser without PushManager and the SDK's
+    // own support check then rejects as an UNHANDLED promise
+    // ("messaging/unsupported-browser") - an uncaught error on every page
+    // load in iOS Safari / an in-app webview / WebKit. It was found by a
+    // mobile-agent run on 2026-11-30.
+    const fcm = read('Admin/js/fcm-init.js');
+    assert.ok(/import \{ isPushSupported \} from '\.\.\/\.\.\/shared\/fcm-support\.js'/.test(fcm),
+        'the Admin must import the shared push-support guard');
+    assert.ok(fcm.indexOf('isPushSupported()') < fcm.indexOf('getMessaging(app)'),
+        'the Admin must check push support BEFORE asking the SDK for a Messaging instance');
+    ok('the Admin never asks the Messaging SDK in a browser that cannot push');
+
     // ---- 7. the reports race fix ---------------------------------------
     const am = read('Admin/js/features/analytics-mobile.js');
     assert.ok(/const customers = _customersCache \|\| \{\}/.test(am),
@@ -205,7 +236,7 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true })
     ok('index.html and sw.js agree on mobile-overrides.css?v=' + cssVer);
     const shell = (sw.match(/CACHE_NAME\s*=\s*'foodhubbie-erp-shell-v([\d.]+)'/) || [])[1];
     assert.ok(shell, 'no Admin shell cache name in sw.js');
-    assert.ok(compareVersion(shell, '5.12.82') > 0, 'the Admin shell cache was not bumped (still v' + shell + '); every Admin CSS/JS change needs a bump');
+    assert.ok(compareVersion(shell, '5.12.87') >= 0, 'the Admin shell cache was not bumped (still v' + shell + '); every Admin CSS/JS change needs a bump');
     ok('the Admin shell cache is bumped (v' + shell + ')');
 
     console.log('\nadmin-mobile-legibility: ' + checks + ' checks passed');
