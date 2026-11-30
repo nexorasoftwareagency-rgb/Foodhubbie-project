@@ -357,18 +357,68 @@ and query Graph live.
 `phoneNumberIndex`, which exists. So Business App replies will land in the Admin
 Chat thread the moment a number is in coexistence mode.
 
-### The remaining inbound unknown
+### The inbound chain is PROVEN, not assumed — 2026-11-30
 
-Whether the **WABA → app subscription** already exists cannot be read without the
-asset grant (`GET /{WABA}/subscribed_apps` → code 100). It very likely does:
+The asset grant blocks two things only: Meta *delivering* to us, and us
+*sending* back. Everything in between is testable with a signed synthetic POST
+that is byte-identical to Meta's shape, and it was:
+
+```
+node %TEMP%/opencode/e2e-signed-inbound.cjs      # 8 passed, 3 failed
+```
+
+Synthetic sender `919999000011` (never the owner's number, never a Meta test
+recipient — no human can receive anything). Every fixture snapshotted and
+restored byte-identically; the live flag untouched.
+
+| Leg | Evidence from Cloud Logging / RTDB |
+|---|---|
+| Signature enforced | bad-HMAC POST → `[Webhook] Signature mismatch → dropping` (acked 200, not processed) |
+| Routing | `phoneNumberIndex/1211796118690392` → `roshani-pizza/pizza` |
+| Inbox enqueue + drain | `webhookInbox` went 0 → 1 → 0 |
+| Real tenant flow ran | `[Inbound] [IN] 91****0011@s.whatsapp.net: "START"` |
+| Greeting + text fallback | `[INBOUND] image send failed, text fallback: …` |
+| Outbound Graph | `WhatsApp send failed: … code 100, error_subcode 33` on `1211796118690392` |
+| Chat thread | `chats/9999000011/messages/<id>` written `from:'customer'`, `chatMeta` mirror written |
+| Dedupe | message id recorded under `bot/processed/<IST day>/` |
+
+**Three checks failed, and they are the same single fact**: `bot/chatState` was
+not written. `bot/inbound-flow.js` line 528/532 does
+`await sendOrderFlow(...)` **before** `session.step = …`, so the Graph throw
+aborts the handler and the step is never saved. This is correct-enough
+behaviour, not a defect to fix now: if the greeting never reached the customer,
+re-greeting them on their next message is the better outcome, and the trigger
+drops the entry instead of retrying for ever. It is moot once sends succeed.
+**Documented limit**: a transient Graph failure (rate limit / 5xx) also loses
+that step advance, so the customer gets a second greeting rather than a nudge.
+
+### What the owner's first real message will produce
+
+Probed read-only 2026-11-30, everything lines up for the greeting (not the
+closed-shop branch, not the blocklist, not a stale session):
+
+| Input | Value | Effect |
+|---|---|---|
+| `bot/chatState/9724649971` | `null` | first contact → `START` → greeting |
+| `bot/promotions/optout/9724649971` | `null` | not opted out |
+| `bot/blocklist` | 0 keys | not ignored |
+| `settings/Store.shopStatus` | **`FORCE_OPEN`** | the closed-shop branch is bypassed entirely |
+| `settings/Store.shopOpenTime` / `Close` | `07:00` / `23:00` | irrelevant while FORCE_OPEN |
+| `settings/Bot.greetingImage` | `https://foodhubbie-assets.web.app/bot/greetingImage.jpg` → **200 `image/jpeg` 49,531 B** | image send will succeed |
+| `settings/Bot.menuImage` | `…/menuImage.jpg` → **200 `image/jpeg` 408,468 B** | menu image will succeed |
+| `bot/transport` | `"meta"` | the Meta transport, not Baileys |
+| `config/whatsappRelay` | `{enabled:true}` | the send endpoint is armed |
+| `webhookInbox` | 0 entries | no residue from the synthetic run |
+
+### The one inbound unknown left
+
+Whether the **WABA → app subscription** exists cannot be read without the asset
+grant (`GET /{WABA}/subscribed_apps` → code 100). It very likely does:
 `POST /{WABA}/message_templates` succeeded on 2026-11-08 and the app has been
 subscribed to `messages` since then; the token was re-created on 2026-11-09 and
-lost its *token* grants, not the app's WABA subscription.
-
-**So inbound may already work today.** Message the test number `+1 555-661-9086`
-and watch `businesses/roshani-pizza/outlets/pizza/webhookInbox` drain and
-`bot/chatState` appear. If it does, the only broken leg is the outbound reply
-(code 100), and the asset grant fixes that too.
+lost its *token* grants, not the app's WABA subscription. After the grant the
+first action is `POST /{WABA}/subscribed_apps` (idempotent) so this stops being
+an unknown.
 
 ---
 
@@ -418,13 +468,16 @@ App-level (Meta side, not RTDB):
 ## 10. Remaining work, in order
 
 1. **Owner:** grant the system user the WABA + App assets (§5). This is now the
-   *only* console step — the callback is already live and the field list has been
-   extended (§7).
+   *only* console step — the callback is already live, the field list has been
+   extended (§7), and the inbound chain is proven end-to-end up to the Graph send
+   (§7).
 2. Re-run the send probe — expect `200 {ok:true, messageId:"wamid…"}`.
-3. `POST /{WABA}/subscribed_apps` (attempt it; it may already be subscribed) and
-   `GET /{WABA}/subscribed_apps` to read the truth, now that the grant allows it.
-4. Message the test number; confirm the greeting, the menu image and the order
-   link arrive, and that `chats/{phone}` gains the thread.
+3. `POST /{WABA}/subscribed_apps` (idempotent) and `GET /{WABA}/subscribed_apps`
+   to read the truth, now that the grant allows it. This is the last unknown.
+4. Message the test number from the owner's own WhatsApp; confirm the greeting
+   image + welcome + menu image arrive and `chats/{phone}` gains the thread
+   (readiness verified in §7: empty `chatState`, no blocklist, `FORCE_OPEN`, both
+   images live, `bot/transport: "meta"`).
 5. Only then flip the remaining independent flags one at a time
    (`config/botCommands`, `config/orderStatusAlert`, `config/dailyReports`,
    `config/promotionsRelay`) — each has its own doc and each is inert without a
@@ -440,7 +493,14 @@ App-level (Meta side, not RTDB):
 ## 11. Honest limits
 
 - A real Graph **success** has never been observed from this project — the only
-  thing that has ever blocked it is the asset grant, which is owner-side.
+  thing that has ever blocked it is the asset grant, which is owner-side. The
+  inbound half is no longer an unknown: a signed synthetic POST drove the real
+  `roshani-pizza/pizza` tenant through signature → routing → inbox → flow → chat
+  thread and failed only at the Graph send (§7).
+- `bot/inbound-flow.js` awaits `sendOrderFlow(...)` **before** it saves
+  `session.step`, so a failed greeting send loses that step advance. The customer
+  gets a second greeting instead of a nudge on their next message, and the
+  trigger drops the entry rather than retrying. Left as-is deliberately (§7).
 - The test number can only message its **5 seeded test recipients**; real customer
   delivery needs a real registered number.
 - The endpoint is `text|template|button|image` only. There is no media upload, no

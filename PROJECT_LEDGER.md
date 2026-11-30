@@ -2030,3 +2030,74 @@ Both batches came out of the deterministic stand-in for the AI phone agents (the
 **Guard:** `tests/admin-mobile-legibility.check.cjs` → **16 checks** (new: the Customers input rule must exclude checkbox/radio and no bare `#tab-customers input` width rule may exist; the demo banner must know it is on a phone, must be placed inside `<main>`, must be `position:static` in the phone media block and only its Exit button may take taps). `Admin/mobile-overrides.css?v=5.4.29`, `Admin/sw.js` → `foodhubbie-erp-shell-v5.12.86` (both index.html and the SW precache agree).
 
 **Not defects (do not re-report):** a control scrolled under the fixed header or the fixed bottom nav at the bottom scroll position (both are scroll-reachable — `.main` has `padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 35px)`); a KDS button scrolled out of its `.kds-column-body` clip box (each column scrolls internally by design); the chat/address single-line ellipses and the dashboard priority card's 2-line clamp (intentional clean truncations).
+
+## Ledger close — batch 36 (inbound chain proven on the REAL tenant) — 2026-11-30
+
+**Shipped:** nothing in the app. This batch replaced "inbound may already work" with
+a proven end-to-end result, so the owner's single console step is now the only
+unknown left in the WhatsApp path.
+
+**Why it was needed.** Doc 49 said inbound *may* work and asked the owner to message
+the test number and see. That is a bad way to find a bug: if the chain were broken,
+the owner's first real message would be the test, and the failure would look
+identical to the known asset-grant failure. The grant blocks exactly two things —
+Meta *delivering* to us, and us *sending* back — so everything in between is
+testable with a signed synthetic POST that is byte-identical to Meta's shape.
+
+**The test** (`%TEMP%/opencode/e2e-signed-inbound.cjs`, **8 passed / 3 failed**, exit 1
+by design while the grant is missing). Synthetic sender `919999000011` — never the
+owner's number, never a Meta test recipient, so no human could receive anything.
+Every fixture snapshotted first and restored byte-identically afterwards; the live
+flag untouched.
+
+| Leg | Evidence |
+|---|---|
+| Preconditions | `config/webhookInbox.enabled === true`; `phoneNumberIndex/1211796118690392` → `roshani-pizza/pizza` |
+| Signature enforced | bad-HMAC POST acked 200 and **not** processed → `[Webhook] Signature mismatch → dropping` |
+| Routing + enqueue | `webhookInbox` 0 → 1 |
+| Drain | `onWebhookInboxMessage` consumed it → 0 |
+| Real tenant flow | `[Inbound] [IN] 91****0011@s.whatsapp.net: "START"` |
+| Greeting | `[INBOUND] image send failed, text fallback: …` |
+| Graph send | `WhatsApp send failed: … "code":100, "error_subcode":33` on `1211796118690392` |
+| Chat thread | `chats/9999000011/messages/<id>` `from:'customer'`, `chatMeta` mirror written |
+| Dedupe | message id recorded under `bot/processed/<IST day>/` |
+| Cleanup | all six fixtures restored, `chatState` residue `null` |
+
+**The three failures are one fact, and it is not a defect.**
+`bot/inbound-flow.js` line 528/532 does `await sendOrderFlow(...)` **before**
+`session.step = …`, so the Graph throw aborts the handler and `bot/chatState` is
+never saved. Left as-is deliberately: if the greeting never reached the customer,
+re-greeting them on their next message is the better outcome, and the trigger drops
+the entry rather than retrying for ever. **Documented limit:** a transient Graph
+failure (rate limit / 5xx) also loses that step advance, so the customer gets a
+second greeting instead of a nudge. Moot once sends succeed.
+
+**Readiness probe for the owner's first real message** (read-only,
+`%TEMP%/opencode/owner-test-readiness.cjs`):
+
+| Input | Value | Effect |
+|---|---|---|
+| `bot/chatState/9724649971` | `null` | first contact → `START` → greeting |
+| `bot/promotions/optout/9724649971` | `null` | not opted out |
+| `bot/blocklist` | 0 keys | not ignored |
+| `settings/Store.shopStatus` | **`FORCE_OPEN`** | closed-shop branch bypassed |
+| `settings/Bot.greetingImage` | `…/greetingImage.jpg` → **200 `image/jpeg` 49,531 B** | image send will succeed |
+| `settings/Bot.menuImage` | `…/menuImage.jpg` → **200 `image/jpeg` 408,468 B** | menu image will succeed |
+| `bot/transport` | `"meta"` | the Meta transport |
+| `config/whatsappRelay` | `{enabled:true}` | send endpoint armed |
+| `webhookInbox` | 0 entries | no residue |
+
+**Still blocked (owner, ~2 min).** Two system users exist and `WA_PERMANENT_TOKEN`
+is the EMPLOYEE one; `foodhubbiebot` (ADMIN) almost certainly holds the assets.
+Preferred fix: regenerate the token from `foodhubbiebot`. Alternative: Add assets →
+WhatsApp Accounts `2589174454849821` Full control + Apps `Foodhubbie` Full control
+on `Conversions API System User`. `business_management` works (the business, its
+`owned_apps` and its `system_users` are readable); only the WABA and the phone
+answer `code 100 / 33`. With the **app** token the WABA sub-edges answer
+`403 code 200`, so the object is real and only the field is forbidden.
+
+**Files touched (docs only):** `FIREBASE_SERVER_MIGRATION/49_DIRECT_SEND_AND_INBOUND_FLIP.md`
+(§7 "remaining inbound unknown" replaced with the proof + readiness table + the
+`sendOrderFlow`-before-save limit, §10 reordered so `POST /{WABA}/subscribed_apps`
+is step 3, §11 limits extended), `AGENTS.md` (23r bullet), `PROJECT_LEDGER.md` (this
+entry). No code, no rules, no deploy, no tenant write.
