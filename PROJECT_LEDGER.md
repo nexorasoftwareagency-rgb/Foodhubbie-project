@@ -1903,3 +1903,76 @@ grade that is a defect), `clamped` (an intentional clean truncation) and
   stay in the DOM - not a second clipping bug;
 - the cart's PLACE ORDER button sits 22px below the fold at 320px, but the
   screen scrolls and the button is fully visible and tappable after one scroll.
+
+## LEDGER CLOSE - 20261130-webhook-already-live (batch 34)
+
+**Shipped:** nothing in the app. This batch corrected a wrong belief and closed a
+real delivery gap: the Meta webhook callback was never missing, and two subscribed
+fields (`message_template_status_update`, `smb_message_echoes`) were absent from
+the app's subscription, so those events could not arrive at all.
+
+**Found (live, not assumed).**
+`GET /{app-id}/subscriptions?object=whatsapp_business_account` with the **app
+access token** (`APP_ID|APP_SECRET`) returns:
+
+```
+{ "object": "whatsapp_business_account",
+  "callback_url": "https://whatsappwebhook-xydqit33wq-uc.a.run.app/",
+  "active": true,
+  "fields": [ { "name": "messages", "version": "v26.0" } ] }
+```
+
+`whatsappwebhook-xydqit33wq-uc.a.run.app` is the Cloud Run host of the same gen2
+function, so Meta has been pointed at our code since before batch 23r. Doc 49's
+"the callback is the only remaining inbound step" was wrong, and the AGENTS.md
+line that repeated it was wrong too. The app-level webhook needs only the app
+access token — it is the **WABA → app** subscription (`POST /{WABA}/subscribed_apps`)
+that needs `whatsapp_business_management`, i.e. the asset grant. The callback
+never depended on the grant.
+
+**Why it mattered anyway.** `messages` was the ONLY subscribed field:
+
+- batch 23p's `smb_message_echoes` branch (Business App replies → Admin Chat) was
+  deployed, guarded and proven against a signed synthetic POST, but **no real
+  echo could ever arrive**;
+- the six `promo_cta_*` templates could not report their review outcome.
+
+**Changed.** `POST /{app-id}/subscriptions` with the **existing** callback URL (no
+reason to churn a working config) and the union of the field lists →
+`200 {"success":true}`, read back `active:true` with
+`messages, message_template_status_update, smb_message_echoes`. The POST is itself
+a live **Meta-originated** proof of the endpoint: to accept a subscription change
+Meta re-runs the `hub.mode/hub.verify_token/hub.challenge` handshake, and the
+function answered it correctly. Independently re-probed afterwards: 200 `PROBE_9`
+on both hosts, 403 on a wrong token.
+
+**`wabaIndex` stays absent — deliberately.** `message_template_status_update`
+routes through `wabaIndex/{wabaId}` before persisting, and live `wabaIndex` is
+`null`. That is doc 12's decision: writing it for the **test** WABA would re-create
+the `whatsapp/templates` node a hygiene pass removed; `waLinkSuccess` writes it on
+a **real** link. So the newly subscribed field is log-only until then
+(`[TEMPLATE-STATUS] No outlet mapping for WABA`, no writes). Nothing reads the
+RTDB `whatsapp/templates` node anyway — the Admin and Supreme template screens call
+`/api/whatsapp/templates/:bid/:oid` and query Graph live. `smb_message_echoes` IS
+fully wired (it routes through `phoneNumberIndex`, which exists), so Business App
+replies will land in the Chat thread the moment a number is in coexistence mode.
+
+**Token hygiene finding.** The `.env` `WA_PERMANENT_TOKEN` (204 chars) is NOT the
+deployed Secret Manager value (201 chars). Both are the same system user and both
+show **zero** `granular_scopes` targets, so neither is stale in the way that
+matters — but probes must read the secret, not the file, or a future debugging
+session will chase a phantom.
+
+**Still blocked (owner, ~2 min).** The system user owns zero Meta assets:
+`debug_token` shows all six scopes with every `granular_scopes` target list empty
+and `GET /me/businesses` → `[]`. Business Settings → System users →
+`Conversions API System User` → Add assets → WhatsApp Accounts `2589174454849821`
+**Full control** + Apps `Foodhubbie` **Full control**. No new token needed. After
+the grant: re-run the send probe, then attempt `POST /{WABA}/subscribed_apps` (it
+may already be subscribed — `GET` is unreadable until the grant lands).
+
+**Files touched (docs only):**
+`FIREBASE_SERVER_MIGRATION/49_DIRECT_SEND_AND_INBOUND_FLIP.md` (§7 rewritten with
+the discovery and what was changed, §10 reordered, state table extended),
+`FIREBASE_SERVER_MIGRATION/12_WEBHOOK_CUTOVER.md` (open item 3 marked partly
+superseded), `AGENTS.md` (23r bullet corrected).

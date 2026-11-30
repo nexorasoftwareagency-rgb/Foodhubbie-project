@@ -211,16 +211,100 @@ The webhook itself is verified working:
 Identical on both `https://us-central1-foodhubbie-10.cloudfunctions.net/whatsappWebhook`
 and `https://whatsappwebhook-xydqit33wq-uc.a.run.app`.
 
-### The one remaining inbound step (owner)
+### The callback was ALREADY configured — corrected 2026-11-30
 
-App Dashboard → **WhatsApp → Configuration**:
+This section originally said "the callback is the one remaining inbound step".
+That was wrong. `GET /{app-id}/subscriptions?object=whatsapp_business_account`
+with the **app access token** (`APP_ID|APP_SECRET`) shows a live subscription:
 
-- Callback URL: `https://us-central1-foodhubbie-10.cloudfunctions.net/whatsappWebhook`
-- Verify token: `05af5e0291daed08d3ace69e45138af5` (Secret Manager `WA_VERIFY_TOKEN`)
-- Subscribe to the **`messages`** field
+```json
+{ "object": "whatsapp_business_account",
+  "callback_url": "https://whatsappwebhook-xydqit33wq-uc.a.run.app/",
+  "active": true,
+  "fields": [{ "name": "messages", "version": "v26.0" }] }
+```
 
-Then message the test number `+1 555-661-9086` from a number on the app's
-**5-recipient test list**.
+`whatsappwebhook-xydqit33wq-uc.a.run.app` is the Cloud Run host of the *same*
+function — Cloud Functions gen2 is Cloud Run — so Meta has been pointed at our
+code the whole time. Nobody had to click anything.
+
+**Two consequences worth keeping.**
+
+1. The app-level webhook needs only the **app access token**. It is the WABA →
+   app subscription (`POST /{WABA}/subscribed_apps`) that needs
+   `whatsapp_business_management` on the WABA, i.e. the asset grant. So the
+   callback config never depended on the grant at all.
+2. `messages` was the only subscribed field. That means **`smb_message_echoes`
+   could never have arrived** — the batch 23p coexistence branch was deployed,
+   guarded and live-proven against a signed synthetic POST, but no real Business
+   App reply could reach it. And `message_template_status_update` was not
+   subscribed either, so the six `promo_cta_*` templates could not report their
+   review outcome.
+
+### What was changed (2026-11-30)
+
+`POST /{app-id}/subscriptions` with the **existing** callback URL (no reason to
+churn a working config) and the union of the field lists:
+
+```
+messages, message_template_status_update, smb_message_echoes
+```
+
+Response `200 {"success":true}`. That is a live, **Meta-originated** proof of the
+endpoint: to accept a subscription change Meta itself calls the callback URL with
+`hub.mode/hub.verify_token/hub.challenge`, and our function answered correctly.
+
+Read back afterwards: `active: true`, same callback, all three fields present.
+
+Independent re-probe of both hosts, same result:
+
+| Probe | Result |
+|---|---|
+| `GET …/whatsappwebhook-xydqit33wq-uc.a.run.app/?hub.mode=subscribe&hub.verify_token=<WA_VERIFY_TOKEN>&hub.challenge=PROBE_9` | **200 `PROBE_9`** |
+| same on `us-central1-foodhubbie-10.cloudfunctions.net/whatsappWebhook` | **200 `PROBE_9`** |
+| wrong `hub.verify_token` | **403** |
+
+### `wabaIndex` is still deliberately absent
+
+`message_template_status_update` routes through `wabaIndex/{wabaId}` →
+`{businessId, outletId}` before persisting to
+`businesses/{bid}/outlets/{oid}/whatsapp/templates/{name}`. Live:
+
+```
+wabaIndex                    null
+phoneNumberIndex             1211796118690392 -> roshani-pizza/pizza
+whatsapp/templates node      ABSENT
+```
+
+That is **not** a bug to fix. `12_WEBHOOK_CUTOVER.md` decided it: writing
+`wabaIndex` for the **test** WABA would re-create the `whatsapp/templates` node a
+hygiene pass had removed, and `waLinkSuccess` writes `wabaIndex` when a *real*
+number is linked — that is the correct trigger. So the subscribed field is
+**log-only until a real link** (a `[TEMPLATE-STATUS] No outlet mapping for WABA`
+warning per status change, no writes, no pollution).
+
+Keeping the field subscribed is deliberate: the day a real number links,
+`waLinkSuccess` writes `wabaIndex` and template statuses start persisting with no
+further console work. Nothing reads the RTDB `whatsapp/templates` node today —
+the Admin and Supreme template screens call `/api/whatsapp/templates/:bid/:oid`
+and query Graph live.
+
+`smb_message_echoes` **is** fully wired already: it routes through
+`phoneNumberIndex`, which exists. So Business App replies will land in the Admin
+Chat thread the moment a number is in coexistence mode.
+
+### The remaining inbound unknown
+
+Whether the **WABA → app subscription** already exists cannot be read without the
+asset grant (`GET /{WABA}/subscribed_apps` → code 100). It very likely does:
+`POST /{WABA}/message_templates` succeeded on 2026-11-08 and the app has been
+subscribed to `messages` since then; the token was re-created on 2026-11-09 and
+lost its *token* grants, not the app's WABA subscription.
+
+**So inbound may already work today.** Message the test number `+1 555-661-9086`
+and watch `businesses/roshani-pizza/outlets/pizza/webhookInbox` drain and
+`bot/chatState` appear. If it does, the only broken leg is the outbound reply
+(code 100), and the asset grant fixes that too.
 
 ---
 
@@ -253,14 +337,28 @@ asset grant is missing.
 | `businesses/roshani-pizza/outlets/pizza/whatsapp` | `{phoneNumberId:'1211796118690392', wabaId:'2589174454849821', displayPhoneNumber:'+1 555-661-9086', status:'active', verifiedName:'Test Number'}` |
 | `phoneNumberIndex/1211796118690392` | `{businessId:'roshani-pizza', outletId:'pizza'}` |
 | `businesses/roshani-pizza/outlets/pizza/bot/transport` | `"meta"` |
+| `wabaIndex` | **null** — deliberate, see §7 (`waLinkSuccess` writes it on a real link) |
+| `businesses/roshani-pizza/outlets/pizza/webhookInbox` | empty |
+| `businesses/roshani-pizza/outlets/pizza/whatsapp/templates` | absent |
+
+App-level (Meta side, not RTDB):
+
+| Setting | Value |
+|---|---|
+| webhook callback | `https://whatsappwebhook-xydqit33wq-uc.a.run.app/` (this function) |
+| webhook active | `true` |
+| subscribed fields | `messages`, `message_template_status_update`, `smb_message_echoes` |
 
 ---
 
 ## 10. Remaining work, in order
 
-1. **Owner:** grant the system user the WABA + App assets (§5).
+1. **Owner:** grant the system user the WABA + App assets (§5). This is now the
+   *only* console step — the callback is already live and the field list has been
+   extended (§7).
 2. Re-run the send probe — expect `200 {ok:true, messageId:"wamid…"}`.
-3. **Owner:** set the Meta callback + subscribe `messages` (§7).
+3. `POST /{WABA}/subscribed_apps` (attempt it; it may already be subscribed) and
+   `GET /{WABA}/subscribed_apps` to read the truth, now that the grant allows it.
 4. Message the test number; confirm the greeting, the menu image and the order
    link arrive, and that `chats/{phone}` gains the thread.
 5. Only then flip the remaining independent flags one at a time

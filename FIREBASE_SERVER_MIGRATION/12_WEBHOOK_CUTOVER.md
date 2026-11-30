@@ -111,5 +111,6 @@ Graph normalises the URL by appending `/`. `onRequest` serves every path, so bot
 1. Real per-tenant WABA onboarding (Track A shared WABA / Track B per-tenant) — see `docs/PLAN-PER-TENANT-WABA.md`.
 2. `webhookInbox` purge strategy before the first real Meta outlet (see §2).
 3. Subscribe `message_template_status_update` only once `wabaIndex` is written by a real link.
+   **Superseded in part 2026-11-29 (batch 23r, doc `49_DIRECT_SEND_AND_INBOUND_FLIP.md` §7):** the field is now subscribed, but `wabaIndex` is still deliberately NOT written, so the event is log-only (`[TEMPLATE-STATUS] No outlet mapping for WABA`) and creates no `whatsapp/templates` node — the concern in §5 is not triggered. Keeping the field subscribed means template statuses start persisting the moment `waLinkSuccess` writes `wabaIndex` on a real link, with no further console work.
 4. Retire EC2 `webhook-server` + its two `cloudflared` quick tunnels once an outlet actually answers on the meta transport (not before — nothing else currently proves the path).
 5. Storage migration for base64 media in RTDB — see `11_RTDB_COST_INCIDENT.md`.
