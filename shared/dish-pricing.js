@@ -86,6 +86,24 @@ export function dishPrice(dish) {
     return quoted > 0 ? quoted : flat;
 }
 
+/**
+ * The unit price of a customise-sheet line: the chosen size + the chosen
+ * add-ons. This is the number the sheet QUOTES and the number the cart line
+ * CHARGES, so both surfaces (the app shell and the delivery webview) call
+ * this one function and can never disagree.
+ *
+ * @param {number} sizePrice     the chosen size's price
+ * @param {Array<{name?: string, price?: number}>} addons  the dish's add-on table
+ * @param {number[]} selectedIdxs indexes into `addons` that the customer picked
+ * @returns {number}
+ */
+export function customizeUnitPrice(sizePrice, addons = [], selectedIdxs = []) {
+    const table = Array.isArray(addons) ? addons : [];
+    const picked = Array.isArray(selectedIdxs) ? selectedIdxs : [];
+    const addonsTotal = picked.reduce((sum, i) => sum + (Number(table[i] && table[i].price) || 0), 0);
+    return (Number(sizePrice) || 0) + addonsTotal;
+}
+
 // check: node shared/dish-pricing.js
 if (typeof process !== 'undefined' && process.argv?.[1]?.includes('dish-pricing')) {
     import('node:assert').then(({ default: assert }) => {
@@ -123,6 +141,16 @@ if (typeof process !== 'undefined' && process.argv?.[1]?.includes('dish-pricing'
             normalizeSizes({ Medium: 119, Small: 69 }, 69).map(s => s.label),
             ['Medium', 'Small'],
             'display order is the authored order — only the DEFAULT changes');
+
+        // the customise-sheet unit price: the size + the picked add-ons
+        const addons = [{ name: 'Extra Cheese', price: 30 }, { name: 'Olives', price: 20 }];
+        assert.strictEqual(customizeUnitPrice(69, addons, []), 69, 'no add-on → the size price');
+        assert.strictEqual(customizeUnitPrice(69, addons, [0]), 99, 'one add-on → size + add-on');
+        assert.strictEqual(customizeUnitPrice(69, addons, [0, 1]), 119, 'two add-ons → size + both');
+        assert.strictEqual(customizeUnitPrice(69, addons, [5]), 69, 'an out-of-range index adds nothing');
+        assert.strictEqual(customizeUnitPrice(69, null, null), 69, 'no add-on table is not a crash');
+        assert.strictEqual(customizeUnitPrice('69', addons, [0]), 99, 'string money coerced');
+        assert.strictEqual(customizeUnitPrice(undefined, addons, [1]), 20, 'a missing size price is 0');
 
         console.log('dish-pricing OK');
     }).catch(e => { console.error(e); process.exit(1); });

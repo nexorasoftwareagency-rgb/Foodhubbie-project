@@ -158,6 +158,39 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true })
         'the catalog dish card must carry the full name in a title attribute');
     ok('the catalog dish card carries the full name in a title attribute');
 
+    // ---- 6d. the Customers row checkbox is not stretched ----------------
+    // `#tab-customers input { width: 120px !important }` (meant for the text
+    // fields) also hit the row-selection checkbox: at 320px it overflowed its
+    // 30px cell and painted OVER the customer's name button, so tapping the
+    // name opened nothing. The rule must exclude checkboxes/radios.
+    const custInputRule = css.match(/#tab-customers input[^{]*\{[^}]*\}/);
+    assert.ok(custInputRule, 'no phone rule for the Customers tab inputs');
+    assert.ok(/not\(\[type=["']?checkbox["']?\]\)/.test(custInputRule[0]),
+        'the Customers input width rule must exclude the row checkbox: ' + custInputRule[0].slice(0, 80));
+    assert.ok(!/#tab-customers input\s*\{[^}]*width:\s*120px/.test(css),
+        'a bare "#tab-customers input" width rule stretches the row checkbox over the name button');
+    ok('the Customers row checkbox keeps its own size (it no longer covers the name)');
+
+    // ---- 6e. the demo banner never blocks a tap on a phone -------------
+    // The banner is a fixed overlay on a desktop (z 9000). On a phone it
+    // sat over a dashboard card, the Promotions search field, the Settings
+    // GSTIN box and the live-tracker link: those controls could not be
+    // tapped at all, and the Exit button swallowed taps aimed at a control.
+    // On a phone the banner is IN THE FLOW (at the top of <main>), so it
+    // scrolls with the page and can never cover anything.
+    const demo = read('Admin/js/demo-mode.js');
+    assert.ok(/matchMedia\('\(max-width:768px\)'\)\.matches/.test(demo),
+        'the demo banner must know whether it is on a phone');
+    assert.ok(/document\.querySelector\('main\.main'\)/.test(demo),
+        'the phone demo banner must be placed in the CONTENT PANE (main.main), ' +
+        'not the outer layout <main> - the content pane is the one with the ' +
+        'padding that clears the fixed mobile header');
+    const phoneBlock = demo.split('@media (max-width:768px)')[1] || '';
+    assert.ok(/position:\s*static/.test(phoneBlock), 'the phone demo banner must not be a fixed overlay');
+    assert.ok(/pointer-events:\s*none/.test(phoneBlock), 'the phone demo banner must not intercept taps');
+    assert.ok(/dmb-exit[^{]*\{[^}]*pointer-events:\s*auto/.test(phoneBlock), 'the demo Exit button must stay tappable');
+    ok('the demo banner is in the flow on a phone (it can never cover a control)');
+
     // ---- 7. the reports race fix ---------------------------------------
     const am = read('Admin/js/features/analytics-mobile.js');
     assert.ok(/const customers = _customersCache \|\| \{\}/.test(am),

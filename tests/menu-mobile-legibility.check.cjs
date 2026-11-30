@@ -154,8 +154,7 @@ const ok = (msg) => { checks++; console.log('  ok  ' + msg); };
     // ---- 8. the service worker knows about the CSS change -----------------
     const sw = read('menu/sw.js');
     assert.ok(sw.includes("'./css/app.css'"), 'the menu SW precaches the stylesheet');
-    assert.ok(/menu-shell-v(7\d|8\d|9\d|\d{3,})/.test(sw), 'the menu SW cache was bumped (it must be v70 or later)');
-    ok('the menu service worker ships the new stylesheet');
+    assert.ok(/menu-shell-v(7\d|8\d|9\d|\d{3,})/.test(sw), 'the menu SW cache was bumped (it must be v70 or later)');    ok('the menu service worker ships the new stylesheet');
 
     console.log(`\nmenu-mobile-legibility: ${checks} checks passed`);
 })().catch((e) => {

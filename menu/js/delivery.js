@@ -12,7 +12,7 @@ import * as UI from './ui.js';
 import { haptic } from './ui.js';
 import { esc } from './ui.js';
 import { comboPriceTotal, bakeComboUnitPrices, isComboActive } from '../../shared/combo-math.js';
-import { normalizeSizes, defaultSize, dishPrice } from '../shared/dish-pricing.js';
+import { normalizeSizes, defaultSize, dishPrice, customizeUnitPrice } from '../shared/dish-pricing.js';
 import { computeTenderPaise, round2 } from '../../shared/loyalty-math.js';
 import { computeOrderTotals } from '../../shared/money-math.js';
 import { validateCoupon } from './discount.js';
@@ -480,7 +480,10 @@ function openCustomize(dishId) {
 
 function renderCustomizeScreen() {
     const sizes = normalizeSizes(M.draftDish.sizes, M.draftDish.price);
-    document.getElementById('customBasePrice').textContent = UI.fmtMoney(M.draftSize.price);
+    // ONE quoted price for both customer surfaces: the size + the chosen
+    // add-ons, in the header AND on the primary button (the cart line charges
+    // exactly this - see addLine below).
+    UI.updateCustomizePrice(M.draftSize.price, M.draftDish.addons || [], M.draftAddons, M.draftQty);
     UI.renderSizeOptions(sizes, M.draftSize.label, (idx) => { M.draftSize = sizes[idx]; renderCustomizeScreen(); });
     UI.renderAddonRows(M.draftDish.addons || [], M.draftAddons, (idx) => {
         const pos = M.draftAddons.indexOf(idx);
@@ -505,7 +508,7 @@ document.getElementById('btnAddToOrder')?.addEventListener('click', () => {
         size: M.draftSize.label,
         addons: addonObjs.map(a => a.name),
         addonPrices: addonObjs.map(a => a.price),
-        unitPrice: M.draftSize.price + addonObjs.reduce((s, a) => s + (a.price || 0), 0),
+        unitPrice: customizeUnitPrice(M.draftSize.price, dish.addons || [], M.draftAddons),
         qty: M.draftQty,
         instructions: document.getElementById('specialInstructions').value.trim(),
     });

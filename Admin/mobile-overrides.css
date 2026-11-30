@@ -4423,9 +4423,14 @@ a { display: inline-block !important; min-height: 24px !important; }
   #tab-tables *, #tab-costs * { font-size: 12px !important; }
   #tab-tables span, #tab-tables div, #tab-costs span, #tab-costs div { font-size: 12px !important; }
 
-  /* Customers tab search input width */
+  /* Customers tab search input width.
+     TEXT inputs only: the row-selection checkbox is an <input> too, and
+     forcing it to 120px made it overflow its 30px cell and paint OVER the
+     customer's name button (tapping the name then hit the checkbox, so the
+     profile never opened). The checkbox keeps its own 22px paint inside a
+     44x44 label hit-area (customers-view.js). */
   #customerSearch { min-width: 120px !important; width: 120px !important; flex-shrink: 0 !important; }
-  #tab-customers input { min-width: 120px !important; width: 120px !important; flex-shrink: 0 !important; }
+  #tab-customers input:not([type="checkbox"]):not([type="radio"]) { min-width: 120px !important; width: 120px !important; flex-shrink: 0 !important; }
 
   /* Settings tab labels */
   #tab-settings label { font-size: 12px !important; }

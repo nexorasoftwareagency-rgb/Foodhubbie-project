@@ -74,12 +74,20 @@ const CSS = `
   padding:6px 10px;border-radius:9px;cursor:pointer}
 #demoModeBanner .dmb-exit:hover{background:rgba(248,250,252,.18)}
 #demoModeBanner .dmb-exit:focus-visible{outline:2px solid #f8fafc;outline-offset:2px}
-@media (max-width:768px){#demoModeBanner{left:8px;right:auto;
-  bottom:calc(70px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 16px);padding:6px 8px 6px 10px;
-  gap:8px;border-radius:12px}
+@media (max-width:768px){
+  /* On a phone the banner is IN THE FLOW (renderBanner puts it at the top of
+     <main>), not floating over the app shell. A fixed overlay covers
+     whatever sits under it: a dashboard card, the Promotions search field,
+     the Settings GSTIN box and the live-tracker link could not be tapped at
+     all, and the Exit button swallowed taps aimed at a control. In the flow
+     it scrolls with the page and can never cover anything. */
+  #demoModeBanner{position:static;left:auto;right:auto;bottom:auto;z-index:auto;
+    margin:0 0 10px;max-width:none;width:auto;
+    padding:6px 8px 6px 10px;gap:8px;border-radius:12px;
+    pointer-events:none}
   #demoModeBanner .dmb-text span{display:none}
   #demoModeBanner .dmb-text b{font-size: 12px;line-height:1.2}
-  #demoModeBanner .dmb-exit{padding:4px 9px;font-size: 12px}}
+  #demoModeBanner .dmb-exit{padding:4px 9px;font-size: 12px;pointer-events:auto;white-space:nowrap}}
 /* The POS item sheet owns the screen: the banner must not sit on top of its
    price / "Add to Cart" footer (it is painted over the whole app shell). */
 body.pos-selection-mode #demoModeBanner{display:none !important}
@@ -116,7 +124,19 @@ function renderBanner() {
             <span>Demo Dashboard · full sandbox · reseeded nightly</span>
         </div>
         <button type="button" class="dmb-exit" id="demoExitBtn" data-demo-allow="1">Exit demo</button>`;
-    document.body.appendChild(el);
+    // On a phone the banner must not float over the app: a fixed overlay
+    // covers whatever sits under it, so a dashboard card, a search field or
+    // a settings box could not be tapped at all. On a phone it goes IN THE
+    // FLOW at the top of the CONTENT PANE instead - it scrolls with the page
+    // and can never cover a control. A desktop keeps the floating corner chip.
+    // NOTE: there are two <main> elements - the outer one is the layout
+    // wrapper (no padding), the content pane is <main class="main"> and it
+    // carries the phone padding-top that clears the fixed mobile header.
+    // A banner in the outer <main> would sit UNDER that header.
+    const phone = window.matchMedia('(max-width:768px)').matches;
+    const contentPane = document.querySelector('main.main') || document.querySelector('.main');
+    const host = phone ? (contentPane || document.body) : document.body;
+    host.insertBefore(el, host.firstChild);
     document.getElementById('demoExitBtn').addEventListener('click', async () => {
         try { await signOut(auth); } catch (_) { /* already gone */ }
         location.href = '/';

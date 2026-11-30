@@ -29,7 +29,7 @@ const ok = (msg) => { checks++; console.log('  ok  ' + msg); };
 (async () => {
     // ---- 1. the shared module's contract ----------------------------------
     const dp = await import(pathToFileURL(path.join(ROOT, 'shared/dish-pricing.js')).href);
-    const { normalizeSizes, defaultSize, dishPrice, hasSizeVariants } = dp;
+    const { normalizeSizes, defaultSize, dishPrice, hasSizeVariants, customizeUnitPrice } = dp;
 
     const pizza = { price: 69, sizes: { Medium: 119, Small: 69 } };
     assert.equal(dishPrice(pizza), 69); ok('the card quotes the cheapest size');
@@ -47,7 +47,8 @@ const ok = (msg) => { checks++; console.log('  ok  ' + msg); };
 
     // ---- 2. the menu card quotes the shared price --------------------------
     const ui = read('menu/js/ui.js');
-    assert.ok(ui.includes("import { dishPrice } from '../shared/dish-pricing.js'"));
+    assert.ok(/import \{[^}]*dishPrice[^}]*\} from '\.\.\/shared\/dish-pricing\.js'/.test(ui),
+        'menu/js/ui.js imports the shared price helper');
     ok('menu/js/ui.js imports the shared price helper');
     assert.ok(/const price = dishPrice\(d\)/.test(ui), 'the dish card computes the price via dishPrice(d)');
     assert.ok(ui.includes('${fmtMoney(price)}'), 'the price chip renders that number');
@@ -63,6 +64,45 @@ const ok = (msg) => { checks++; console.log('  ok  ' + msg); };
         assert.ok(!/M\.draftSize = sizes\[0\]/.test(src), file + ' never opens on the first variant');
         assert.ok(!/function _normalizeSizes/.test(src), file + ' has no private copy of the size normaliser');
         ok(file + ' opens the customise sheet on the cheapest size');
+    }
+
+    // ---- 3b. the customise sheet quotes the price the cart charges --------
+    // The delivery webview quoted ONLY the size price and left the ADD TO
+    // ORDER button with no amount at all, while its cart line charged
+    // size + add-ons: the customer was shown one number and charged another.
+    // The app shell already had it right. Both surfaces now quote the ONE
+    // unit price (size + picked add-ons) in the header AND on the button.
+    {
+        const { customizeUnitPrice } = dp;
+        assert.equal(typeof customizeUnitPrice, 'function');
+        const addons = [{ name: 'Extra Cheese', price: 30 }, { name: 'Olives', price: 20 }];
+        assert.equal(customizeUnitPrice(69, addons, []), 69);
+        assert.equal(customizeUnitPrice(69, addons, [0]), 99);
+        assert.equal(customizeUnitPrice(69, addons, [0, 1]), 119);
+        assert.equal(customizeUnitPrice(69, addons, [9]), 69);
+        assert.equal(customizeUnitPrice(69, null, null), 69);
+        ok('the shared unit price is the size + the picked add-ons (and never NaN)');
+    }
+    {
+        // the DOM writer lives in ui.js (shared by both surfaces)
+        assert.ok(/export function updateCustomizePrice\(/.test(ui), 'ui.js exports the customise-price writer');
+        const writer = ui.split('export function updateCustomizePrice')[1]?.split('\n}')[0] || '';
+        assert.ok(/customizeUnitPrice\(/.test(writer), 'the writer computes the unit price via the shared helper');
+        assert.ok(/customBasePrice/.test(writer), 'the writer quotes the price in the sheet header');
+        assert.ok(/addToOrderLabel/.test(writer), 'the writer quotes the price on the ADD TO ORDER button');
+        assert.ok(/ADD TO ORDER/.test(writer), 'the ADD TO ORDER button carries the amount');
+        ok('the sheet header and the ADD TO ORDER button carry the same amount');
+    }
+    for (const file of ['menu/js/app.js', 'menu/js/delivery.js']) {
+        const src = read(file);
+        assert.ok(/import \{[^}]*customizeUnitPrice[^}]*\} from '\.\.\/shared\/dish-pricing\.js'/.test(src),
+            file + ' imports the shared unit-price helper');
+        assert.ok(/unitPrice: customizeUnitPrice\(/.test(src), file + ' charges the shared unit price');
+        assert.ok(!/customBasePrice/.test(src), file + ' never writes the quoted price itself (it delegates)');
+        assert.ok(!/function draftUnitPrice/.test(src), file + ' has no private copy of the unit-price maths');
+        assert.ok(!/addonObjs\.reduce/.test(src), file + ' never re-computes the add-on total by hand');
+        assert.ok(/UI\.updateCustomizePrice\(/.test(src), file + ' quotes the price through ui.js');
+        ok(file + ' quotes and charges the same shared unit price');
     }
 
     // ---- 4. the Admin POS tile uses the same helper ------------------------

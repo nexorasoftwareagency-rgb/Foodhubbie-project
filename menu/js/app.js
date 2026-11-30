@@ -12,7 +12,7 @@ import * as UI from './ui.js';
 import { haptic } from './ui.js';
 import { esc } from './ui.js';
 import { comboPriceTotal, bakeComboUnitPrices, isComboActive } from '../../shared/combo-math.js';
-import { normalizeSizes, defaultSize, dishPrice } from '../shared/dish-pricing.js';
+import { normalizeSizes, defaultSize, dishPrice, customizeUnitPrice } from '../shared/dish-pricing.js';
 import { initAppCheckout, openCheckout, cancelAppOrder } from './app-checkout.js';
 import { ensureDeviceAccess, renderOrdersTab, renderLoyaltyTab, openAccountTab, signInWithPhone, isSignedIn, initCustomer, maybeStartOnboarding, renderCustomerPromotions, rememberIdentity, getProfile, openNotificationsTab } from './customer.js';
 import { promptInstall, isInstalled, isIOS } from './pwa-install.js';
@@ -1186,14 +1186,8 @@ function renderCustomizeSections() {
     updateCustomizePrice();
 }
 
-function draftUnitPrice() {
-    const addonsTotal = M.draftAddons.reduce((sum, idx) => sum + (M.draftDish.addons[idx]?.price || 0), 0);
-    return M.draftSize.price + addonsTotal;
-}
 function updateCustomizePrice() {
-    const unit = draftUnitPrice();
-    document.getElementById('customBasePrice').textContent = UI.fmtMoney(unit);
-    document.getElementById('addToOrderLabel').textContent = `ADD TO ORDER ${UI.fmtMoney(unit * M.draftQty)}`;
+    UI.updateCustomizePrice(M.draftSize.price, M.draftDish.addons || [], M.draftAddons, M.draftQty);
 }
 
 document.getElementById('btnDraftQtyMinus')?.addEventListener('click', () => { haptic(10); M.draftQty = Math.max(1, M.draftQty - 1); document.getElementById('draftQtyVal').textContent = String(M.draftQty); updateCustomizePrice(); });
@@ -1242,7 +1236,7 @@ document.getElementById('btnAddToOrder')?.addEventListener('click', async () => 
             dishId: M.draftDish.id, name: M.draftDish.name, img: M.draftDish.image,
             size: M.draftSize.label, addons: addonNames,
             instructions: document.getElementById('specialInstructions').value.trim(),
-            qty: M.draftQty, unitPrice: draftUnitPrice()
+            qty: M.draftQty, unitPrice: customizeUnitPrice(M.draftSize.price, M.draftDish.addons || [], M.draftAddons)
         });
         clearDiscountIfCartChanged();
         UI.showToast(`${M.draftDish.name} added to cart`);

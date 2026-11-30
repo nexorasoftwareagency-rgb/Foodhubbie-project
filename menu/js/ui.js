@@ -5,7 +5,7 @@
  */
 import { formatOrderId } from './order.js';
 import { computeOrderTotals, round2 } from '../shared/money-math.js';
-import { dishPrice } from '../shared/dish-pricing.js';
+import { dishPrice, customizeUnitPrice } from '../shared/dish-pricing.js';
 
 export function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -459,6 +459,24 @@ export function renderAddonRows(addons, selectedIdxs, onToggle) {
             }
         });
     });
+}
+
+// The unit price of a customise-sheet line = the chosen size + the chosen
+// add-ons. BOTH customer surfaces (the app shell and the delivery webview)
+// quote this ONE number, so the sheet can never show a price the cart will
+// not charge. `selectedIdxs` are indexes into `addons`.
+// (The maths lives in shared/dish-pricing.js — one pure module, node-testable.)
+
+// Writes the quoted unit price into the sheet header AND the primary button
+// ("ADD TO ORDER ₹99"), so the amount the customer confirms is the amount
+// that reaches the cart. Returns the unit price.
+export function updateCustomizePrice(sizePrice, addons = [], selectedIdxs = [], qty = 1) {
+    const unit = customizeUnitPrice(sizePrice, addons, selectedIdxs);
+    const base = document.getElementById('customBasePrice');
+    if (base) base.textContent = fmtMoney(unit);
+    const label = document.getElementById('addToOrderLabel');
+    if (label) label.textContent = `ADD TO ORDER ${fmtMoney(unit * (Number(qty) || 1))}`;
+    return unit;
 }
 
 export function renderCartList(lines, { onStep }) {
