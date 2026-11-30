@@ -1965,14 +1965,68 @@ session will chase a phantom.
 
 **Still blocked (owner, ~2 min).** The system user owns zero Meta assets:
 `debug_token` shows all six scopes with every `granular_scopes` target list empty
-and `GET /me/businesses` → `[]`. Business Settings → System users →
-`Conversions API System User` → Add assets → WhatsApp Accounts `2589174454849821`
-**Full control** + Apps `Foodhubbie` **Full control**. No new token needed. After
-the grant: re-run the send probe, then attempt `POST /{WABA}/subscribed_apps` (it
-may already be subscribed — `GET` is unreadable until the grant lands).
+and `GET /me/businesses` → `[]`. **Two things narrow the fix** (probed 2026-11-30,
+after this batch's first commit):
+
+1. `business_management` is **not** dead — the token reads the business
+   (`GET /1544720177433286` → 200 "Foodhubbie", verified), its
+   `owned_apps` (→ `1894358871543574`) and its `system_users`. It is only the
+   **WABA** it cannot resolve (`code 100 / 33` on both the WABA and the phone).
+2. **There are two system users**, and our token is the wrong one:
+
+   | id | name | role |
+   |---|---|---|
+   | `122119834761428892` | Conversions API System User | EMPLOYEE | ← `WA_PERMANENT_TOKEN` |
+   | `122104851129433261` | **foodhubbiebot** | **ADMIN** |
+
+   `GET /me` returns `122119834761428892`. The ADMIN user almost certainly predates
+   it and is the one that was in play on 2026-11-08 when
+   `POST /{WABA}/message_templates` succeeded. `assigned_whatsapp_business_accounts`
+   reads `[]` for both, but that read is filtered by the caller's own visibility,
+   so it is not proof.
+
+So the **preferred** fix is now "regenerate the token from `foodhubbiebot`", not
+"assign assets": Business Settings → System users → `foodhubbiebot` → Generate new
+token → app `Foodhubbie` → the four WhatsApp/business scopes → new Secret Manager
+version + `.env`. The alternative stays: assign `2589174454849821` (Full control)
+and App `Foodhubbie` (Full control) to `Conversions API System User`.
+
+**The WABA is real** — with the app access token its sub-edges answer
+**403 `code 200`** ("no permission to access this field") rather than
+`100 / 33`, i.e. the object resolves and only the field is forbidden. If the WABA
+is **not listed** in that business's WhatsApp Accounts, it belongs to another
+business (`owned_whatsapp_business_accounts` is empty; `owner_business` is
+unreadable with either token) and the assignment must happen there.
+
+After the grant: re-run the send probe, then attempt `POST /{WABA}/subscribed_apps`
+(it may already be subscribed — `GET` is unreadable until the grant lands).
 
 **Files touched (docs only):**
 `FIREBASE_SERVER_MIGRATION/49_DIRECT_SEND_AND_INBOUND_FLIP.md` (§7 rewritten with
 the discovery and what was changed, §10 reordered, state table extended),
 `FIREBASE_SERVER_MIGRATION/12_WEBHOOK_CUTOVER.md` (open item 3 marked partly
 superseded), `AGENTS.md` (23r bullet corrected).
+
+## Ledger close — batch 34 + batch 35 (mobile-agent-testers phone sweep, Admin + customer surfaces) — 2026-11-30
+
+Both batches came out of the deterministic stand-in for the AI phone agents (the OpenRouter balance is empty, so the harness cannot finish a session yet). They are real defects found in the **public demo sandbox** on a 320/390px phone; no real restaurant or customer was touched.
+
+### Batch 34 — one customise price across BOTH customer surfaces (money shown ≠ money charged)
+
+**Defect (found live, delivery webview):** `menu/js/delivery.js` set `customBasePrice = fmtMoney(M.draftSize.price)` — the BASE size price with **no add-ons** — and never updated `#addToOrderLabel`, while the same file charged `unitPrice: M.draftSize.price + addon prices`. Proof on the live demo (temporary add-on fixture on "Cheese Pizza": Extra Cheese ₹30, Olives ₹20): the sheet showed base **₹69** and a bare "ADD TO ORDER", but the cart bar read **1 item ₹99**. The customer app happened to quote correctly, so the two surfaces disagreed with each other.
+
+**Fix (one source of truth):** the pure maths `customizeUnitPrice(sizePrice, addons, selectedIdxs)` now lives in `shared/dish-pricing.js` (+ byte-identical twin `menu/shared/dish-pricing.js` — the 10th guarded pair) with 8 new self-check assertions. `menu/js/ui.js` re-exports it and hosts `UI.updateCustomizePrice(sizePrice, addons, selectedIdxs, qty)`, the ONE writer of `#customBasePrice` and `#addToOrderLabel` ("ADD TO ORDER ₹X"). `menu/js/app.js` and `menu/js/delivery.js` both quote via `UI.updateCustomizePrice(...)` and charge `unitPrice: customizeUnitPrice(...)`; neither writes `customBasePrice` itself and neither keeps a private copy of the maths.
+
+**Verified live after deploy (`hosting:menu`):** DELIVERY ₹69 → toggle Extra Cheese → base **₹99**, label **"ADD TO ORDER ₹99"**, cart bar **1 item ₹99**; APP identical; 0 page errors; the demo fixture was restored **byte-identically**. `menu/sw.js` → `menu-shell-v71`. Guard `tests/menu-price-default.check.cjs` extended to **36 checks** (pins the shared unit price, the DOM writer in `ui.js`, and that BOTH surfaces import `customizeUnitPrice`, charge through it, never write `customBasePrice` themselves, have no private `draftUnitPrice` and never re-compute `addonObjs.reduce`).
+
+### Batch 35 — two Admin phone defects that made controls unreachable
+
+**F1 — the Customers row checkbox covered the customer's name.** `#tab-customers input { min-width:120px !important; width:120px !important; flex-shrink:0 !important }` (written for the text fields) also hit the row-selection checkbox: at 320px it overflowed its 30px cell and painted over the name button, so tapping the name hit the checkbox and the profile never opened. Fixed by scoping the rule to `input:not([type="checkbox"]):not([type="radio"])`. Live proof at 320/390px: the checkbox is **22×22** inside its cell (`overflowsCell:false`) and BOTH it and the name button are the top element at their own centre; a real tap on the name opens the **`.cp-drawer.active`** (320×720 / 390×844).
+
+**F2 — the demo banner covered the app.** The banner is a fixed overlay (z 9000). On a phone it sat over a dashboard card, the Promotions search field, the Settings GSTIN box and the live-tracker link: those controls could not be tapped at all, and the 44px Exit button swallowed taps aimed at a control. **A click-through banner is not enough — an overlay is still an overlay.** On a phone the banner is now **IN THE FLOW**: `renderBanner()` inserts it at the top of `<main>` (`position:static`, `pointer-events:none`, only `.dmb-exit` keeps `pointer-events:auto`), so it scrolls with the page and can never cover anything. A desktop keeps the floating corner chip.
+
+**Verified live after deploy (`hosting:admin`):** banner `position:static`, parent `MAIN`, `pointer-events:none`, Exit `auto`; Customers checkbox 22×22 + name tap opens the profile; **the live 23-tab overlap sweep at 320px AND 390px reports `TOTAL covered controls: 0` with 0 page errors** (the sweep grades with `document.elementsFromPoint`, i.e. stacking-aware, and scrolls the BODY — on a phone the BODY is the scroller, not the documentElement, so `window.scrollTo()` did nothing and the earlier "everything is covered" hits were a harness artifact).
+
+**Guard:** `tests/admin-mobile-legibility.check.cjs` → **16 checks** (new: the Customers input rule must exclude checkbox/radio and no bare `#tab-customers input` width rule may exist; the demo banner must know it is on a phone, must be placed inside `<main>`, must be `position:static` in the phone media block and only its Exit button may take taps). `Admin/mobile-overrides.css?v=5.4.29`, `Admin/sw.js` → `foodhubbie-erp-shell-v5.12.86` (both index.html and the SW precache agree).
+
+**Not defects (do not re-report):** a control scrolled under the fixed header or the fixed bottom nav at the bottom scroll position (both are scroll-reachable — `.main` has `padding-bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 35px)`); a KDS button scrolled out of its `.kds-column-body` clip box (each column scrolls internally by design); the chat/address single-line ellipses and the dashboard priority card's 2-line clamp (intentional clean truncations).

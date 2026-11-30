@@ -135,13 +135,77 @@ to. The token is valid but has been granted nothing to act on, so every Graph
 call answers `code 100 / subcode 33` ("object does not exist, cannot be loaded
 due to missing permissions, or does not support this operation").
 
-### The fix (owner, ~2 minutes, no new token)
+### What else the token CAN do (probed 2026-11-30)
 
-Business Settings → **System users** → `Conversions API System User` →
-**Add assets**:
+This is the part that narrows the fix. `business_management` is not dead — it is
+just not scoped to a WABA:
+
+| Call | Result |
+|---|---|
+| `GET /1544720177433286` | **200** `{id, name:"Foodhubbie", verification_status:"verified"}` |
+| `GET /1544720177433286/system_users` | **200** — two users (below) |
+| `GET /1544720177433286/owned_apps` | **200** — `[{id:"1894358871543574", name:"Foodhubbie"}]` |
+| `GET /{system-user}/assigned_whatsapp_business_accounts` | **200** `[]` |
+| `GET /1544720177433286/owned_whatsapp_business_accounts` | **200** `[]` |
+| `GET /2589174454849821` (any field) | **400** `code 100 / 33` |
+| `GET /1211796118690392` | **400** `code 100 / 33` |
+
+**Two system users exist on the business:**
+
+| id | name | role |
+|---|---|---|
+| `122119834761428892` | **Conversions API System User** | EMPLOYEE |
+| `122104851129433261` | **foodhubbiebot** | ADMIN |
+
+`GET /me` on our token returns `122119834761428892`, so `WA_PERMANENT_TOKEN` is
+the **EMPLOYEE** one. The ADMIN system user is a different one — almost certainly
+the user that was in play on 2026-11-08 when `POST /{WABA}/message_templates`
+succeeded, before the token was re-created on 2026-11-09.
+
+`assigned_whatsapp_business_accounts` reads `[]` for **both** users, but that read
+is filtered by the calling token's own visibility, so it is **not** proof that
+`foodhubbiebot` holds nothing.
+
+### The WABA is real and the app can see it
+
+With the **app access token**, WABA sub-edges answer **403 `code 200`** ("You do
+not have permission to access this field"), not `code 100 / 33`:
+
+| Call (app token) | Result |
+|---|---|
+| `GET /{WABA}/message_templates` | **403** `code 200` |
+| `GET /{WABA}/phone_numbers` | **403** `code 200` |
+| `GET /{WABA}/subscribed_apps` | **403** `code 200` |
+| `GET /{WABA}` | `401 code 190` (app tokens cannot read the node itself) |
+
+`100/33` means "no such object **or** no permission to even resolve it"; `403/200`
+means the object **resolved** and the token is simply not allowed to read that
+field. So `2589174454849821` exists and is associated with the app — the missing
+piece is purely the system-user asset grant.
+
+### The fix (owner, ~2 minutes)
+
+**Preferred — regenerate the token from the ADMIN system user.** Business
+Settings → **System users** → **`foodhubbiebot`** (ADMIN) → **Generate new token**
+→ app `Foodhubbie` → tick `business_management`, `whatsapp_business_management`,
+`whatsapp_business_messaging`, `whatsapp_business_manage_events` → put it in
+Secret Manager as a new `WA_PERMANENT_TOKEN` version and in `.env`. If that user
+already holds the WABA (likely — it predates the EMPLOYEE one), this is the whole
+fix and no asset assignment is needed.
+
+**Alternative — assign the assets to the existing user.** Business Settings →
+**System users** → `Conversions API System User` → **Add assets**:
 
 - **WhatsApp Accounts** → `2589174454849821` → **Full control**
 - **Apps** → `Foodhubbie` → **Full control**
+
+**If `2589174454849821` is not listed under WhatsApp Accounts**, the WABA belongs
+to a different business than `1544720177433286` — `owned_whatsapp_business_accounts`
+is empty, though that read can also be permission-filtered. In that case open
+Business Settings of the business that lists the number `+1 555-661-9086` and do
+the same assignment there, or generate the token from a system user of that
+business. `owner_business` on the WABA is **not readable with either token**, so
+this cannot be resolved from the API alone.
 
 ### What does NOT work
 
