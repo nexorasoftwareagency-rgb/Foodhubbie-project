@@ -22,7 +22,7 @@ import { logger } from 'firebase-functions/v2';
 import path from 'path';
 import { initializeAdmin, getDB } from '../shared/firebase/admin';
 import { HttpError, readJsonBody, routeOf, tenantFromToken } from '../shared/http/tenant';
-import { makeTenantTransport, makeTenantChatLog } from '../shared/whatsapp/factory';
+import { makeTenantTransport } from '../shared/whatsapp/factory';
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 // `../vendor`, not `../../vendor`: this file compiles to `lib/api/`, so the parent
@@ -166,19 +166,9 @@ async function handleSend(req: any, res: any): Promise<void> {
     (result && result.messages && result.messages[0] && result.messages[0].id) ||
     `wa-${Date.now()}`;
 
-  // Best-effort chat log write so the Admin Chat tab shows the sent message.
-  // Never fail the send for it.
-  try {
-    await makeTenantChatLog(bid, oid).logChatMessage({
-      jid,
-      msgId,
-      from: 'bot',
-      text: message,
-    });
-  } catch (e) {
-    logger.warn('[WA-SEND] chat log write failed', { error: (e as Error).message });
-  }
-
+  // The Chat-tab row is written by the transport itself (makeMetaTransport's
+  // logChat hook), so every sender has exactly one outbound logger and this
+  // route cannot double-write the same message id.
   logger.info('[WA-SEND] sent', { bid, oid, to: maskPhone(local), via, msgId });
   res.json({ ok: true, sent: true, messageId: msgId, via });
 }

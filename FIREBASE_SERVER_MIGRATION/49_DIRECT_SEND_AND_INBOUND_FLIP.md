@@ -1,9 +1,12 @@
 # 49 — Direct WhatsApp send from Functions, and the inbound flag flip
 
-**Date:** 2026-11-29
-**Commit:** `61d228b`
+**Date:** 2026-11-29 (addendum 2026-12-02)
+**Commit:** `61d228b` (addendum: outbound chat-log hook)
 **Batch:** 23r
 **Deployed surface:** 42 v2 functions
+**Status:** ✅ **LIVE.** The test number **+1 555-176-2249** sends and receives real
+WhatsApp traffic; the bot converses with the owner. See §5 (resolved blocker),
+§7 (live inbound) and §8 (outbound chat logging).
 
 ---
 
@@ -110,6 +113,36 @@ fallback would never run).
 ---
 
 ## 5. 🔴 The blocker: the system user owns zero Meta assets
+
+### ✅ RESOLVED 2026-12-02 — the WABA had been deleted and re-created, then re-assigned
+
+Everything below this subsection is the *history* of a two-week misdiagnosis. The
+resolution is short, and it invalidates the headline:
+
+- **The old WABA `2589174454849821` was DELETED, not detached.** Every edge on it
+  answers `400 code 100 / subcode 33` on both v22.0 and v26.0 — including
+  `GET /{WABA}` itself. All 17 approved templates died with it.
+- **A new test WABA already existed**: `2633598573747371` *"Test Messaging Account"*
+  (`account_review_status: APPROVED`), owned by business `1544720177433286`, with
+  one phone **`1478242048708878`** = **+1 555-176-2249** (`GREEN`, `CLOUD_API`,
+  `VERIFIED`). `GET /1544720177433286/owned_whatsapp_business_accounts` lists it.
+- **The fix was one asset assignment**:
+  `POST /{WABA}/assigned_users?user={systemUserId}&tasks=["MANAGE"]` for both
+  `122119834761428892` (`Conversions API System User`) and `122104851129433261`
+  (`foodhubbiebot`) → `200 {"success":true}` each. Read-back shows three assignees,
+  all `MANAGE`.
+- **The existing Secret Manager token started working immediately** — no new token,
+  no new secret version, no redeploy, no IAM change. `WA_PERMANENT_TOKEN`
+  (201 chars, `SYSTEM_USER`, expires **NEVER**): `GET /{WABA}` 200,
+  `GET /{phone}` 200, and a real send returned
+  `wamid.HBgMOTE5NzI0NjQ5OTcxFQIAERgSQkE3MzUzRjcwM0NBMUY2MzAwAA==`.
+
+**`granular_scopes` is NOT a grant indicator.** On this now-working token
+`debug_token` still reports `0 target(s)` for every scope. The reliable gate is the
+**object probe**: `GET /{WABA}` + `GET /{phone}` → 200. Chasing `granular_scopes`
+is what made this look like a portfolio problem for two weeks.
+
+---
 
 `debug_token` on `WA_PERMANENT_TOKEN` returns **all six scopes present**:
 
@@ -414,7 +447,38 @@ deployed host all use the correct spelling already.
 
 ---
 
-## 7. Inbound: flag flipped, callback pending
+## 7. Inbound: flag flipped, callback live, conversation working
+
+### ✅ LIVE 2026-12-02 — real Meta deliveries, real replies
+
+The owner messaged **+1 555-176-2249** from their own WhatsApp and the bot answered.
+Cloud Logging (not a synthetic POST):
+
+```
+03:15:28  [Webhook] Queued to webhookInbox
+03:15:28  [Webhook] Payload processed
+03:15:28  [Inbound] [IN] 91****9971@s.whatsapp.net: "Hello"
+03:19:05  [Inbound] [IN] 91****9971@s.whatsapp.net: "Hii 9"
+03:19:11  [Inbound] [IN] 91****9971@s.whatsapp.net: "Order"
+```
+
+`bot/chatState/9724649971` reached `{step:'WEBVIEW', hasProfile:true, msgCount:2,
+webviewToken:'b7b8a234…'}` — and that token was then **consumed** by the owner
+opening the order link (`webviewTokens/b7b8a234… .used = true`). State is only
+written *after* the sends succeed, so its presence is proof the replies left.
+
+The WABA→app subscription needed no work either:
+
+```
+GET /2633598573747371/subscribed_apps
+[{"whatsapp_business_api_data":{"name":"Foodhubbie","id":"1894358871543574"}}]
+```
+
+### What remains in this section
+
+The rest of §7 is the pre-fix record: the flag flip, the callback discovery, the
+synthetic inbound proof. It is still accurate about *why* the rollout order is
+flag-first, and it is the reference for the field list. Read it as history.
 
 `config/webhookInbox` was absent; it is now:
 
@@ -577,7 +641,7 @@ closed-shop branch, not the blocklist, not a stale session):
 | `config/whatsappRelay` | `{enabled:true}` | the send endpoint is armed |
 | `webhookInbox` | 0 entries | no residue from the synthetic run |
 
-### The one inbound unknown left
+### The one inbound unknown left — ANSWERED 2026-12-02
 
 Whether the **WABA → app subscription** exists cannot be read without the asset
 grant (`GET /{WABA}/subscribed_apps` → code 100). It very likely does:
@@ -587,9 +651,16 @@ lost its *token* grants, not the app's WABA subscription. After the grant the
 first action is `POST /{WABA}/subscribed_apps` (idempotent) so this stops being
 an unknown.
 
+**Answered**: `GET /2633598573747371/subscribed_apps` returns the Foodhubbie app
+(`1894358871543574`). No POST was needed — the subscription survived the WABA
+re-creation because it is per-app, not per-token.
+
 ---
 
 ## 8. Live evidence
+
+Pre-fix probe matrix (kept because it proves the auth/tenant/transport layers
+independently of Meta's asset state):
 
 ```
 GET  /health                                 200 {"ok":true,"service":"tenant-api-whatsapp-send"}
@@ -600,10 +671,44 @@ POST ...  {"to":"123","message"}             400 {"error":"A valid Indian phone 
 POST ...  {"to":"919724649971","message"}    502 {"ok":false,"error":"send failed","code":100,"subcode":33}
 ```
 
-The `502` is the **proof of the whole path**: the token verified, the tenant
-resolved to `roshani-pizza/pizza`, the transport was built from that outlet's own
-`whatsapp` node and the platform token, and Graph was actually called. Only Meta's
-asset grant is missing.
+The `502` proved the whole path short of the asset grant. **After the grant the
+same call returns 200**:
+
+```
+POST ...  {"to":"919724649971","message":"…"}  200
+  {"ok":true,"sent":true,"messageId":"wamid.HBgMOTE5NzI0NjQ5OTcxFQIAERgSMEU4…","via":"text"}
+```
+
+### Outbound chat logging (added 2026-12-02)
+
+The Admin Chat tab showed the customer's messages and **none of the bot's
+replies**. Root cause: the cloud transport sent to Graph and never wrote a chat
+row — only the Baileys sock did that, and it did it by monkey-patching
+`sock.sendMessage`. So every cloud sender (the send endpoint, `onBotCommand`, the
+order alert, the daily report, the inbound flow) produced silent threads.
+
+The fix is one hook on the transport, not a write in each caller:
+
+- `MetaTransportOptions.logChat?: (m) => Promise<void>` — object contract
+  `{jid, msgId, from:'bot', text}` (the `bot/chat-log-core.js` shape).
+- `logOutbound()` skips group-ish JIDs and any send with **no `msgId`** (a
+  cost-guard `blocked` result must never render as delivered), then **awaits** the
+  hook. Awaited, not fire-and-forget: a Function instance can freeze the moment
+  the response returns, so a floating promise loses the bubble. The bot can float
+  it because its process lives on.
+- Wired into all five send paths (`sendMessage` text + image, `sendButton` + its
+  text fallback, `sendTemplate` — using `body ||` the component parameter text).
+- `makeTenantTransport` now builds a chat log and passes it; `makeInboundFlow`
+  passes the same instance. **One writer per sender**: `tenantApiWhatsappSend` and
+  `botCommands` had their own `makeTenantChatLog` writes deleted, because both go
+  through the transport and would have written the same message id twice.
+
+Runtime proof (`%TEMP%/opencode/e2e-chatlog-outbound.cjs`, compiled factory,
+stubbed Graph, e2e tenant, fixtures removed) — 11/11: four sends, four rows keyed
+by the real wamid, correct text/caption/body/template-param text, `chatMeta`
+mirror, a bot reply does **not** raise `unread`, a group JID writes nothing.
+Inbound path proven separately (`e2e-inbound-chatlog.cjs`, 8/8): the flow's
+greeting is logged as a bot row while `unread` counts only the customer message.
 
 ---
 
@@ -615,12 +720,24 @@ asset grant is missing.
 | `config/webhookInbox` | `{enabled:true, by:'batch-23m-flip', since:…}` |
 | `config/pushRelay` / `orderFinalizer` / `loyaltyRelay` / `riderRelay` | `enabled:true` |
 | `config/botCommands` / `orderStatusAlert` / `dailyReports` / `promotionsRelay` | **absent** |
-| `businesses/roshani-pizza/outlets/pizza/whatsapp` | `{phoneNumberId:'1211796118690392', wabaId:'2589174454849821', displayPhoneNumber:'+1 555-661-9086', status:'active', verifiedName:'Test Number'}` |
-| `phoneNumberIndex/1211796118690392` | `{businessId:'roshani-pizza', outletId:'pizza'}` |
+| `businesses/roshani-pizza/outlets/pizza/whatsapp` | **repointed 2026-12-02**: `{phoneNumberId:'1478242048708878', wabaId:'2633598573747371', displayPhoneNumber:'+1 555-176-2249', status:'active', verifiedName:'Test Number', repointedAt:…, repointedFrom:{phoneNumberId:'1211796118690392', wabaId:'2589174454849821'}}` |
+| `phoneNumberIndex/1478242048708878` | `{businessId:'roshani-pizza', outletId:'pizza'}` (the old key was removed) |
 | `businesses/roshani-pizza/outlets/pizza/bot/transport` | `"meta"` |
 | `wabaIndex` | **null** — deliberate, see §7 (`waLinkSuccess` writes it on a real link) |
 | `businesses/roshani-pizza/outlets/pizza/webhookInbox` | empty |
-| `businesses/roshani-pizza/outlets/pizza/whatsapp/templates` | absent |
+| `businesses/roshani-pizza/outlets/pizza/whatsapp/templates` | absent — **all 17 shells died with the old WABA**; the new one carries only `hello_world` |
+
+Live conversation state (2026-12-02, real traffic):
+
+| Path | Value |
+|---|---|
+| `bot/chatState/9724649971` | `{step:'WEBVIEW', hasProfile:true, msgCount:2, name:'Nilesh Shah', webviewToken:'b7b8a234…', lastActivity:…}` |
+| `webviewTokens/b7b8a2344d4688067695523f` | `{phone:'9724649971', used:true}` — the owner opened the order link |
+| `chats/9724649971` (tenant-scoped) | the thread; root `chats`/`chatMeta` are null, as designed |
+| `chatMeta/9724649971` | `{lastDir:'customer', lastText:'Order', unread:2, phone:'919724649971@s.whatsapp.net'}` |
+
+Thread keys are the **last 10 digits** of the JID. Reading
+`chats/919724649971` returns null and looks like "the bot never replied".
 
 App-level (Meta side, not RTDB):
 
@@ -634,44 +751,52 @@ App-level (Meta side, not RTDB):
 
 ## 10. Remaining work, in order
 
-1. **Owner:** grant the system user the WABA + App assets (§5). This is now the
-   *only* console step — the callback is already live, the field list has been
-   extended (§7), and the inbound chain is proven end-to-end up to the Graph send
-   (§7).
-2. Re-run the send probe — expect `200 {ok:true, messageId:"wamid…"}`.
-3. `POST /{WABA}/subscribed_apps` (idempotent) and `GET /{WABA}/subscribed_apps`
-   to read the truth, now that the grant allows it. This is the last unknown.
-4. Message the test number from the owner's own WhatsApp; confirm the greeting
-   image + welcome + menu image arrive and `chats/{phone}` gains the thread
-   (readiness verified in §7: empty `chatState`, no blocklist, `FORCE_OPEN`, both
-   images live, `bot/transport: "meta"`).
-5. Only then flip the remaining independent flags one at a time
-   (`config/botCommands`, `config/orderStatusAlert`, `config/dailyReports`,
-   `config/promotionsRelay`) — each has its own doc and each is inert without a
-   live send path.
-6. Record the three App Review screencasts
+Steps 1–5 of the original list are **done** (asset grant → send 200 → subscription
+confirmed → owner conversation live → chat logging fixed). What is left:
+
+1. **Deploy the chat-log fix** — `webhookInbox`, `tenantApiWhatsappSend`,
+   `botCommands`, `orderStatusAlert`, `dailyReports` (every caller of
+   `makeTenantTransport`/`makeInboundFlow`), then confirm a new bot reply lands in
+   `chats/9724649971`.
+2. **Record the three App Review screencasts**
    (`whatsapp_business_messaging`, `whatsapp_business_manage_events`,
-   `whatsapp_business_management`).
-7. Real per-tenant numbers once asset access works (Path B, one WABA per
-   restaurant — see `docs/PLAN-PER-TENANT-WABA.md`).
+   `whatsapp_business_management`) using the now-working +1 555-176-2249 flow:
+   inbound greeting, menu link, order placement, and a dashboard-sent reply.
+3. **Re-submit the templates to the new WABA** — `tools/submit-wa-templates.mjs`
+   still points at the dead `2589174454849821` and only knows the six
+   `promo_cta_*` names. The new WABA has `hello_world` only, so any template send
+   fails until this is done. Inside the 24 h window plain text/image works.
+4. **Flip the remaining independent flags one at a time**
+   (`config/botCommands`, `config/orderStatusAlert`, `config/dailyReports`,
+   `config/promotionsRelay`) — each is inert without a live send path, and now
+   that path is live.
+5. **Real per-tenant numbers** once App Review clears (Path B, one WABA per
+   restaurant — see `docs/PLAN-PER-TENANT-WABA.md`). The test number can only
+   message its seeded allowlist.
+6. **Owner:** revoke the leaked Firebase CI refresh token (from the deleted
+   `deploy-whatsapp-ci.bat`).
 
 ---
 
 ## 11. Honest limits
 
-- A real Graph **success** has never been observed from this project — the only
-  thing that has ever blocked it is the asset grant, which is owner-side. The
-  inbound half is no longer an unknown: a signed synthetic POST drove the real
-  `roshani-pizza/pizza` tenant through signature → routing → inbox → flow → chat
-  thread and failed only at the Graph send (§7).
+- **A real Graph success is now observed** (§8: `200 {ok:true, sent:true,
+  messageId:"wamid…"}` and a live conversation). The remaining limit is reach: the
+  test number can only message its **5 seeded recipients**, so real customer
+  delivery needs a real registered number.
+- **All templates except `hello_world` are gone** with the old WABA. Text and image
+  sends inside the 24 h window are unaffected; anything template-shaped fails
+  until the shells are re-submitted.
 - `bot/inbound-flow.js` awaits `sendOrderFlow(...)` **before** it saves
   `session.step`, so a failed greeting send loses that step advance. The customer
   gets a second greeting instead of a nudge on their next message, and the
   trigger drops the entry rather than retrying. Left as-is deliberately (§7).
-- The test number can only message its **5 seeded test recipients**; real customer
-  delivery needs a real registered number.
 - The endpoint is `text|template|button|image` only. There is no media upload, no
   reaction, no read receipt (the Cloud API has neither).
 - `messageId` falls back to `wa-${Date.now()}` when Graph returns no
   `messages[0].id`, so a caller must not treat the field as a Graph id by
   contract — check `via` and `sent` first.
+- **`logChatMessage` returns silently when `from` is missing** — a positional
+  `(jid, msgId, text)` hook looks like it works and writes nothing. The contract is
+  the object; `tests/bot-commands.check.cjs` pins the hook shape so this cannot
+  regress quietly.

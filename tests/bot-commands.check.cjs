@@ -167,11 +167,13 @@ ok('A cost-guard block is treated as not sent',
   /result\.blocked === true/.test(stripped) && /Meta cost guard/.test(stripped));
 
 // 7. Chat row + tombstone
-ok('Outbound row via the shared chat-log core',
-  /makeTenantChatLog\(bid, oid\)\.logChatMessage/.test(stripped) &&
-  /from: 'bot'/.test(stripped));
-ok('Row carries the real Graph message id',
-  /result\.messages\[0\]\.id/.test(stripped));
+// ONE outbound logger: the transport's logChat hook (factory) writes the row
+// with the real Graph id, so the trigger must not write a second one.
+ok('The trigger does not double-write the chat row',
+  !/makeTenantChatLog/.test(stripped) && !/logChatMessage/.test(stripped));
+ok('The transport hook carries the real Graph message id',
+  /logChat: chatLog\.logChatMessage/.test(factoryStripped) &&
+  /result\.messages\[0\]\.id/.test(factoryStripped));
 ok('Success leaves a tombstone that drops phone + message content',
   /_doneAt/.test(stripped) && /phone: null/.test(stripped) && /message: null/.test(stripped));
 {

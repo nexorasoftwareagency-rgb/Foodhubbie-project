@@ -51,6 +51,13 @@ export interface MetaTransportOptions {
   phoneNumberId: string;
   accessToken: string;
   log?: Log;
+  /**
+   * Mirror every successful outbound send into the Admin Chat tab, exactly like
+   * the `bot/index.js` sock patch (`logChatMessage({ jid, msgId, from:'bot', text })`).
+   * Without it the dashboard renders the customer's half of the conversation and
+   * none of the bot's replies — the thread looks like the bot never answered.
+   */
+  logChat?: (msg: { jid: any; msgId: string; from: 'bot'; text: string }) => void | Promise<void>;
 }
 
 /**
@@ -74,6 +81,27 @@ export function makeMetaTransport(o: MetaTransportOptions) {
 
   /** `9197...@s.whatsapp.net` -> `9197...`; the Graph API takes digits only. */
   const toPlainPhone = (jid: any) => String(jid || '').split('@')[0] || null;
+
+  /**
+   * Chat-tab parity with `bot/index.js` `_logOutboundChat`: only a real 1:1 send
+   * that Graph acknowledged. A cost-guard "blocked" result carries no message
+   * id and must never appear as a delivered bubble, and groups/broadcasts are
+   * skipped like the bot skips them.
+   */
+  const logOutbound = async (jid: any, result: any, text: string) => {
+    if (!o.logChat) return;
+    const target = String(jid || '');
+    if (!target || /@(g\.us|broadcast|newsletter)$/.test(target)) return;
+    const msgId = result && result.messages && result.messages[0] && result.messages[0].id;
+    if (!msgId) return;
+    try {
+      // Awaited on purpose: a Function instance can freeze the moment the
+      // response returns, and a floating promise would lose the bubble.
+      await o.logChat({ jid: target, msgId: String(msgId), from: 'bot', text: text || '' });
+    } catch (e: any) {
+      log('[CHAT-LOG] outbound hook error:', (e && e.message) || e);
+    }
+  };
 
   const sock = {
     // meta:<id> is an id, not a phone number — `bot/inbound-flow.js` regexes a
@@ -99,6 +127,7 @@ export function makeMetaTransport(o: MetaTransportOptions) {
       if (imageUrl) {
         const result = await waSend.sendWhatsAppImage(phoneNumberId, accessToken, to, imageUrl, text);
         cost.record('utility').catch(() => {});
+        await logOutbound(jid, result, text);
         return result;
       }
       if (content.image) {
@@ -109,6 +138,7 @@ export function makeMetaTransport(o: MetaTransportOptions) {
       }
       const result = await waSend.sendWhatsAppMessage(phoneNumberId, accessToken, to, text);
       cost.record('utility').catch(() => {});
+      await logOutbound(jid, result, text);
       return result;
     },
 
@@ -119,16 +149,14 @@ export function makeMetaTransport(o: MetaTransportOptions) {
       try {
         const result = await waSend.sendWhatsAppUrlButton(phoneNumberId, accessToken, to, opts);
         cost.record('utility').catch(() => {});
+        await logOutbound(jid, result, opts && opts.body ? opts.body : '');
         return result;
       } catch (e: any) {
         log(`[META] button send failed (${e && e.message}); text fallback`);
-        const result = await waSend.sendWhatsAppMessage(
-          phoneNumberId,
-          accessToken,
-          to,
-          `${opts.body}\n------------------------\n${opts.url}`,
-        );
+        const fallback = `${opts.body}\n------------------------\n${opts.url}`;
+        const result = await waSend.sendWhatsAppMessage(phoneNumberId, accessToken, to, fallback);
         cost.record('utility').catch(() => {});
+        await logOutbound(jid, result, fallback);
         return result;
       }
     },
@@ -148,6 +176,12 @@ export function makeMetaTransport(o: MetaTransportOptions) {
         components,
       });
       cost.record(category).catch(() => {});
+      // Same text choice as the bot: `body` (promo/generic) or the component
+      // parameter texts (order-status templates pass no body).
+      const compText = Array.isArray(components)
+        ? components.flatMap((c: any) => (c && c.parameters) || []).map((p: any) => p && p.text).filter(Boolean).join('\n')
+        : '';
+      await logOutbound(jid, result, opts.body || compText || '');
       return result;
     },
 
@@ -187,7 +221,21 @@ export interface TenantTransportOptions {
 export async function makeTenantTransport(bid: string, oid: string, opts: TenantTransportOptions = {}) {
   const log: Log = opts.log || ((...a: any[]) => console.log(...a));
   const { wa, phoneNumberId, accessToken } = await tenantCredentials(bid, oid);
-  return { transport: makeMetaTransport({ bid, oid, phoneNumberId, accessToken, log }), whatsapp: wa };
+  // Order alerts and daily reports are outbound WhatsApp messages; the bot's own
+  // sock patch logs them into the Chat tab, so the cloud must too or an operator
+  // sees a customer thread with none of the alerts that were actually sent.
+  const chatLog = createChatLog({ db: getDB(), resolvePath: tenantPathResolver(bid, oid), log });
+  return {
+    transport: makeMetaTransport({
+      bid,
+      oid,
+      phoneNumberId,
+      accessToken,
+      log,
+      logChat: chatLog.logChatMessage,
+    }),
+    whatsapp: wa,
+  };
 }
 
 /**
@@ -277,8 +325,18 @@ export async function makeInboundFlow(bid: string, oid: string, opts: InboundFlo
   const { wa, phoneNumberId, accessToken } = creds;
   const store = (storeSnap && storeSnap.val()) || {};
 
-  const transport = makeMetaTransport({ bid, oid, phoneNumberId, accessToken, log });
   const chatLog = createChatLog({ db, resolvePath, now: opts.now, log });
+  const transport = makeMetaTransport({
+    bid,
+    oid,
+    phoneNumberId,
+    accessToken,
+    log,
+    // The flow only logs the customer's messages (bot/inbound-flow.js chatLog
+    // hook); every bot reply is logged by the transport hook, which is where the
+    // live bot logs it too.
+    logChat: chatLog.logChatMessage,
+  });
 
   const flow = createInboundFlow({
     db,

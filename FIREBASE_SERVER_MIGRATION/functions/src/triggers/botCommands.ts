@@ -79,7 +79,7 @@ import { onValueCreated } from 'firebase-functions/v2/database';
 import * as path from 'path';
 import { getDB, initializeAdmin } from '../shared/firebase/admin';
 import { makePromotionEngine } from '../shared/promotions/factory';
-import { makeTenantChatLog, makeTenantTransport, tenantPathResolver } from '../shared/whatsapp/factory';
+import { makeTenantTransport, tenantPathResolver } from '../shared/whatsapp/factory';
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 // `../vendor`, not `../../vendor`: this file compiles to `lib/triggers/`, so the
@@ -333,10 +333,8 @@ export const onBotCommand = onValueCreated(
       return;
     }
 
-    const msgId =
-      (result && result.messages && result.messages[0] && result.messages[0].id) || `cmd-${commandId}`;
-    // Best-effort by construction (the core never throws); carries the real id.
-    await makeTenantChatLog(bid, oid).logChatMessage({ jid, msgId, from: 'bot', text });
+    // The Chat-tab row (with the real wamid) is written by the transport's
+    // logChat hook, so there is one outbound logger for every sender.
 
     // Tombstone, not delete: a late duplicate must still see the claim. Nulls
     // drop the message content, so the node keeps no phone number or text.
