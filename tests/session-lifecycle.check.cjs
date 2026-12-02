@@ -78,8 +78,30 @@ ok(/updates\[`tables\/\$\{tableId\}\/status`\] = 'free';\s*\n\s*updates\[`tables
     'full-table payment still closes and frees the table atomically');
 
 // Walkout orders must not come back as KDS cards.
-ok(/o\.status !== 'Pending' && o\.status !== 'Walkout'/.test(tablesSrc),
-    'walkout orders are excluded from the dine-in KDS queue');
+//
+// Assert the SEMANTICS, not the spelling: the kitchen queue may be written as
+// an allow-list (Placed/Confirmed/Ready) or as a block-list (not Pending, not
+// Walkout), and a refactor that renames or reshapes it must not silently stop
+// this guard from protecting anything. Either shape is fine — admitting
+// 'Walkout' is not.
+const kitchenFnStart = tablesSrc.indexOf('function _kitchenOrders(');
+const kitchenFnEnd = kitchenFnStart < 0 ? -1 : tablesSrc.indexOf('\n}', kitchenFnStart);
+const kitchenFn = kitchenFnStart < 0 ? '' : tablesSrc.slice(kitchenFnStart, kitchenFnEnd > 0 ? kitchenFnEnd + 2 : kitchenFnStart + 1200);
+ok(kitchenFnStart >= 0, 'the kitchen queue has one named status filter');
+
+const kitchenAllowed = (() => {
+    const set = kitchenFn.match(/new Set\(\[([^\]]*)\]\)/);
+    return set ? [...set[1].matchAll(/'([^']*)'/g)].map(m => m[1]) : null;
+})();
+const kitchenAdmitsWalkout = kitchenAllowed
+    ? kitchenAllowed.includes('Walkout')
+    : !/!== 'Walkout'/.test(kitchenFn);
+ok(!kitchenAdmitsWalkout, 'walkout orders are excluded from the kitchen (KDS) queue');
+// A Pending order was never attached to the table — it is not kitchen work yet.
+const kitchenAdmitsPending = kitchenAllowed
+    ? kitchenAllowed.includes('Pending')
+    : !/!== 'Pending'/.test(kitchenFn);
+ok(!kitchenAdmitsPending, 'unreached (Pending) orders never reach the kitchen queue');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
