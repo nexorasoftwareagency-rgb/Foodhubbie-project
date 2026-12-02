@@ -2230,3 +2230,19 @@ LEDGER CLOSE — 2026-12-02 Confirmed WhatsApp order missing from Kitchen/Live t
 - Regression battery: kds 26/26, encoding ok, chat-tab, riders-modal, demo-reseed 59/59, chat-bot-liveness 37/37, admin-sw, query-chain 151 files, tables-window 8/8, session-lifecycle 16/16, app-notifications, twins, server-branch — all green.
 - Commit 40426ef, pushed to origin/main (`--only` the 4 source files; `Admin/dist` is gitignored build output). No Admin SW CACHE_NAME bump needed — the precache list is untouched; the behavior change is in minified feature code.
 - Honest limit: this is a display fix, not a data fix — nothing was written to the live outlet. A delivery order reaches "Ready" on the KDS with a "MARK SERVED" button; handing a Ready delivery order to a rider is the separate rider-dispatch flow, not part of this bug.
+
+LEDGER FOLLOW-UP — 2026-12-02 the repo's own deploy path is now alive (owner: reuse the bot key), and the phone-tester matrix stays on the deterministic guard
+
+**Owner decisions (2026-12-02):** (1) reuse `bot/service-account.json` as the `FIREBASE_SERVICE_ACCOUNT` repository secret so CI can deploy itself; (2) **no OpenRouter credits** — the phone-tester matrix is not worth 10 credits, so the deterministic guard + the one free persona per day carry it.
+
+**The secret is set** (byte-exact upload of the local, gitignored key — never committed, never printed). With it, the legacy workflow's **rules deploy succeeded from CI for the first time** (`npx firebase-tools deploy --only database --project foodhubbie-10` → *"rules … released successfully"*). The hosting step then failed on a **workflow config bug that had never been visible**: the job used `FirebaseExtended/action-hosting-deploy@v0` with `entryPoint: ./Admin/dist`, and that action looks for `firebase.json` **inside** the entry point — but `firebase.json` lives at the **repo root** (the hosting target's `public` is `Admin/dist`). Every run would have died with *"firebase.json file not found"*. It was invisible because the `rules` job used to fail first and the deploy job was skipped.
+
+**Fix: one pattern, no third-party action.** Both deploy jobs now use the same `firebase-tools` path the rules step already proves works with this credential:
+- production → `firebase-tools deploy --only hosting:admin` (this really publishes the live site; the action's `expires: 7d` would have produced a preview channel instead)
+- PR preview → `firebase-tools hosting:channel:deploy ci-<pr> --expires 7d` (one channel serves the whole estate)
+
+**What the CI table looks like now** (`eeb087b`/`cc8ded6`): `CI` **success** (71 steps, including the RTDB rules emulator + the device-claim guard) · `Database Rules Tests` **success** (the 4 privacy assertions) · `Run Tests` **success** (40 skipped, 0 failed — the live-dashboard specs skip honestly without a credential) · `Deploy Production` → the secret + the `entryPoint` fix are committed; the push run is the verification.
+
+**The phone-tester matrix is closed as "deterministic guard only"** (owner decision): `tests/phone-coverage.browser.mjs` (121 checks) already measures the defect classes the agents were asked to look for — text under 12 px, tap targets under 24 px, controls painted over, sideways scroll, page errors — across the Admin's 23 tabs and the customer app in WebKit **and** Chromium, with zero quota. The AI agent stays as a **daily tripwire**: `aut_23543c973001O3YuNPjWUibwqW` (00:07 UTC) runs one persona/surface per day on the free model and its report is triaged **by measurement only**. The harness itself is green (`Tests` run `46824220121` → success) and the tool-denial chain is closed (absolute path → interpreter polyglot → shellcheck).
+
+**Live state:** demo tenant back to its seeded state (8 phones, 349 orders, no residue); live pizza outlet has no occupied table and no leftover walkout row.

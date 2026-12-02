@@ -131,14 +131,16 @@ jobs:
       - name: Build
         run: node tools/build.mjs
 
-      - name: Deploy to Firebase Preview
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: ${{ env.FIREBASE_PROJECT }}
-          expires: 7d
-          entryPoint: ./Admin/dist
+      - name: Write service account key
+        run: printf '%s' '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/firebase-sa.json"
+
+      # Same credential + same firebase-tools path as the production deploy.
+      # A preview channel serves every hosting site from firebase.json, which is
+      # what a PR reviewer wants: one URL for the whole estate.
+      - name: Deploy Preview Channel
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: npx -y firebase-tools hosting:channel:deploy ci-${{ github.event.number }} --project ${{ env.FIREBASE_PROJECT }} --expires 7d
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # DEPLOY TO PRODUCTION (main branch)
@@ -183,11 +185,15 @@ jobs:
           fi
           npx -y firebase-tools deploy --only database --project ${{ env.FIREBASE_PROJECT }} --non-interactive
 
+      # The hosting deploy used the third-party action with entryPoint=./Admin/dist,
+      # but that action looks for firebase.json INSIDE the entry point - and
+      # firebase.json lives at the repo root (the hosting target's public dir is
+      # Admin/dist). It failed with "firebase.json file not found" every time.
+      # The rules step above already proves the service-account credential works
+      # with firebase-tools, so hosting uses the SAME command as the manual
+      # deploy (one pattern, no third-party action, and it really publishes the
+      # live site instead of a preview channel).
       - name: Deploy to Firebase Production
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: ${{ env.FIREBASE_PROJECT }}
-          target: admin
-          entryPoint: ./Admin/dist
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: npx -y firebase-tools deploy --only hosting:admin --project ${{ env.FIREBASE_PROJECT }} --non-interactive
