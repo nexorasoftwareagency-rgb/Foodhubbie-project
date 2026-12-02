@@ -31,8 +31,10 @@
 //
 // It serves the local shells (no Hosting egress); the DATA is the real demo
 // tenant (real sign-in, real RTDB reads). The customer-app run signs in with
-// ONE synthetic demo phone (9000000099) - the demo tenant is wiped nightly, so
-// the device records it leaves behind do not accumulate across days.
+// ONE synthetic demo phone (9000000099) and REMOVES its own device rows on the
+// way out - otherwise every run leaves four anonymous device bindings behind
+// in the public demo (they only disappear at the nightly reseed). The seeder's
+// own phones are never touched.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -336,6 +338,42 @@ async function customerPass(engine, name) {
     }
 }
 
+// ── leave the demo tenant as we found it ────────────────────────────────────
+// Every sign-in registers an anonymous device under
+// businesses/{bid}/outlets/{oid}/customers/{phone}/devices/{uid}. The probe
+// phone belongs to the guard, so its rows are residue - the nightly reseed
+// wipes them, but until then they pile up (4 per full run). The guard removes
+// them on the way out. The seeder's own phones are never touched.
+async function cleanupProbeDevices() {
+    const bid = decodeURIComponent((MENU_BASE.match(/[?&]b=([^&]+)/) || [])[1] || 'foodhubbie-demo');
+    const oid = decodeURIComponent((MENU_BASE.match(/[?&]o=([^&]+)/) || [])[1] || 'demo');
+    const SEED = ['9000000201', '9000000202', '9000000203', '9000000204',
+                  '9000000205', '9000000206', '9000000207', '9000000208'];
+    if (SEED.includes(PHONE)) {
+        console.log('NOTE - the probe phone ' + PHONE + ' is a seeder phone; its device rows were left alone');
+        return;
+    }
+    let admin, sa;
+    try {
+        admin = require('../bot/node_modules/firebase-admin');
+        sa = require('../bot/service-account.json');
+    } catch (e) {
+        console.log('NOTE - the probe device rows under customers/' + PHONE + '/devices are still there (no admin SDK here)');
+        return;
+    }
+    try {
+        admin.initializeApp({ credential: admin.credential.cert(sa), databaseURL: 'https://foodhubbie-10-default-rtdb.firebaseio.com' });
+        const ref = admin.database().ref(`businesses/${bid}/outlets/${oid}/customers/${PHONE}/devices`);
+        const snap = await ref.get();
+        const uids = Object.keys(snap.val() || {});
+        if (!uids.length) { console.log('NOTE - no probe device rows were left behind'); return; }
+        await ref.remove();
+        ok('the guard removed its ' + uids.length + ' probe device row(s) under customers/' + PHONE + '/devices');
+    } catch (e) {
+        console.log('NOTE - the probe device rows could not be removed: ' + (e && e.message ? e.message : e));
+    }
+}
+
 // ── run ─────────────────────────────────────────────────────────────────────
 const adminUp = await reachable('http://localhost:5055/demo');
 const menuUp = await reachable('http://localhost:5057/?b=foodhubbie-demo&o=demo');
@@ -346,19 +384,23 @@ if (!adminUp && !menuUp) {
     process.exit(0);
 }
 
-if (adminUp) {
-    console.log('\n=== ADMIN (Chromium) ===');
-    const browser = await chromium.launch();
-    try { await adminPass(browser); } finally { await browser.close(); }
-} else console.log('SKIP - the Admin shell is not up on 5055');
+try {
+    if (adminUp) {
+        console.log('\n=== ADMIN (Chromium) ===');
+        const browser = await chromium.launch();
+        try { await adminPass(browser); } finally { await browser.close(); }
+    } else console.log('SKIP - the Admin shell is not up on 5055');
 
-if (menuUp) {
-    console.log('\n=== CUSTOMER APP (WebKit - the iOS persona engine) ===');
-    const browser = await webkit.launch();
-    try { await customerPass(browser, 'WebKit'); } finally { await browser.close(); }
-    console.log('\n=== CUSTOMER APP (Chromium) ===');
-    const browser2 = await chromium.launch();
-    try { await customerPass(browser2, 'Chromium'); } finally { await browser2.close(); }
-} else console.log('SKIP - the menu shell is not up on 5057');
+    if (menuUp) {
+        console.log('\n=== CUSTOMER APP (WebKit - the iOS persona engine) ===');
+        const browser = await webkit.launch();
+        try { await customerPass(browser, 'WebKit'); } finally { await browser.close(); }
+        console.log('\n=== CUSTOMER APP (Chromium) ===');
+        const browser2 = await chromium.launch();
+        try { await customerPass(browser2, 'Chromium'); } finally { await browser2.close(); }
+    } else console.log('SKIP - the menu shell is not up on 5057');
+} finally {
+    if (menuUp) await cleanupProbeDevices();
+}
 
 console.log('\n' + n + ' checks passed' + (process.exitCode ? ', WITH FAILURES' : ''));
