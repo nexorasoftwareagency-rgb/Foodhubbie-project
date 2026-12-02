@@ -125,10 +125,18 @@ function _ordersForGroup(sessionId, groupId) {
     return sess.orderGroups[groupId].orders.map(oid => ({ id: oid, ...(_orders[oid] || {}) })).filter(o => o.id);
 }
 
-function _dineInOrders() {
+/**
+ * Kitchen-active orders: anything the kitchen still needs to cook, regardless
+ * of channel — Dine-in table orders AND WhatsApp / webview / delivery orders.
+ * Dine-in is no longer a prerequisite: a Confirmed WhatsApp order is kitchen
+ * work just like a table order. Matches the #badge-live count exactly
+ * (Placed / Confirmed / Ready); terminal statuses never reach the kitchen.
+ */
+function _kitchenOrders() {
+    const ACTIVE = new Set(['Placed', 'Confirmed', 'Ready']);
     return Object.entries(_orders)
         .map(([id, o]) => ({ id, ...o }))
-        .filter(o => o.type === 'Dine-in' && o.status !== 'Delivered' && o.status !== 'Cancelled' && o.status !== 'Served' && o.status !== 'Pending' && o.status !== 'Walkout')
+        .filter(o => ACTIVE.has(o.status))
         .sort((a, b) => _ms(b.createdAt) - _ms(a.createdAt));
 }
 
@@ -346,7 +354,7 @@ function _statusPillClass(status) {
 
 function _orderListRow(o) {
     const t = _tables[o.tableId];
-    const tNum = t ? escapeHtml(t.number) : (o.table || '--');
+    const tNum = t ? escapeHtml(t.number) : (o.table || 'Delivery');
     const itemsLine = Object.values(o.items || {}).slice(0, 2).map(it => `${it.qty || 1} × ${escapeHtml(it.name || 'Item')}`).join(', ');
     const isNew = (Date.now() - _ms(o.createdAt)) < 120000;
     return `
@@ -365,11 +373,11 @@ async function _renderLiveOrdersList() {
     const list = document.getElementById('tableLiveOrdersList');
     const countEl = document.getElementById('tableLiveOrdersCount');
     if (!list) return;
-    const orders = _dineInOrders();
+    const orders = _kitchenOrders();
     if (countEl) countEl.textContent = String(orders.length);
     list.innerHTML = orders.length
         ? orders.map(_orderListRow).join('')
-        : `<p class="text-muted-small">No active dine-in orders right now.</p>`;
+        : `<p class="text-muted-small">No active kitchen orders right now.</p>`;
 }
 
 // ---------------------------------------------------------------------
@@ -389,12 +397,13 @@ function _kdsItemLines(o) {
     }).join('');
 }
 
-/** Source badge for kitchen card — `_dineInOrders` only passes Dine-in
- *  orders, so the badge is always the table number. */
+/** Source badge for the kitchen card — table number for Dine-in orders,
+ *  "Delivery" for WhatsApp / webview / delivery orders (no table). */
 function _sourceBadge(o) {
     const t = _tables[o.tableId];
-    const tNum = t ? escapeHtml(t.number) : (o.table || '--');
-    return `<span class="source-badge source-dinein">TABLE ${tNum}</span>`;
+    const tNum = t ? escapeHtml(t.number) : null;
+    if (tNum) return `<span class="source-badge source-dinein">TABLE ${tNum}</span>`;
+    return `<span class="source-badge source-delivery">Delivery</span>`;
 }
 
 /** Kitchen card for an order — rectangular box with items + one-click action */
@@ -454,10 +463,10 @@ function _renderKDS() {
     const readyCols = document.querySelectorAll('[data-kds-col="ready"]');
     if (!newCols.length) return;
 
-    // Get all active dine-in orders, newest first (newest at the top of the
-    // column). `_dineInOrders` already filters to Dine-in, so there is no
-    // Online priority to apply here.
-    const allOrders = _dineInOrders().sort((a, b) => _ms(b.createdAt) - _ms(a.createdAt));
+    // Get all active kitchen orders, newest first (newest at the top of the
+    // column). `_kitchenOrders` covers every channel (Dine-in + WhatsApp /
+    // webview / delivery), so there is no Online-first sort to apply here.
+    const allOrders = _kitchenOrders();
 
     const groups = { New: [], Confirmed: [], Ready: [] };
     allOrders.forEach(o => {

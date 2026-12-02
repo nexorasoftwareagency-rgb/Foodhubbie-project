@@ -9266,6 +9266,7 @@ body.pos-selection-mode .walkin-picker {
 .kitchen-order-id { font-size:14px; font-weight:800; color:var(--text-primary, #0f172a); font-family:'Courier New', monospace; }
 .source-badge { font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px; text-transform:uppercase; letter-spacing:.03em; }
 .source-dinein { background:rgba(232,73,8,.12); color:#c23b0f; }
+.source-delivery { background:rgba(37,99,235,.12); color:#1d4ed8; }
 
 .kitchen-card-items { flex:1; display:flex; flex-direction:column; gap:4px; margin-bottom:8px; min-height:60px; }
 .kitchen-item-line { font-size:12px; color:var(--text-secondary, #64748b); line-height:1.4; font-weight:500; }

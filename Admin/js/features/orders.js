@@ -719,20 +719,21 @@ export async function renderOrders(snap) {
 /**
  * Update the live badge (#badge-live / #badge-live-mobile) from the full
  * orders map, refreshed on every realtime child_added / child_changed so the
- * badge matches the KDS exactly: DINE-IN orders the kitchen can still act on
- * (Placed / Confirmed / Ready). The KDS never shows other types or Served
- * orders, so they must not inflate this count. Hoisted to module scope so
- * onChildAdded / onChildChanged can call it without a ReferenceError.
+ * badge matches the KDS exactly: orders the kitchen can still act on
+ * (Placed / Confirmed / Ready) across every channel (Dine-in + WhatsApp /
+ * webview / delivery). Served / Delivered / Cancelled / Pending / Walkout
+ * never reach the kitchen, so they must not inflate this count. Hoisted to
+ * module scope so onChildAdded / onChildChanged can call it without a
+ * ReferenceError.
  */
 function updateLiveBadge() {
     const liveBadge = document.getElementById('badge-live');
     const liveBadgeMobile = document.getElementById('badge-live-mobile');
     if (!liveBadge && !liveBadgeMobile) return;
-    // KDS-visible only: Dine-in with a status the kitchen can still act on.
+    // KDS-visible only: kitchen-active orders across all channels.
     let count = 0;
     state.ordersMap.forEach(o => {
         if (!o) return;
-        if ((o.type || '').trim() !== 'Dine-in') return;
         const status = (o.status || '').trim();
         if (status === 'Placed' || status === 'Confirmed' || status === 'Ready') count++;
     });

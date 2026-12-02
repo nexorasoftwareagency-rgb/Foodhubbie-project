@@ -33,10 +33,12 @@ const ok = (cond, label) => {
 };
 
 // ---- F1: badge parity with the KDS ----------------------------------------
-ok(/KDS-visible only: Dine-in with a status the kitchen can still act on/.test(orders),
+ok(/badge matches the KDS exactly/.test(orders),
     'badge comment states the real rule');
-ok(/if \(\(o\.type \|\| ''\)\.trim\(\) !== 'Dine-in'\) return;/.test(orders),
-    'badge counts Dine-in orders only');
+ok(/KDS-visible only: kitchen-active orders across all channels/.test(orders),
+    'badge comment covers WhatsApp / delivery as well as Dine-in');
+ok(!/\(o\.type \|\| ''\)\.trim\(\) !== 'Dine-in'/.test(orders),
+    'badge no longer excludes non-Dine-in orders (WhatsApp / delivery reach the kitchen)');
 ok(!/status === 'Served' && o\.paymentStatus !== 'Paid' && !o\.paidAt/.test(
     orders.slice(orders.indexOf('function updateLiveBadge'), orders.indexOf('function updateDashboardStats'))),
     'badge no longer counts unpaid Served (the KDS never shows it)');
