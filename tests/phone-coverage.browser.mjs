@@ -31,10 +31,10 @@
 //
 // It serves the local shells (no Hosting egress); the DATA is the real demo
 // tenant (real sign-in, real RTDB reads). The customer-app run signs in with
-// ONE synthetic demo phone (9000000099) and REMOVES its own device rows on the
-// way out - otherwise every run leaves four anonymous device bindings behind
-// in the public demo (they only disappear at the nightly reseed). The seeder's
-// own phones are never touched.
+// ONE synthetic demo phone (9000000099) and REMOVES its own residue on the way
+// out - otherwise every run leaves four anonymous device bindings and a ghost
+// customer behind in the public demo (they only disappear at the nightly
+// reseed). The seeder's own phones are never touched.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -340,10 +340,11 @@ async function customerPass(engine, name) {
 
 // ── leave the demo tenant as we found it ────────────────────────────────────
 // Every sign-in registers an anonymous device under
-// businesses/{bid}/outlets/{oid}/customers/{phone}/devices/{uid}. The probe
-// phone belongs to the guard, so its rows are residue - the nightly reseed
-// wipes them, but until then they pile up (4 per full run). The guard removes
-// them on the way out. The seeder's own phones are never touched.
+// businesses/{bid}/outlets/{oid}/customers/{phone}/devices/{uid} and writes an
+// app profile (name "Guest", source "signin"), so each run left four device
+// bindings plus a ghost customer in the public demo - they only disappear at the
+// nightly reseed. The guard removes its own probe phone's node (and any order it
+// owns) on the way out. The seeder's own phones are never touched.
 async function cleanupProbeDevices() {
     const bid = decodeURIComponent((MENU_BASE.match(/[?&]b=([^&]+)/) || [])[1] || 'foodhubbie-demo');
     const oid = decodeURIComponent((MENU_BASE.match(/[?&]o=([^&]+)/) || [])[1] || 'demo');
@@ -358,19 +359,28 @@ async function cleanupProbeDevices() {
         admin = require('../bot/node_modules/firebase-admin');
         sa = require('../bot/service-account.json');
     } catch (e) {
-        console.log('NOTE - the probe device rows under customers/' + PHONE + '/devices are still there (no admin SDK here)');
+        console.log('NOTE - the probe residue under customers/' + PHONE + ' is still there (no admin SDK here)');
         return;
     }
     try {
         admin.initializeApp({ credential: admin.credential.cert(sa), databaseURL: 'https://foodhubbie-10-default-rtdb.firebaseio.com' });
-        const ref = admin.database().ref(`businesses/${bid}/outlets/${oid}/customers/${PHONE}/devices`);
-        const snap = await ref.get();
-        const uids = Object.keys(snap.val() || {});
-        if (!uids.length) { console.log('NOTE - no probe device rows were left behind'); return; }
-        await ref.remove();
-        ok('the guard removed its ' + uids.length + ' probe device row(s) under customers/' + PHONE + '/devices');
+        const root = admin.database().ref(`businesses/${bid}/outlets/${oid}`);
+        // 1. any order the probe phone owns (the journey must not leave one behind)
+        const orders = (await root.child('orders').get()).val() || {};
+        const mine = Object.keys(orders).filter((id) => {
+            const o = orders[id] || {};
+            return String(o.customerPhone || o.phone || '') === PHONE;
+        });
+        for (const id of mine) await root.child('orders/' + id).remove();
+        // 2. the probe customer itself: the device bindings AND the app profile the
+        //    sign-in writes (name "Guest", source "signin") - the seeder's phones
+        //    are never touched.
+        const cust = await root.child('customers/' + PHONE).get();
+        if (cust.exists()) await root.child('customers/' + PHONE).remove();
+        if (!mine.length && !cust.exists()) { console.log('NOTE - no probe residue was left behind'); return; }
+        ok('the guard removed its probe residue (' + mine.length + ' order(s), the customer node was there: ' + cust.exists() + ')');
     } catch (e) {
-        console.log('NOTE - the probe device rows could not be removed: ' + (e && e.message ? e.message : e));
+        console.log('NOTE - the probe residue could not be removed: ' + (e && e.message ? e.message : e));
     }
 }
 
