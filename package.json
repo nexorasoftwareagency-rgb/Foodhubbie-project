@@ -16,6 +16,8 @@
     "test:admin-mobile-shell-browser": "node tests/admin-mobile-shell.browser.mjs",
     "test:admin-mobile-legibility": "node tests/admin-mobile-legibility.check.cjs",
     "test:fcm-support": "node tests/fcm-support.check.cjs",
+    "test:phone-coverage": "node tests/phone-coverage.browser.mjs",
+    "test:admin-login-prefill": "node tests/admin-login-prefill.check.cjs",
     "test:admin-catalog-save": "node tests/admin-catalog-save.check.cjs",
     "test:admin-sw": "node tests/admin-sw-networkfirst.check.cjs",
     "test:tables-window": "node tests/tables-session-window.check.cjs",

@@ -15,7 +15,20 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: bot/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            bot/package-lock.json
+
+      # The browser guards (menu sub-tabs, add-flow, Supreme UI, signup) need
+      # Playwright AND its chromium binary. Without this step `require('playwright')`
+      # throws MODULE_NOT_FOUND, the FIRST browser guard fails the job, and every
+      # step after it is SKIPPED - so the functions guards, the server-branch
+      # invariant, the bot unit tests and gate-verify never ran at all.
+      - name: Install root dependencies (Playwright for the browser guards)
+        run: npm ci
+
+      - name: Install the Chromium binary for the browser guards
+        run: npx playwright install --with-deps chromium
 
       - name: Encoding guard (no mojibake / BOM / C1 controls)
         run: node tests/encoding-check.mjs
@@ -25,6 +38,12 @@ jobs:
 
       - name: Customer public-read guard (anonymous diner keeps tax/fee/table/coupon reads)
         run: node tests/customer-public-reads.check.cjs
+
+      - name: Signup guard (no plaintext password, the hand-over is a link)
+        run: node tests/signup-onboarding.check.mjs
+
+      - name: Admin login pre-fill guard (?email= hand-over, no DB-password sign-in)
+        run: node tests/admin-login-prefill.check.cjs
 
       - name: Admin query-chain guard (a Reference has no orderByChild/limitToLast)
         run: node tests/admin-query-chain.check.cjs
