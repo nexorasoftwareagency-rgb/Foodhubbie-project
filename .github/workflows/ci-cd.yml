@@ -149,7 +149,7 @@ jobs:
   # product guards ran in the OTHER workflow, so a push that broke a guard
   # could still be published to the live site (and two workflows writing the
   # same project meant two writers). The publish now lives in ci.yml, behind
-  # the very job that runs all 71 guards: one guard list, no drift, and a
+  # the very job that runs the full guard suite (65 steps): one guard list, no drift, and a
   # failed guard leaves the live site on the last good build.
   # This workflow keeps what is unique to it: the live-site E2E (report-only)
   # and the PR preview channel.
