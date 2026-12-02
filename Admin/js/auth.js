@@ -23,41 +23,26 @@ function cleanupSession() {
 export function initAuth() {
     console.log("[Auth] Initializing State Listener...");
 
-    // --- Auto-login from website signup token ---
-    // After website signup, the user is redirected here with ?autoLogin=1&token={tokenId}.
-    // We read the token from RTDB, sign in with the stored credentials, then delete the token.
-    (async function() {
+    // --- Pre-fill the login email after website signup ---
+    // The website signup used to hand over a one-time token that carried the
+    // PLAINTEXT password (RTDB, 5 min TTL, in the URL). That contradicted the
+    // standing decision "signup never writes a password", so the token is
+    // gone: the applicant is sent to this screen with ?email=... and types the
+    // password they just chose.
+    (function() {
         try {
             var urlParams = new URLSearchParams(window.location.search);
-            var autoLogin = urlParams.get('autoLogin');
-            var loginToken = urlParams.get('token');
-
-            if (autoLogin === '1' && loginToken) {
-                console.log("[Auth] Auto-login token detected, attempting silent sign-in...");
-                var tokenSnap = await get(ref(db, 'loginTokens/' + loginToken));
-                if (tokenSnap.exists()) {
-                    var tokenData = tokenSnap.val();
-                    if (tokenData && tokenData.expiresAt && tokenData.expiresAt > Date.now()) {
-                        await signInWithEmailAndPassword(auth, tokenData.email, tokenData.password);
-                        // Delete the one-time token after successful use
-                        await remove(ref(db, 'loginTokens/' + loginToken));
-                        console.log("[Auth] Auto-login successful for", tokenData.email);
-                    } else {
-                        console.warn("[Auth] Auto-login token expired or invalid");
-                    }
-                } else {
-                    console.warn("[Auth] Auto-login token not found");
-                }
+            var email = (urlParams.get('email') || '').trim();
+            if (email) {
+                var emailEl = document.getElementById('loginEmail');
+                if (emailEl) emailEl.value = email;
+                // Clean up the URL so the address (and its history entry) does
+                // not keep the applicant's address around.
+                window.history.replaceState({}, document.title, window.location.pathname);
+                setTimeout(function() { emailEl && emailEl.focus(); }, 300);
             }
         } catch (e) {
-            console.error("[Auth] Auto-login failed:", e);
-        } finally {
-            // Always clean up URL params so they don't linger
-            try {
-                window.history.replaceState({}, document.title, window.location.pathname);
-            } catch (e) {
-                console.warn("[Auth] Could not clean up URL params:", e);
-            }
+            console.warn('[Auth] Could not pre-fill the login email:', e);
         }
     })();
 

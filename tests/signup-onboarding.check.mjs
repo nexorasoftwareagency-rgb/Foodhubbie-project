@@ -53,10 +53,15 @@ await page.route('**/*', r => {
     return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   }
   if (u.includes('/loginTokens/') && u.includes('.json')) {
-    // The one-time Admin login token. Aborted on purpose: the page then
-    // navigates to app.foodhubbie.in, which must not happen in the test.
+    // TRIPWIRE: the one-time login token is gone. It carried the PLAINTEXT
+    // password into RTDB (and the token travelled in the URL). The signup
+    // hands over with ?email=... instead.
     calls.push(m + ' tokens');
     return r.abort();
+  }
+  if (u.startsWith('https://app.foodhubbie.in/')) {
+    calls.push('GET admin-login ' + u);
+    return r.abort(); // the hand-over is a link - the page must NOT navigate
   }
   return r.abort(); // no real Firebase Auth traffic: the stub handles it
 });
@@ -105,7 +110,7 @@ ok(afterCreate.length === 1 && afterCreate[0][0] === 'create' && afterCreate[0][
 
 // retry must NOT create a second request or a second account
 await page.evaluate(() => document.getElementById('signupForm').requestSubmit());
-await page.waitForSelector('#signupForm.is-done');
+await page.waitForSelector('#signupForm.is-done', { timeout: 15000 });
 ok(calls.filter(c => c === 'POST requests').length === 2, 'retry re-sends the request write');
 ok((await page.evaluate(() => window.__fhSignupAuth.calls.length)) === 1, 'retry does not create a second Auth account');
 ok(!calls.some(c => c.includes('secrets')), 'the password is never written to the database');
@@ -118,9 +123,14 @@ function okBody() {
 }
 ok(await page.locator('#successMsg').isVisible(), 'success shown');
 ok(await page.locator('#fPassword').inputValue() === '', 'password cleared from the DOM after success');
-// The one-time Admin login token is written over REST (not with the Database
-// SDK: a static import in this classic script had killed the whole page).
-ok(calls.filter(c => c === 'PUT tokens').length === 1, 'the one-time login token is written once');
+// The one-time Admin login token is GONE: the password never reaches RTDB.
+// The hand-over is the Admin login screen with the email pre-filled.
+ok(calls.filter(c => c === 'PUT tokens').length === 0, 'no login token is written (the password never enters the database)');
+const loginHref = await page.locator('#successLoginLink').getAttribute('href');
+ok(!!loginHref && loginHref.startsWith('https://app.foodhubbie.in/?email='), 'the applicant is handed to the Admin login screen');
+ok(String(loginHref).includes('a%40sg.com'), 'the hand-over carries the email, never the password');
+ok(!/password/i.test(String(loginHref)), 'the hand-over URL carries no password');
+ok(calls.filter(c => c.startsWith('GET admin-login')).length === 0, 'the signup page does not navigate away by itself');
 ok((await page.evaluate(() => window.__fhSignupAuth.calls.length)) === 1, 'still one Auth account');
 const before = calls.length;
 await page.evaluate(() => document.getElementById('signupForm').requestSubmit());
@@ -128,7 +138,7 @@ await page.waitForTimeout(200);
 ok(calls.length === before, 'no duplicate submission after success');
 
 // email already taken + wrong password -> clear inline error, no request written
-await page.reload();
+await page.goto(url);
 await page.evaluate(() => { window.__fhTestMode = 'taken-wrong'; });
 await fillForm();
 await page.evaluate(() => document.getElementById('signupForm').requestSubmit());

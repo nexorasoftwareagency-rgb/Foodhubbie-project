@@ -41,6 +41,8 @@
   .form-card.is-done .form-fields{display:none}
   .success{display:none;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:12px;padding:18px 20px;line-height:1.6;font-size:15px}
   .success.show{display:block}
+  .success-cta{display:inline-block;margin-top:14px;padding:12px 20px;border-radius:12px;background:#065f46;color:#fff;text-decoration:none;font-weight:600}
+  .success-cta:hover{background:#047857}
 
   footer{margin-top:56px}
   footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
@@ -188,7 +190,8 @@
       ✅ <b>Registration received!</b><br>
       Your restaurant account is being created. In a few minutes you can log in to your dashboard with the email and password you chose.<br>
       The first time you log in we'll email you a verification link — click it to activate your restaurant (check spam if it doesn't arrive).<br>
-      Set up your menu and tables first. There is no setup fee. To start taking orders, add a minimum wallet top-up of ₹1,000 (₹1,500 with WhatsApp bot) from your dashboard's Billing tab.
+      Set up your menu and tables first. There is no setup fee. To start taking orders, add a minimum wallet top-up of ₹1,000 (₹1,500 with WhatsApp bot) from your dashboard's Billing tab.<br>
+      <a class="success-cta" id="successLoginLink" href="#">Continue to the login screen</a>
     </div>
   </form>
 </div>
@@ -233,23 +236,20 @@
   });
 
   var DB_URL = 'https://foodhubbie-10-default-rtdb.firebaseio.com';
-  var ADMIN_LOGIN_URL = 'https://app.foodhubbie.in/?autoLogin=1&token=';
+  // The Admin login screen, with the applicant's email pre-filled.
+  var ADMIN_LOGIN_URL = 'https://app.foodhubbie.in/?email=';
 
-  // The one-time login token is written over the REST API, exactly like the
+  // The one-time login token is gone: it carried the PLAINTEXT password into
+  // RTDB (readable by anyone holding the token id, and the token travelled in
+  // the URL). The signup request itself already carries only `authUid` - the
+  // account lives in Firebase Auth - so the applicant simply types the
+  // password they just chose on the login screen.
+  // (The request below is written over the REST API, exactly like the
   // onboarding request above. It used to use the Firebase Database SDK, which
   // needed a static `import` in this CLASSIC script - a parse error that killed
   // the whole page ("Cannot use import statement outside a module"). The SDK
   // also needed a WebSocket, which the website CSP does not allow. The REST
-  // write needs neither: same rules, same shape, no extra dependency.
-  function randomToken() {
-    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID().replace(/-/g, '');
-    var bytes = new Uint8Array(24);
-    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
-    else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-    var s = '';
-    for (var j = 0; j < bytes.length; j++) s += ('0' + bytes[j].toString(16)).slice(-2);
-    return s;
-  }
+  // write needs neither: same rules, same shape, no extra dependency.)
   // Submission state. A request is created at most once per page visit. The
   // login account is created first, so a failed request write is retried with
   // the same account instead of creating a second one.
@@ -434,37 +434,29 @@
     _submitting = false;
     document.getElementById('fPassword').value = '';
     document.getElementById('fPassword2').value = '';
+
+    // Step 3: hand over to the Admin login with the email pre-filled.
+    // The password NEVER leaves this page: the applicant already chose it
+    // in Firebase Auth, and typing it once more on the login screen keeps
+    // a plaintext password out of RTDB (and out of a URL).
+    // The hand-over is a LINK, not an automatic redirect: the dashboard
+    // unlocks only after the onboarding watcher approves the request
+    // (it polls every 2 minutes), so an immediate redirect would drop the
+    // applicant on "no administrative profile found" before their tenant
+    // exists - and it would hide this success message.
+    // The href is built BEFORE the block is shown, so the visible link is
+    // never a dead "#".
+    try {
+      var loginLink = document.getElementById('successLoginLink');
+      if (loginLink) loginLink.href = ADMIN_LOGIN_URL + encodeURIComponent(v.adminEmail);
+    } catch (linkErr) {
+      console.warn('[Signup] Could not build the login hand-off link (non-fatal):', linkErr);
+    }
+
     document.getElementById('signupForm').classList.add('is-done');
     var ok = document.getElementById('successMsg');
     ok.classList.add('show');
     ok.focus();
-
-    // Step 3: Create a one-time login token for direct Admin access.
-    // The password is stored temporarily (5 min TTL, one-time use) so the
-    // Admin login page can auto-sign-in the user without re-entering credentials.
-    try {
-      var loginToken = randomToken();
-      var loginTokenData = {
-        email: v.adminEmail,
-        password: v.adminPassword,
-        createdAt: Date.now(),
-        expiresAt: Date.now() + 5 * 60 * 1000
-      };
-      var tokRes = await fetch(DB_URL + '/loginTokens/' + encodeURIComponent(loginToken) + '.json', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(loginTokenData)
-      });
-      if (!tokRes.ok) throw new Error('Login token write failed: ' + tokRes.status);
-
-      // Redirect to Admin login with auto-login token.
-      // The Admin page reads the token, signs the user in, then deletes the token.
-      var adminLoginUrl = ADMIN_LOGIN_URL + encodeURIComponent(loginToken);
-      window.location.href = adminLoginUrl;
-    } catch (tokenErr) {
-      console.warn('[Signup] Login token creation failed (non-fatal):', tokenErr);
-      // Token failure doesn't block signup success - user can still log in manually
-    }
 
     return false;
   }
