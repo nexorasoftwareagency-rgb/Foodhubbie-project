@@ -207,6 +207,99 @@ the same assignment there, or generate the token from a system user of that
 business. `owner_business` on the WABA is **not readable with either token**, so
 this cannot be resolved from the API alone.
 
+### Confirmed 2026-12-02: the WABA is in a SECOND business portfolio
+
+The owner did the assignment — to system user **`61592866784276`**
+(`Conversions API System User`, EMPLOYEE) with Full access to Apps `Foodhubbie`,
+WhatsApp Accounts `Foodhubbie`, a pixel and a dataset. **That user does not
+belong to `1544720177433286`**, so our token is still blind:
+
+| Probe | Result |
+|---|---|
+| `GET /1544720177433286/system_users?limit=100` | **200** — still only `122119834761428892` and `122104851129433261` |
+| `GET /61592866784276` (our token) | **200** `{name:"Conversions API System User"}` |
+| `GET /61592866784276/assigned_whatsapp_business_accounts` | **403** `code 200` "Missing Permissions" — the tell |
+| `GET /122119834761428892/assigned_whatsapp_business_accounts` | **200** `{data:[]}` — own assets are always readable |
+| `GET /{WABA}` after the grant | still **400** `code 100 / 33`, `targets 0` |
+| `GET /1544720177433286/owned_whatsapp_business_accounts` | **200** `{data:[]}` |
+
+So there are two portfolios: **A** `1544720177433286` "Foodhubbie" owns app
+`1894358871543574` and does **not** own the WABA; **B** (id still unreadable)
+owns WABA `2589174454849821` and has the system user the owner edited. Portfolio
+B has also been given the app as an asset ("Apps → `Foodhubbie` Full access"),
+which is the correct cross-business shape.
+
+**Consequence: the only remaining step is a token minted from `61592866784276`.**
+Assigning assets inside portfolio A can never work — the WABA is not an asset of
+A, so it cannot appear in A's Add-assets list. The alternative of moving the
+WABA between businesses (WhatsApp Manager → transfer ownership) is heavier and
+changes who owns the number; not needed.
+
+Hand-off: save the token to `Credentials/WA-TOKEN.txt` (gitignored) — never paste
+it in chat. Then:
+
+```
+gcloud secrets versions add WA_PERMANENT_TOKEN --project=foodhubbie-10 --data-file=...
+gcloud secrets versions add META_SYSTEM_USER_TOKEN --project=foodhubbie-10 --data-file=...
+npx firebase-tools deploy --only functions:tenantApiWhatsappSend,functions:webhookInbox,functions:botCommands --project=foodhubbie-10
+```
+
+The redeploy is required because a gen2 function resolves a bound secret at
+instance start; a new version alone does not guarantee warm instances pick it up.
+
+### 2026-12-02: every token on disk is blind, and the objects still exist
+
+Two probes closed the remaining ambiguity.
+
+**(a) No stored token can see the WABA — including the ADMIN one.**
+`sweep-token-files.cjs` extracted every `EAA…` string from `Credentials/*` and
+`.env` and probed each:
+
+| Token on disk | Identity | `GET /{WABA}` |
+|---|---|---|
+| Secret Manager `WA_PERMANENT_TOKEN` (201 ch) | `122119834761428892` Conversions API System User | 400 `100/33` |
+| `Credentials/WA_PERMANENT_TOKEN_NEW.txt` (204 ch) | `122104851129433261` **foodhubbiebot** (ADMIN) | 400 `100/33` |
+| `Credentials/System user Permanent token.txt` (197 ch) | `122104851129433261` foodhubbiebot | 400 `100/33` |
+| `Credentials/Meta Facebook APp APi Setup.txt` (283 ch) | — | **401 `190/467` — revoked** |
+
+All four report `targets 0`. The 283-char token — the only one that could have
+been live on 2026-11-08 when `POST /{WABA}/message_templates` succeeded — is
+**revoked**, which is exactly why the success cannot be reproduced. Neither
+business-A system user, ADMIN included, has ever held the WABA.
+
+**(b) The WABA and the test number still exist (control test).**
+`code 100/33` means "no such object **or** no permission", so a deliberately
+bogus id was probed with the same app token as a control:
+
+| Probe (app token) | Real `2589174454849821` | Bogus `1000000000000001` |
+|---|---|---|
+| `GET /{WABA}` | **401 `190`** (auth error — object resolved) | 400 `100/33` |
+| `/{WABA}/phone_numbers` | **403 `200`** (field forbidden) | 400 `100/33` |
+| `/{WABA}/message_templates` | **403 `200`** | 400 `100/33` |
+| `GET /1211796118690392` | **400 `102`** "A user access token is required" | 400 `100/33` |
+
+Different answers for real vs bogus ⇒ **both objects are alive**. Nothing was
+deleted or re-created; the grant is the whole gap. No WABA transfer, no new
+number, no template resubmission is needed once a scoped token exists.
+
+### One-command install once the token lands
+
+`%TEMP%/opencode/apply-wa-token.cjs` reads `Credentials/WA-TOKEN.txt`,
+verifies the grant (identity, scopes, `GET /{WABA}`, `GET /{phone}`), and
+**refuses to write anything unless all three pass** — so a stale or partial
+token can never replace the live secret:
+
+```
+node %TEMP%\opencode\apply-wa-token.cjs                    # verify only
+node %TEMP%\opencode\apply-wa-token.cjs --apply             # + Secret Manager versions
+node %TEMP%\opencode\apply-wa-token.cjs --apply --deploy    # + redeploy the 3 functions
+```
+
+It tolerates a BOM, surrounding quotes, a trailing newline and a
+`WA_PERMANENT_TOKEN=…` prefix, and writes the secret from a temp file with no
+BOM and no trailing newline (`gcloud --data-file` would otherwise store the
+newline as part of the secret).
+
 ### What does NOT work
 
 The **app access token** (`APP_ID|APP_SECRET`) cannot substitute. Probed live:
