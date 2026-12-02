@@ -212,6 +212,13 @@ jobs:
       - name: AWS credential retirement guard (no key id, no .pem, no AWS in CI)
         run: node tests/aws-credential-retirement.check.cjs
 
+      # Every real site must have EXACTLY ONE publisher, behind this guard
+      # suite. Without this, the customer app (and every other site without a
+      # publisher) can only ship by hand - which is how a live site ended up
+      # serving content no commit matched.
+      - name: CI publish-targets guard (one publisher per site, behind the guards)
+        run: node tests/ci-publish-targets.check.cjs
+
       - name: Server branch invariant (server is an ancestor of main)
         run: |
           git fetch --no-tags origin \
@@ -294,3 +301,63 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
         run: npx -y firebase-tools deploy --only hosting:admin --project ${{ env.FIREBASE_PROJECT }} --non-interactive
+
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # PUBLISH THE OTHER SITES (main only) - behind the same guards
+  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  # The customer app, the website, Supreme and the rider app used to be
+  # published by a human, from a dirty working tree, by hand. A site with no
+  # publisher drifts: the live menu stamped `c78f54f` (a docs-only commit)
+  # while carrying a fix that only landed in `a26b7a6`, because the stamp
+  # records the git HEAD at deploy time and not the bytes that were uploaded.
+  # These four now publish from a clean CI checkout of the commit, so the
+  # stamp and the content finally agree.
+  #
+  # It is a SEPARATE job from the Admin publish on purpose: a Supreme/rider
+  # build failure must not take the Admin publish down with it. Both jobs need
+  # the same guard suite, so both are behind the same gate.
+  deploy-web:
+    name: Deploy Customer App, Website, Supreme and Rider
+    runs-on: ubuntu-latest
+    needs: gate-and-tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            rider-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The customer app and the website are published from their SOURCE
+      # directories (firebase.json points hosting:menu at menu/ and
+      # hosting:website at website/), so they need no build - only the stamp
+      # that the predeploy hook writes.
+      - name: Build the Supreme bundle
+        run: node tools/build.mjs --supreme
+
+      - name: Install rider dependencies
+        run: npm ci --prefix rider-app
+
+      - name: Build the rider bundle
+        run: npm run build --prefix rider-app
+
+      - name: Write service account key
+        run: printf '%s' '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/firebase-sa.json"
+
+      - name: Deploy Customer App, Website, Supreme and Rider hosting
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: |
+          if [ ! -s "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+            echo "::error title=missing-secret::FIREBASE_SERVICE_ACCOUNT is empty - the other sites stay on their last good build."
+            exit 1
+          fi
+          npx -y firebase-tools deploy --only hosting:menu,hosting:website,hosting:supreme,hosting:rider --project ${{ env.FIREBASE_PROJECT }} --non-interactive

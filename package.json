@@ -8,6 +8,7 @@
     "deploy:website": "firebase deploy --only hosting:website",
     "test": "playwright test",
     "test:encoding": "node tests/encoding-check.mjs",
+    "test:ci-publish": "node tests/ci-publish-targets.check.cjs",
     "test:classic-script": "node tests/classic-script-import.check.cjs",
     "test:customer-reads": "node tests/customer-public-reads.check.cjs",
     "test:device-claim": "node tests/device-claim-rules.check.cjs",

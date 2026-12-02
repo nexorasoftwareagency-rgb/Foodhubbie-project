@@ -1,0 +1,244 @@
+// CI PUBLISH TARGETS - every real site must have EXACTLY ONE publisher, and
+// that publisher must sit behind the full guard suite.
+//
+// Why this guard exists
+// ---------------------
+// The repository used to publish the Admin dashboard from CI and NOTHING else:
+// the customer app (menu), the website, Supreme and the rider app were deployed
+// by a human, from a dirty working tree, by hand. That is how a live site ended
+// up serving content that no commit matched - the version.json stamp recorded
+// the git HEAD at deploy time, not the bytes that were uploaded (the live menu
+// stamped `c78f54f`, a docs-only commit, while carrying a fix that only landed
+// in `a26b7a6`). A site with no publisher drifts; a site with two publishers
+// races. So:
+//
+//   * every hosting target in firebase.json that has a real domain must be
+//     published by the push CI,
+//   * exactly once (the ledger's "one writer per path" rule),
+//   * only from a job that `needs: gate-and-tests` and only on push-to-main,
+//   * and the legacy workflow must publish NOTHING to production.
+//
+// Dependency-free on purpose (the CI job runs it before any npm install of
+// extra packages) and it reads the files as text - like the other guards in
+// this repo - because the RULE is what matters, not the YAML spelling.
+//
+// Usage:  node tests/ci-publish-targets.check.cjs [--self-test]
+
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const ROOT = path.join(__dirname, '..');
+// The files under test can be pointed at COPIES (the repo's other mutation
+// self-tests use this convention): a guard that temporarily rewrites the
+// publish workflow is a guard that can leave the publish workflow broken.
+// They are resolved per CALL, not at load time, so the self-test can switch
+// them for the duration of one run.
+const ciPath = () => process.env.CI_FILE || path.join(ROOT, '.github', 'workflows', 'ci.yml');
+const legacyPath = () => process.env.LEGACY_FILE || path.join(ROOT, '.github', 'workflows', 'ci-cd.yml');
+const firebasePath = () => process.env.FIREBASE_FILE || path.join(ROOT, 'firebase.json');
+
+let pass = 0;
+let fail = 0;
+function ok(msg) { pass++; console.log('PASS ' + msg); }
+function bad(msg) { fail++; console.error('FAIL ' + msg); }
+
+// ── the targets firebase.json knows about ─────────────────────────────────
+function hostingTargets() {
+  const cfg = JSON.parse(fs.readFileSync(firebasePath(), 'utf8'));
+  const list = Array.isArray(cfg.hosting) ? cfg.hosting : [cfg.hosting];
+  return list.map((t) => ({
+    target: t.target,
+    // A target with a domain is a real, public site. A target without one is
+    // a static bucket (assets) that is not published on its own.
+    isSite: Array.isArray(t.domains) && t.domains.length > 0,
+    public: t.public,
+  }));
+}
+
+// ── the publish commands in a workflow file ───────────────────────────────
+// Returns [{ job, targets: [...], needs: [...], if: '...' }]
+function publishJobs(file) {
+  const src = fs.readFileSync(file, 'utf8');  const lines = src.split(/\r?\n/);
+  const jobs = [];
+  let cur = null;
+  for (const line of lines) {
+    const jobHeader = line.match(/^  ([A-Za-z0-9_-]+):\s*$/);
+    if (jobHeader) {
+      cur = { name: jobHeader[1], body: [] };
+      jobs.push(cur);
+      continue;
+    }
+    if (cur) cur.body.push(line);
+  }
+  const out = [];
+  for (const j of jobs) {
+    const body = j.body.join('\n');
+    const targets = [];
+    for (const m of body.matchAll(/--only\s+([^\n]+)/g)) {
+      // the list is comma- OR space-separated: `hosting:menu,hosting:website`
+      for (const raw of m[1].trim().split(/[,\s]+/)) {
+        if (!raw.startsWith('hosting:')) continue;
+        const t = raw.slice('hosting:'.length);
+        if (/^[a-z][a-z0-9-]*$/i.test(t)) targets.push(t);
+      }
+    }
+    if (!targets.length) continue;
+    const needsLine = (body.match(/^\s*needs:\s*(.+)$/m) || [])[1] || '';
+    const needs = needsLine.replace(/[[\]]/g, '').split(',').map((s) => s.trim()).filter(Boolean);
+    const ifLine = (body.match(/^\s*if:\s*(.+)$/m) || [])[1] || '';
+    out.push({ name: j.name, targets, needs, if: ifLine, body });
+  }
+  return out;
+}
+
+function run() {
+  const targets = hostingTargets();
+  const sites = targets.filter((t) => t.isSite).map((t) => t.target);
+  const ci = publishJobs(ciPath());
+  const legacy = publishJobs(legacyPath());
+
+  if (!sites.length) { bad('firebase.json lists no hosting target with a domain'); return; }
+  ok('firebase.json lists ' + sites.length + ' real sites: ' + sites.join(', '));
+
+  // 1) every site has a publisher
+  for (const site of sites) {
+    const pubs = ci.filter((j) => j.targets.includes(site));
+    if (!pubs.length) bad('the site "' + site + '" has NO publisher in ci.yml - it can only ship by hand');
+    else ok('the site "' + site + '" is published by ci.yml (' + pubs.map((p) => p.name).join(', ') + ')');
+  }
+
+  // 2) exactly one publisher per site (no racing writers)
+  for (const site of sites) {
+    const n = ci.filter((j) => j.targets.includes(site)).length;
+    if (n > 1) bad('the site "' + site + '" has ' + n + ' publishers in ci.yml - two writers race');
+    else if (n === 1) ok('the site "' + site + '" has exactly one publisher');
+  }
+
+  // 3) every publisher waits for the guard suite
+  for (const j of ci) {
+    if (!j.needs.includes('gate-and-tests')) {
+      bad('the publish job "' + j.name + '" does not need gate-and-tests - it could publish a build the guards rejected');
+    } else ok('the publish job "' + j.name + '" waits for gate-and-tests');
+  }
+
+  // 4) every publisher is push-to-main only
+  for (const j of ci) {
+    const cond = j.if; // the quotes matter: the condition quotes 'push'
+    const okPush = /github\.event_name\s*==\s*['"]push['"]/.test(cond);
+    const okBranch = /refs\/heads\/main/.test(cond);
+    if (!okPush || !okBranch) {
+      bad('the publish job "' + j.name + '" is not restricted to push-to-main (if: ' + (j.if.trim() || 'none') + ')');
+    } else ok('the publish job "' + j.name + '" publishes only on push-to-main');
+  }
+
+  // 5) the legacy workflow publishes nothing to production
+  if (legacy.length) {
+    bad('ci-cd.yml still publishes to production (' + legacy.map((j) => j.name + ': ' + j.targets.join(',')).join(' | ') + ') - there must be ONE writer');
+  } else ok('ci-cd.yml publishes nothing - the push CI is the only writer');
+
+  // 6) the customer app is covered (the surface that silently went manual)
+  if (sites.includes('menu') && ci.some((j) => j.targets.includes('menu'))) ok('the customer app (menu) is published by CI');
+  else bad('the customer app (menu) is NOT published by CI');
+}
+
+// ── self-test: the guard must fail on the shapes it exists to catch ───────
+function selfTest() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-publish-selftest-'));
+  const ciCopy = path.join(tmp, 'ci.yml');
+  const legacyCopy = path.join(tmp, 'ci-cd.yml');
+  const fbCopy = path.join(tmp, 'firebase.json');
+  const real = fs.readFileSync(ciPath(), 'utf8');
+  const realLegacy = fs.readFileSync(legacyPath(), 'utf8');
+  const realFb = fs.readFileSync(firebasePath(), 'utf8');
+
+  const cases = [
+    {
+      name: 'a site with no publisher (menu removed from ci.yml)',
+      ci: real.replace(/hosting:menu[, ]?/g, '').replace(/hosting:website[, ]?/g, 'hosting:website '),
+      legacy: realLegacy,
+      wantFail: true,
+    },
+    {
+      name: 'a second publisher for the same site (the legacy workflow publishes admin too)',
+      ci: real,
+      legacy: realLegacy + [
+        '',
+        '  deploy-legacy:',
+        '    name: Deploy Legacy',
+        '    runs-on: ubuntu-latest',
+        '    needs: gate-and-tests',
+        "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'",
+        '    steps:',
+        '      - run: npx -y firebase-tools deploy --only hosting:admin --project x --non-interactive',
+        '',
+      ].join('\n'),
+      wantFail: true,
+    },
+    {
+      name: 'a publisher that skips the guard suite',
+      ci: real.replace(/needs: gate-and-tests/g, 'needs: lint'),
+      legacy: realLegacy,
+      wantFail: true,
+    },
+    {
+      name: 'a publisher that is not restricted to push-to-main',
+      ci: real.replace(/if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/g, 'if: always()'),
+      legacy: realLegacy,
+      wantFail: true,
+    },
+    {
+      name: 'the REAL tree (must pass)',
+      ci: real,
+      legacy: realLegacy,
+      wantFail: false,
+    },
+  ];
+
+  const savedEnv = { CI_FILE: process.env.CI_FILE, LEGACY_FILE: process.env.LEGACY_FILE, FIREBASE_FILE: process.env.FIREBASE_FILE };
+  try {
+    for (const c of cases) {
+      // the mutations happen in a TEMP COPY - the real publish workflow is
+      // never touched.
+      fs.writeFileSync(ciCopy, c.ci);
+      fs.writeFileSync(legacyCopy, c.legacy);
+      fs.writeFileSync(fbCopy, realFb);
+      process.env.CI_FILE = ciCopy;
+      process.env.LEGACY_FILE = legacyCopy;
+      process.env.FIREBASE_FILE = fbCopy;
+
+      const out = [];
+      const origLog = console.log, origErr = console.error;
+      console.log = (m) => out.push(String(m));
+      console.error = (m) => out.push(String(m));
+      // the mutated run() reports its own FAILs - they are the SIGNAL, not a
+      // failure of the self-test, so the counters are isolated here.
+      const before = { pass, fail };
+      run();
+      pass = before.pass; fail = before.fail;
+      console.log = origLog; console.error = origErr;
+      const failed = out.some((l) => l.startsWith('FAIL'));
+      if (failed === c.wantFail) ok('self-test: ' + c.name + ' -> ' + (failed ? 'caught' : 'passed'));
+      else bad('self-test: ' + c.name + ' -> ' + (failed ? 'caught' : 'passed') + ' (expected ' + (c.wantFail ? 'caught' : 'passed') + ')');
+    }
+  } finally {
+    if (savedEnv.CI_FILE === undefined) delete process.env.CI_FILE; else process.env.CI_FILE = savedEnv.CI_FILE;
+    if (savedEnv.LEGACY_FILE === undefined) delete process.env.LEGACY_FILE; else process.env.LEGACY_FILE = savedEnv.LEGACY_FILE;
+    if (savedEnv.FIREBASE_FILE === undefined) delete process.env.FIREBASE_FILE; else process.env.FIREBASE_FILE = savedEnv.FIREBASE_FILE;
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* best effort */ }
+  }
+  // the REAL files must be untouched
+  if (fs.readFileSync(ciPath(), 'utf8') === real && fs.readFileSync(legacyPath(), 'utf8') === realLegacy && fs.readFileSync(firebasePath(), 'utf8') === realFb) {
+    ok('self-test: the real workflow files were never modified');
+  } else bad('self-test: a real workflow file was left modified');
+}
+
+if (process.argv.includes('--self-test')) {
+  console.log('--- self-test ---');
+  selfTest();
+} else {
+  run();
+}
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
