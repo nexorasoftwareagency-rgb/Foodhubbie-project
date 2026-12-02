@@ -3,7 +3,7 @@
  * Wires together firebase.js, session.js, cart.js, order.js, ui.js.
  * This is the only file with top-level event listener registration.
  */
-import { outletRef, get, onValue, push, set, OUTLET, BUSINESS_ID, isConnected, update, runTransaction, LINK_INCOMPLETE } from './firebase.js';
+import { outletRef, get, onValue, push, set, OUTLET, BUSINESS_ID, isConnected, update, runTransaction, LINK_INCOMPLETE, query, orderByChild, equalTo } from './firebase.js';
 import { initSession, ensureSession, Session, saveCheckoutContact, cleanupSession, detachSessionListeners, reattachSessionWatch, touchSession, createOrderGroup, getCurrentGroupOrders, assertOutletEnabled, assertWalletGate } from './session.js';
 import { Cart, addLine, setQty, clearCart, lineCount, subtotal as cartSubtotal, isEmpty as cartIsEmpty, restoreCart, getQRStorageKey, setCartScope } from './cart.js';
 import { placeOrder } from './order.js';
@@ -32,9 +32,10 @@ const M = {
     taxEnabled: true, taxName: 'GST', taxPercent: 5, taxRates: [{ name: 'GST', rate: 5 }],
     serviceChargeEnabled: false, serviceChargeName: 'Service Charge', serviceChargeRate: 0,
     ordersCache: {},     // local cache of orders belonging to this session, for the bill summary
-    _orderListeners: new Map(), // dedup map: orderId -> unsubscribe fn
+    _sessionOrders: {},  // raw session-order map from the live session query
+    _sessionOrdersUnsub: null, // one live query listener for the whole session
+    _sessionOrdersSid: null,   // the session that listener is bound to
     currentOrderId: null,
-    _orderUnsub: null,
     guestCount: 1,
     _guestCountDirty: false,
     _placing: false,
@@ -44,14 +45,82 @@ const M = {
 // ---------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------
+
+// The guest may NOT read orders/{id} directly: that would expose any
+// order whose id they could guess. The rules grant ONE filtered query
+// instead - "every order of MY table session" - and only when the
+// queried sessionId is a live table session of this outlet:
+//   database.rules.json -> businesses/$bid/outlets/$oid/orders/.read
+// One query replaces the per-order reads (N reads -> 1) and it keeps
+// the live status updates for the tracking screen.
+function sessionOrdersQuery(sessionId) {
+    const sid = sessionId || Session.sessionId;
+    if (!sid) return null;
+    return query(outletRef('orders'), orderByChild('sessionId'), equalTo(sid));
+}
+
+// One-shot read of the session's orders. Returns {} when there is no
+// session yet (a direct/app order has no table session) or when the read
+// is denied/offline - the caller never has to guard the call.
+async function _fetchSessionOrders() {
+    const q = sessionOrdersQuery();
+    if (!q) return {};
+    try { const snap = await get(q); return snap.val() || {}; } catch (_) { return {}; }
+}
+
+// One live listener for the whole session. The cache keeps ONLY the
+// current group's orders, so a multi-bill group never sees another
+// group's items (the bill card and history read the group list).
+function _ensureSessionOrdersListener() {
+    const sid = Session.sessionId;
+    if (!sid) return;
+    if (M._sessionOrdersUnsub && M._sessionOrdersSid === sid) return;
+    if (M._sessionOrdersUnsub) { M._sessionOrdersUnsub(); M._sessionOrdersUnsub = null; }
+    M._sessionOrdersSid = sid;
+    M._sessionOrdersUnsub = onValue(sessionOrdersQuery(sid), (snap) => {
+        const val = snap.val() || {};
+        const prev = M._sessionOrders;
+        M._sessionOrders = val;
+        const groupOrders = _syncOrdersCache();
+        // Status-change toast (current group only - another group's order
+        // is not this guest's business).
+        groupOrders.forEach(oid => {
+            const newStatus = val[oid]?.status;
+            const oldStatus = prev[oid]?.status;
+            if (oldStatus && oldStatus !== newStatus && ['Confirmed', 'Preparing', 'Ready', 'Served'].includes(newStatus)) {
+                const labels = { Confirmed: 'Order Confirmed', Preparing: 'Order being prepared', Ready: 'Order Ready', Served: 'Order Served' };
+                UI.showToast(labels[newStatus] || `Order ${newStatus}`, 'success');
+            }
+        });
+        // The tracking screen follows the order it is showing.
+        if (M.currentOrderId && val[M.currentOrderId]) {
+            UI.renderTracking(M.currentOrderId, val[M.currentOrderId], Session.table?.number);
+        }
+        const session = Session.session;
+        if (session) {
+            UI.renderSessionBillCard(session, M.ordersCache, M.taxName, M.taxPercent, M.taxEnabled, M.serviceChargeEnabled, M.serviceChargeName, M.serviceChargeRate, M.taxRates, groupOrders);
+        }
+    }, () => { /* permission denied / offline - the cache simply stays as it is */ });
+}
+
+// Rebuild the order cache from the raw session map, keeping ONLY the
+// current group's orders. Called from BOTH the session-query listener and
+// the session-update handler: the two arrive in either order (the order
+// write lands before the session's group list is updated), and the bill
+// card must not miss an order in between.
+function _syncOrdersCache() {
+    const groupOrders = getCurrentGroupOrders();
+    const next = {};
+    groupOrders.forEach(oid => { if (M._sessionOrders[oid]) next[oid] = M._sessionOrders[oid]; });
+    M.ordersCache = next;
+    return groupOrders;
+}
+
 async function _allOrdersServed() {
     const groupOrders = getCurrentGroupOrders();
     if (groupOrders.length === 0) return true;
-    await Promise.all(groupOrders.map(async oid => {
-        if (!M.ordersCache[oid]) {
-            try { const snap = await get(outletRef(`orders/${oid}`)); M.ordersCache[oid] = snap.val(); } catch (_) {}
-        }
-    }));
+    const map = await _fetchSessionOrders();
+    groupOrders.forEach(oid => { if (map[oid]) M.ordersCache[oid] = map[oid]; });
     return groupOrders.every(oid => {
         const o = M.ordersCache[oid];
         return o && (o.status === 'Cancelled' || o.status === 'Served' || o.status === 'Delivered');
@@ -477,10 +546,9 @@ async function openOrderFromPush(orderId) {
     if (!/^[A-Za-z0-9_-]{1,100}$/.test(oid)) return;
     let order = M.ordersCache[oid];
     if (!order) {
-        try {
-            const snap = await get(outletRef(`orders/${oid}`));
-            order = snap.val();
-        } catch (e) { /* fall through */ }
+        const map = await _fetchSessionOrders();
+        order = map[oid];
+        if (order) M.ordersCache[oid] = order;
     }
     if (order && String(order.sessionId || '') === String(Session.session?.sessionId || '')) {
         watchOrder(oid);
@@ -676,33 +744,14 @@ function onSessionUpdated(session) {
     // Pre-fill special note from session
     const noteInput = document.getElementById('checkoutNote');
     if (noteInput && session.specialNote && !noteInput.value) noteInput.value = session.specialNote;
-    // Keep local orders cache fresh for the bill summary (filtered by current group)
-    // Dedup: avoid registering multiple onValue listeners for the same orderId.
-    // Permanent listener (not onlyOnce) so _allOrdersServed(), _groupTotalForBill(),
-    // and history screen always see the latest order status.
-    const tracked = new Set(groupOrders);
-    // Unsubscribe stale listeners for orders no longer in this group
-    M._orderListeners.forEach((unsub, oid) => {
-        if (!tracked.has(oid)) { unsub(); M._orderListeners.delete(oid); delete M.ordersCache[oid]; }
-    });
-    groupOrders.forEach(oid => {
-        if (!M._orderListeners.has(oid)) {
-            const unsub = onValue(outletRef(`orders/${oid}`), (snap) => {
-                const prev = M.ordersCache[oid];
-                M.ordersCache[oid] = snap.val();
-                const newStatus = M.ordersCache[oid]?.status;
-                if (prev && prev.status && prev.status !== newStatus && ['Confirmed','Preparing','Ready','Served'].includes(newStatus)) {
-                    const labels = { Confirmed: 'Order Confirmed', Preparing: 'Order being prepared', Ready: 'Order Ready', Served: 'Order Served' };
-                    UI.showToast(labels[newStatus] || `Order ${newStatus}`, 'success');
-                }
-                UI.renderSessionBillCard(session, M.ordersCache, M.taxName, M.taxPercent, M.taxEnabled, M.serviceChargeEnabled, M.serviceChargeName, M.serviceChargeRate, M.taxRates, groupOrders);
-            });
-            M._orderListeners.set(oid, unsub);
-        } else if (!M.ordersCache[oid]) {
-            // Listener exists but cache not yet populated — fetch once to fill gap
-            get(outletRef(`orders/${oid}`)).then(snap => { M.ordersCache[oid] = snap.val(); UI.renderSessionBillCard(session, M.ordersCache, M.taxName, M.taxPercent, M.taxEnabled, M.serviceChargeEnabled, M.serviceChargeName, M.serviceChargeRate, M.taxRates, groupOrders); }).catch(() => {});
-        }
-    });
+    // Keep the order cache live. The rules only allow ONE filtered query
+    // ("orders whose sessionId is mine"), so one listener now covers the
+    // whole session instead of one listener per order.
+    _ensureSessionOrdersListener();
+    // The group's order list can change after the query snapshot landed
+    // (a new order is written first, the session group list second), so
+    // rebuild the cache from the raw session map here too.
+    _syncOrdersCache();
     UI.renderSessionBillCard(session, M.ordersCache, M.taxName, M.taxPercent, M.taxEnabled, M.serviceChargeEnabled, M.serviceChargeName, M.serviceChargeRate, M.taxRates, groupOrders);
 }
 
@@ -1390,12 +1439,23 @@ document.getElementById('btnPlaceOrder')?.addEventListener('click', async () => 
 // ORDER TRACKING
 // ---------------------------------------------------------------
 function watchOrder(orderId) {
-    if (M._orderUnsub) M._orderUnsub();
     M.currentOrderId = orderId;
-    M._orderUnsub = onValue(outletRef(`orders/${orderId}`), (snap) => {
-        const order = snap.val();
-        if (!order) return;
-        UI.renderTracking(orderId, order, Session.table.number);
+    // One session-scoped query listener feeds the tracking screen - the
+    // guest cannot read an order document directly (see sessionOrdersQuery).
+    _ensureSessionOrdersListener();
+    const cached = M._sessionOrders?.[orderId];
+    if (cached) {
+        UI.renderTracking(orderId, cached, Session.table?.number);
+        return;
+    }
+    // The order was written moments ago and the query snapshot may not have
+    // landed yet - one-shot read fills the gap (the live listener keeps it
+    // updated from then on).
+    _fetchSessionOrders().then(map => {
+        const o = map[orderId];
+        if (!o) return;
+        M.ordersCache[orderId] = o;
+        UI.renderTracking(orderId, o, Session.table?.number);
     });
 }
 
@@ -1507,15 +1567,16 @@ function renderTrackingOrEmptyState() {
 
 function renderHistoryScreen() {
     const orderIds = getCurrentGroupOrders();
-    // Cache is live (permanent onValue listeners in onSessionUpdated), so this
-    // always reflects current status. The fallback fetch below handles the edge
-    // case where a listener hasn't fired yet.
+    // The session query keeps the cache live (one listener for the whole
+    // session). The fallback read below fills the gap before the first
+    // query result has landed.
     UI.renderHistoryList(orderIds, M.ordersCache);
     const missing = orderIds.filter(oid => !M.ordersCache[oid]);
     if (missing.length > 0) {
-        Promise.all(missing.map(oid => get(outletRef(`orders/${oid}`)).then(snap => { M.ordersCache[oid] = snap.val(); })))
-            .then(() => UI.renderHistoryList(orderIds, M.ordersCache))
-            .catch(() => {});
+        _fetchSessionOrders().then(map => {
+            orderIds.forEach(oid => { if (map[oid]) M.ordersCache[oid] = map[oid]; });
+            UI.renderHistoryList(orderIds, M.ordersCache);
+        });
     }
 }
 
@@ -1530,8 +1591,9 @@ async function renderPromotionsScreen() {
 
 // Cleanup Firebase listeners on page unload
 function _cleanupOrderListeners() {
-    M._orderListeners.forEach((unsub) => unsub());
-    M._orderListeners.clear();
+    if (M._sessionOrdersUnsub) { M._sessionOrdersUnsub(); M._sessionOrdersUnsub = null; }
+    M._sessionOrdersSid = null;
+    M._sessionOrders = {};
     M.ordersCache = {};
 }
 document.getElementById('discountCodeInput')?.addEventListener('keydown', (e) => {

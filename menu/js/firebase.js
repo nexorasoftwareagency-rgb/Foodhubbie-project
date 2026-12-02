@@ -21,7 +21,8 @@
  */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
-    getDatabase, ref, get, onValue, set, push, update, runTransaction
+    getDatabase, ref, get, onValue, set, push, update, runTransaction,
+    query, orderByChild, equalTo
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
@@ -139,4 +140,4 @@ export async function ensureAnonAuth() {
     return _anonPending;
 }
 
-export { ref, get, onValue, set, push, update, runTransaction };
+export { ref, get, onValue, set, push, update, runTransaction, query, orderByChild, equalTo };
