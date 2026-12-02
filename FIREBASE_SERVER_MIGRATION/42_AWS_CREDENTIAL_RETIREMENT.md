@@ -172,7 +172,7 @@ step) runs the same idea in 12 assertions and costs ~6 s:
 |---|---|
 | 1 | No tracked file contains `AKIA…` (scans disk **and** the staged blob, so an index-only plant cannot hide) |
 | 2 | No tracked path is `.pem` / `.ppk` / `*accessKeys*.csv` / `*_credentials.csv` / `Credentials/` / `SERVER-ACCESS-GUIDE.md` / `.aws/` |
-| 3 | `Credentials/AWS-NEW-ACCOUNT-CREDENTIALS.md` exists, is untracked and gitignored |
+| 3 | `Credentials/AWS-NEW-ACCOUNT-CREDENTIALS.md` can NEVER be committed — `Credentials/` is gitignored, the path is not tracked, and it is named in a tracked document. The template lives inside the ignored directory, so its **absence** on disk is the correct state of a fresh CI checkout; the guard must not assert a local-machine property (it did, and it failed CI) |
 | 4 | `ACCESS.md` carries no key id, console URL, instance id, local `.pem` path or `ssh ubuntu@<ip>` — and still points at this record |
 | 5 | `.env` declares no `AWS_*` / `S3_*` variable |
 | 6 | No CI workflow references an AWS credential, `aws-actions/*` or the retired host |

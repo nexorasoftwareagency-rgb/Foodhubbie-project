@@ -11,8 +11,11 @@
  * Checks
  *   1. No tracked file contains an AWS access-key id (`AKIA…`).
  *   2. No tracked path is a credential container (.pem/.ppk/CSV/`Credentials/`).
- *   3. `Credentials/AWS-NEW-ACCOUNT-CREDENTIALS.md` exists, is gitignored and is
- *      NOT tracked (the template the new account is filled into).
+ *   3. `Credentials/AWS-NEW-ACCOUNT-CREDENTIALS.md` can NEVER be committed:
+ *      `Credentials/` is gitignored, the path is not tracked, and it is
+ *      named in a tracked document. The template lives inside the ignored
+ *      directory, so its ABSENCE on disk is the correct state of a fresh
+ *      checkout — the guard must not assert a local-machine property.
  *   4. `ACCESS.md` has no live AWS identifier and points at record 42.
  *   5. `.env`, if present, declares no AWS/S3 variable.
  *   6. No CI workflow references AWS credentials, keys or the old host.
@@ -111,11 +114,25 @@ if (trackedSecrets.length === 0) {
   for (const p of trackedSecrets) bad(`credential container tracked: ${p}`);
 }
 
-// 3. The new-account template exists but can never be committed.
+// 3. The new-account template can never be committed.
+//
+// The template lives INSIDE the gitignored `Credentials/` directory, so its
+// absence on disk is the CORRECT state of a fresh checkout — it must not be
+// committed even blank, because a filled-in copy would publish every secret.
+// Asserting that the file exists therefore tested a LOCAL-MACHINE property
+// and failed in CI (where `Credentials/` never exists) while proving nothing.
+//
+// The repo-committable invariant is:
+//   a) `Credentials/` is gitignored, so a filled-in copy can never be staged
+//      by accident;
+//   b) no `Credentials/...` path is tracked (check 2);
+//   c) the template path is DOCUMENTED in a tracked file, so the owner knows
+//      where to create it.
+// When the template IS present on this machine (the owner's own checkout) it
+// must additionally be untracked and ignored.
 const TEMPLATE = 'Credentials/AWS-NEW-ACCOUNT-CREDENTIALS.md';
-if (!fs.existsSync(path.join(REPO, TEMPLATE))) {
-  bad(`${TEMPLATE} is missing — the new account has nowhere to record its details`);
-} else if (tracked.includes(TEMPLATE)) {
+const templateExists = fs.existsSync(path.join(REPO, TEMPLATE));
+if (tracked.includes(TEMPLATE)) {
   bad(`${TEMPLATE} is TRACKED — a filled-in copy would publish every secret`);
 } else {
   let ignored = false;
@@ -125,8 +142,32 @@ if (!fs.existsSync(path.join(REPO, TEMPLATE))) {
   } catch {
     ignored = false;
   }
-  if (ignored) ok(`${TEMPLATE} exists, is untracked and gitignored`);
-  else bad(`${TEMPLATE} is not gitignored`);
+  if (!ignored) bad(`${TEMPLATE} is not gitignored`);
+
+  // (c) the path must be documented in a tracked file.
+  const DOCS = ['ACCESS.md', 'FIREBASE_SERVER_MIGRATION/42_AWS_CREDENTIAL_RETIREMENT.md'];
+  const documented = DOCS.some((d) => {
+    const abs = path.join(REPO, d);
+    if (!fs.existsSync(abs)) return false;
+    try {
+      return read(d).includes(TEMPLATE);
+    } catch {
+      return false;
+    }
+  });
+  if (!documented) bad(`no tracked document names ${TEMPLATE} — the owner has nowhere to look`);
+
+  if (templateExists) {
+    if (ignored && documented) ok(`${TEMPLATE} exists locally, is untracked, gitignored and documented`);
+    else bad(`${TEMPLATE} exists but is not gitignored/documented`);
+  } else {
+    // A fresh checkout (CI) has no `Credentials/` directory at all — correct.
+    if (ignored && documented) {
+      ok(`${TEMPLATE} is absent (fresh checkout) but gitignored and documented — it can never be committed`);
+    } else {
+      bad(`${TEMPLATE} is absent and not gitignored/documented`);
+    }
+  }
 }
 
 // 4. ACCESS.md is the de-facto entry point: it must not carry a live AWS id.
