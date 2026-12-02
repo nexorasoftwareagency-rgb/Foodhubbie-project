@@ -282,6 +282,80 @@ Different answers for real vs bogus ⇒ **both objects are alive**. Nothing was
 deleted or re-created; the grant is the whole gap. No WABA transfer, no new
 number, no template resubmission is needed once a scoped token exists.
 
+### 2026-12-02: the token is minted for a same-named twin
+
+The owner's Business Settings page (`business_id=1544720177433286`) lists two
+system users, and the API lists two *different* ids carrying the **same names**:
+
+| Row | UI id | `/me` of a token minted there | `assigned_whatsapp_business_accounts` |
+|---|---|---|---|
+| `Conversions API System User` — **holds the 4 assets** | `61592866784276` | — | **403 `code 200` Missing Permissions** |
+| `foodhubbiebot` | `61592997849004` | — | 200 `{data:[]}` |
+| *(not shown in the UI)* | `122119834761428892` | **this is what every token we hold reports** | 200 `{data:[]}` |
+| *(not shown in the UI)* | `122104851129433261` | the repo `.env` token | 200 `{data:[]}` |
+
+All four ids **resolve** (`GET /{id}?fields=id,name` → 200, two per name), so
+this is not an id-format quirk — there really are two objects per name.
+
+The token the owner generated on 2026-12-02 (199 chars, 07:43 IST) still reports
+`/me` = `122119834761428892`, `me/businesses` **empty**, every scope `0 target(s)`,
+`GET /{WABA}` and `GET /{phone}` both `400 100/33`. So the Generate-token dialog
+minted for the legacy twin, not for the row that holds the assets.
+
+**One caveat on the portfolio question.** `GET /1544720177433286/owned_apps` →
+**200** `[1894358871543574 "Foodhubbie"]`, but `owned_whatsapp_business_accounts`
+and `client_whatsapp_business_accounts` on the same business → **200 `[]`**. That
+proves the token can read business asset edges (it lists the app) while seeing no
+WABA — but these edges are permission-filtered, so `[]` means "no WABA *visible
+to this token*", not necessarily "the business owns none". Whether the WABA sits
+in a second portfolio therefore stays **unproven**; the actionable fact is that
+no token we hold can reach it.
+
+### The reliable next step: prove the grant with a USER token
+
+A user access token carries the owner's own permissions across **every** business
+they belong to, so it sidesteps the whole twin/portfolio question and works
+whatever the answer turns out to be. It is also the fastest way to get the App
+Review screencasts recorded.
+
+1. <https://developers.facebook.com/tools/explorer/>
+2. **Meta App** → `Foodhubbie` (`1894358871543574`)
+3. **User or Page** → `Get User Access Token`
+4. Add permissions: `business_management`, `whatsapp_business_messaging`,
+   `whatsapp_business_management`, `whatsapp_business_manage_events`
+5. **Generate Access Token** → continue as the owner
+6. Optional but useful: the ⓘ next to the token → *Open in Access Token Tool* →
+   **Extend Access Token** (turns the ~1 h token into ~60 days)
+7. Save it to `Credentials/WA-USER-TOKEN.txt` (gitignored) — never paste it in chat
+
+Then:
+
+```
+node %TEMP%\opencode\token-doctor.cjs Credentials/WA-USER-TOKEN.txt
+```
+
+`token-doctor.cjs` prints the identity, every scope with its targets, both object
+probes, **and — for each business the token can see — whether that business owns
+or merely shares the WABA**, which finally names the owning portfolio. Exit 0
+means usable.
+
+A user token is a test/onboarding credential, not a production one: it dies when
+the owner's password changes or after ~60 days. Once the doctor names the owning
+business, mint the permanent system-user token **from that business** and run
+`apply-wa-token.cjs --apply --deploy` with it.
+
+### If you prefer to stay on system users
+
+With `Conversions API System User` (`61592866784276`) selected on the left, press
+**Generate token** in the right-hand panel, pick app `Foodhubbie`, keep every
+WhatsApp permission ticked, and save over `Credentials/WA-TOKEN.txt`. The success
+check is the token's **identity**, not the grant: `/me` must read
+**`61592866784276`**. If it still reads `122119834761428892`, the dialog minted
+the legacy twin again — create a **brand-new** system user (**+ Add** → e.g.
+`fh-wa-bot` → Add assets → Apps `Foodhubbie` Full control + WhatsApp accounts
+`Foodhubbie` Full control) and generate from that; a new object cannot collide
+with a twin.
+
 ### One-command install once the token lands
 
 `%TEMP%/opencode/apply-wa-token.cjs` reads `Credentials/WA-TOKEN.txt`,
