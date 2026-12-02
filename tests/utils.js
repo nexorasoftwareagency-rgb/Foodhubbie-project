@@ -3,16 +3,27 @@
  */
 
 // Secret stays out of git: E2E_ADMIN_PASSWORD env wins, else the gitignored
-// Credentials/e2e-admin-password.txt; placeholder keeps a fresh clone honest.
+// Credentials/e2e-admin-password.txt. There is NO placeholder password: these
+// specs drive a LIVE restaurant dashboard, so with no credential they are
+// SKIPPED (honest) instead of failing 24 times on a login timeout (noise).
 const fs = require('fs');
 const path = require('path');
+const { test } = require('@playwright/test');
+
+const ADMIN_EMAIL = 'roshanipizza@gmail.com';
+function localCredential() {
+    try {
+        const p = fs.readFileSync(path.join(__dirname, '..', 'Credentials', 'e2e-admin-password.txt'), 'utf8').trim();
+        return p && !/^REDACTED/.test(p) ? p : '';
+    } catch {
+        return '';
+    }
+}
 const ADMIN_CREDENTIALS = {
-  email: 'roshanipizza@gmail.com',
-  password: process.env.E2E_ADMIN_PASSWORD || (() => {
-    try { return fs.readFileSync(path.join(__dirname, '..', 'Credentials', 'e2e-admin-password.txt'), 'utf8').trim(); }
-    catch { return 'REDACTED-PASSWORD-ROTATE-ME'; }
-  })()
+    email: ADMIN_EMAIL,
+    password: String(process.env.E2E_ADMIN_PASSWORD || '').trim() || localCredential()
 };
+const hasAdminCredential = () => !!ADMIN_CREDENTIALS.password;
 
 const TEST_URLS = {
   admin: 'https://foodhubbie-admins.web.app',
@@ -29,6 +40,23 @@ let cachedAuthEntry = null;
  * throttle and hangs the form).
  */
 async function login(page) {
+  // No credential -> these specs would drive a real restaurant dashboard with a
+  // dead password, so every assertion would fail on a timeout and the run would
+  // say "24 failed" without saying WHY. Skip with the reason instead.
+  // test.skip() throws TestSkipError, which Playwright catches to skip the test
+  // (in a beforeAll it skips every remaining test of the suite) - so only the
+  // "not inside a test" error may be translated.
+  if (!hasAdminCredential()) {
+    const reason = 'no admin credential configured (E2E_ADMIN_PASSWORD or Credentials/e2e-admin-password.txt) - the live-dashboard specs are skipped';
+    try {
+      test.skip(true, reason);
+    } catch (e) {
+      if (e && /can only be called inside test/.test(String(e.message))) {
+        throw new Error(reason + ' - and this is not a Playwright test, so it cannot be skipped');
+      }
+      throw e;
+    }
+  }
   // addInitScript re-applies on every navigation/reload — race-proof vs page.evaluate after goto
   if (cachedAuthEntry) {
     await page.addInitScript((e) => {
@@ -312,6 +340,7 @@ async function takeScreenshot(page, name) {
 
 module.exports = {
   ADMIN_CREDENTIALS,
+  hasAdminCredential,
   TEST_URLS,
   FIREBASE_DB,
   login,

@@ -39,6 +39,25 @@ jobs:
       - name: Customer public-read guard (anonymous diner keeps tax/fee/table/coupon reads)
         run: node tests/customer-public-reads.check.cjs
 
+      # The rules emulator is the ONLY guard that EVALUATES database.rules.json -
+      # every other guard reads it as text. Without this step a rules regression
+      # ships silently: the 2026-11-15 device hardening shipped with a permissive
+      # clause that let any anonymous device claim an already-owned phone number,
+      # and only the legacy workflow noticed (it was failing on every push).
+      - name: Device-claim rules guard (a phone already claimed stays claimed)
+        run: node tests/device-claim-rules.check.cjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-db-emulator
+      - name: RTDB rules emulator (the rules are executable, not just text)
+        run: npx -y firebase-tools emulators:exec --only database --project demo-foodhubbie "node tests/rules.emulator.mjs"
+
       - name: Signup guard (no plaintext password, the hand-over is a link)
         run: node tests/signup-onboarding.check.mjs
 

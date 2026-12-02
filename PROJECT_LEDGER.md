@@ -2156,3 +2156,44 @@ LEDGER CLOSE — 2026-12-02 the AI phone tester actually got through the custome
 **One more residue closed (`53ea0ba`).** Every sign-in registers an anonymous device under `customers/{phone}/devices/{uid}`, so each full phone-coverage run left **four** device bindings in the public demo — **twelve** had piled up (only the nightly reseed hid them). The guard now removes its own probe phone's rows on the way out (the seeder's phones `9000000201..0208` are never touched) and says so in the check list: **121/121 pass**. The agent's own `9000000001` binding was removed the same way.
 
 Nothing else changed: no product code, no rules, no deploy, no real-tenant write. `origin/main` = `origin/server` = `53ea0ba`; `node tools/check-server-branch.cjs` → PASS; `node tests/encoding-check.mjs` → encoding ok.
+
+LEDGER CLOSE — 2026-12-02 the failing CI was not noise: it was a live customer-data breach, and the push CI could not see rules at all
+
+**The signal was there the whole time.** The legacy `FoodHubbie ERP CI/CD` workflow had been failing on every push (also on `e8cb61f`, before any of this session's work). Two steps were red: the RTDB rules emulator and 24 Playwright specs. The first one turned out to be the most valuable thing in the repository.
+
+**What the rules emulator said (4 privacy assertions):**
+```
+FAIL privacy: stranger cannot claim an owned number        got 200 want deny
+FAIL privacy: stranger cannot add device with wrong code   got 200 want deny
+FAIL privacy: device joins with the right code             got 401 want 200
+FAIL privacy: stranger cannot make a link code             got 200 want deny
+```
+The rule was `customers/$phone/devices/$uid` → `.write`. It had **two** top-level clauses: the link-code clause (`!data.parent().exists()` → a fresh phone, **or** a matching 8-digit code) and a **permissive first clause** (`provider == anonymous && auth.uid == $uid && !data.exists()`) that ignored the "phone already claimed" check entirely. The 2026-11-15 hardening had added `sign_in_provider == 'anonymous'` to both halves but never removed the permissive one.
+
+**That was a live breach, not a stale test.** Probed against the public demo tenant with a real anonymous Firebase token, before the fix:
+```
+claim an OWNED number          -> 200 (ALLOWED)
+read the victim's loyalty      -> 200 (LEAKED: lifetimePoints, pointsSpent, tier, totalSpent)
+read the victim's ORDER history-> 200 (LEAKED: items, prices, totals)
+read the victim's REWARD codes -> 200 (LEAKED: LOYAL123456 - redeemable)
+```
+The reads are granted to *any uid that has a device row* (`customers/$phone/{loyalty,orders,ratings,rewards}` → `devices/{auth.uid}.exists()`), so **knowing a customer's phone number was enough to read their order history and steal their loyalty reward codes** — in every live tenant. The 2026-11-05 owner decision ("first phone wins", no OTP) was written down, the client was built for it (`ensureDeviceAccess` → `'taken'` → *"This number is already set up on another phone… enter the 8-digit link code… or ask the restaurant to reset it"*), and the RULES were the only thing not enforcing it.
+
+**The fix is one clause deleted, not one clause added.** The link-code clause already covered every legitimate case, so the permissive half was pure redundancy:
+```
+- "(A) auth != null && anonymous && auth.uid == $uid && !data.exists() && newData.exists() || (B) ...link-code..."
++ "auth != null && anonymous && auth.uid == $uid && $phone.matches(/^[6-9][0-9]{9}$/) && !data.exists() && newData.exists() && (!data.parent().exists() || (code matches link && link not expired))"
+```
+Deployed (`firebase deploy --only database`) and re-probed on the live rules — **after**: claim an owned number **401**, loyalty **401**, order history **401**, reward codes **401**, and the legitimate flows all still work: first claim on a fresh number **200**, owner makes a link code **200**, a wrong code **401**, the right code **200** (and the joined device can read the data), and after an Admin "Reset phone lock" a device can claim again **200**. The demo seeder writes no `devices` nodes, so the public demo's personas are unaffected.
+
+**Two gates, so this can never ship silently again:**
+1. **The rules emulator is now a step of the push CI** (`ci.yml`: setup-java 21 + the emulators cache + `emulators:exec … tests/rules.emulator.mjs`). It was the ONLY guard that *evaluates* `database.rules.json` — every other guard reads it as text — and it lived only in the workflow nobody watched (the legacy `FoodHubbie ERP CI/CD` job, which had been red on every push and was therefore ignored). A rules regression is now a red push. (Java is not installed on the dev machine, so the emulator cannot run locally; CI is the judge, and the live probe below is the proof that the rule behaves.)
+2. **`tests/device-claim-rules.check.cjs`** (new, dependency-free, `npm run test:device-claim`, wired into CI): the device write must be a single clause, must require anonymous + own uid + a real 10-digit phone + a new row + (`the phone is unclaimed` **or** `a valid, unexpired link code`), and the loyalty/orders/ratings/rewards reads must stay device-bound. `--self-test` proves it **rejects** the exact permissive rule that shipped (and a rule with no phone check at all).
+
+**The 24 Playwright failures were a missing secret, not a product bug.** `E2E_ADMIN_PASSWORD` was empty in CI, so every live-dashboard spec waited 30 s for a dashboard that never appeared and reported "24 failed" without saying why. `tests/utils.js` now resolves the credential honestly (env → gitignored file → **nothing**) and **skips** the live specs with that reason instead of failing them; there is no placeholder password and no production password in CI secrets. Proven both ways locally: with the credential present → **18 passed**; with the file hidden → **18 skipped, 0 failed** (the skip is raised from `login()`, which runs inside a `beforeAll` in `critical-flows.spec.js` and inside the test body elsewhere — Playwright skips the whole suite from a `beforeAll` skip). The live-dashboard specs come back the moment a dedicated test credential is configured.
+
+**Also in this batch:** the phone-coverage guard now removes its whole probe footprint (the sign-in writes a ghost customer node and an order mirror, not just device rows) — **121/121**, and the demo tenant is back to exactly its seeded state (8 customers `9000000201..0208`, 349 orders, no agent/probe device rows).
+
+**Also landed (harness side):** the AI phone-tester harness is unblocked end to end — the tool-denial root causes were the **absolute path** (`e45b59b`) and the **wrong interpreter** (`7511bf9`, `gesture.sh` is now a bash/python polyglot) and the shellcheck complaint on the polyglot's exec line (`4d7f5ce`). Run `46814958729` then had **0 permission denials, 26 turns**, signed the demo customer in and reached the menu — and died only on OpenRouter's account-wide free quota (`429 free-models-per-day`, `total_credits: 0`). A daily automation (`aut_23543c973001O3YuNPjWUibwqW`, 00:07 UTC) now runs one persona/surface per day and triages by measurement only. The 121-check deterministic guard (`tests/phone-coverage.browser.mjs`) covers the same defect classes without any quota.
+
+Nothing else changed: no product code, no hosting deploy, no real-tenant write (every probe ran on `foodhubbie-demo` and removed its fixtures). `origin/main` = `origin/server` = `0befc2a` + this commit.
