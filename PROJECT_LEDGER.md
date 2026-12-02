@@ -2197,3 +2197,22 @@ Deployed (`firebase deploy --only database`) and re-probed on the live rules —
 **Also landed (harness side):** the AI phone-tester harness is unblocked end to end — the tool-denial root causes were the **absolute path** (`e45b59b`) and the **wrong interpreter** (`7511bf9`, `gesture.sh` is now a bash/python polyglot) and the shellcheck complaint on the polyglot's exec line (`4d7f5ce`). Run `46814958729` then had **0 permission denials, 26 turns**, signed the demo customer in and reached the menu — and died only on OpenRouter's account-wide free quota (`429 free-models-per-day`, `total_credits: 0`). A daily automation (`aut_23543c973001O3YuNPjWUibwqW`, 00:07 UTC) now runs one persona/surface per day and triages by measurement only. The 121-check deterministic guard (`tests/phone-coverage.browser.mjs`) covers the same defect classes without any quota.
 
 Nothing else changed: no product code, no hosting deploy, no real-tenant write (every probe ran on `foodhubbie-demo` and removed its fixtures). `origin/main` = `origin/server` = `0befc2a` + this commit.
+
+LEDGER FOLLOW-UP — 2026-12-02 the rules CI is green; the last red step is a missing secret, not a bug
+
+**CI on `eeb087b` (`main` = `server`):**
+
+| workflow | before | now |
+|---|---|---|
+| `CI` (push) | success, but it **never evaluated the rules** | **success — 71 steps, including the RTDB rules emulator and the device-claim guard** |
+| `FoodHubbie ERP CI/CD` → Database Rules Tests | **failure** (4 privacy assertions) | **success** |
+| `FoodHubbie ERP CI/CD` → Run Tests (Playwright) | **failure** (24 failed on a login timeout) | **success — 40 skipped, 0 failed** |
+| `FoodHubbie ERP CI/CD` → Deploy Production | skipped (its dependency was red) | **failure — `FIREBASE_SERVICE_ACCOUNT` is empty** |
+
+**The last red step is a credential, not code.** The repository has **no secrets at all** (`gh secret list` → empty): `FIREBASE_SERVICE_ACCOUNT` was never added, so the production deploy job — rules + Admin hosting — has never actually run from CI. It was invisible until now because the `rules` job failed first and the deploy job was skipped. The step's own guard says it plainly: *"FIREBASE_SERVICE_ACCOUNT is empty … Rules stay undeployed until it exists."* Rules and hosting have therefore always been deployed by hand from the dev machine (`npx firebase-tools deploy --project foodhubbie-10`), which is why nothing looked broken. **Owner action:** add the repository secret (a service-account JSON with Firebase Hosting Admin + Firebase Rules Admin + Realtime Database Admin) — one command, and the repo can deploy itself. Until then the deploy path stays inert and the manual deploys stay correct.
+
+**Local proof of the Playwright change (both ways, on the live site):** with the local gitignored credential present → **18 passed**; with the file temporarily hidden → **18 skipped, 0 failed**. The skip is raised from `login()`, which runs inside a `beforeAll` in `critical-flows.spec.js` and inside the test body elsewhere — Playwright skips the whole suite from a `beforeAll` skip, so the live-dashboard specs are skipped either way. `tests/customer-app-push-notifications.spec.js` remains untracked (it never ran in CI).
+
+**Harness CI is green too:** `mobile-agent-testers` `Tests` run `46824220121` → **success** on `4d7f5ce` (the shellcheck complaint on the polyglot's exec line was the last red step). The tool-denial chain is closed: absolute path (`e45b59b`) → wrong interpreter (`7511bf9`) → shellcheck (`4d7f5ce`).
+
+**Live state after this batch:** the demo tenant is back to exactly its seeded state (8 customer phones `9000000201..0208`, 349 orders, no agent/probe device rows, no `9000000777/0778/0779` residue); the live pizza outlet has **no occupied table** and no leftover walkout row from the local E2E run. The one side effect of running the live suite locally is the suite's own design: it creates a real table order on the live outlet (`06-021226-2`, Served/Paid ₹73.83) — the same thing CI would do once a credential is configured.
