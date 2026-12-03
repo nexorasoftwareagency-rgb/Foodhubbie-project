@@ -61,6 +61,10 @@ const COPY_EXTS = new Set(['.html', '.json', '.txt', '.png', '.jpeg', '.jpg', '.
 const GENERATED = new Set(['version.json']);
 // asset extensions a page can reference (what must RESOLVE to a file)
 const ASSET_EXT = /\.(png|jpe?g|gif|svg|webp|ico|bmp|woff2?|ttf|eot|mp3|wav|ogg|m4a|mp4|webm)$/i;
+// A path segment that means "this is a file, not a route". A reference under
+// one of these is an ASSET even when it does not resolve - which is exactly
+// the half of the defect class the reference scan used to skip.
+const ASSET_DIRS = /\/(assets|icons?|images?|img|fonts?|sounds?|media)\//i;
 
 let pass = 0;
 let fail = 0;
@@ -146,12 +150,13 @@ const CSS_REF = /url\(\s*['"]?([^'")]+)['"]?\s*\)/gi;
 
 function references(shape) {
   const refs = new Map();
-  const add = (u, from) => {
+  const add = (u, from, isManifestIcon) => {
     if (!u) return;
     if (/^(https?:|data:|#|mailto:|tel:|\/\/)/i.test(u)) return;
     const clean = u.split('?')[0].split('#')[0];
     if (!clean) return;
-    refs.set(clean, from);
+    const prev = refs.get(clean);
+    refs.set(clean, { from: prev ? prev.from : from, manifestIcon: isManifestIcon || !!(prev && prev.manifestIcon) });
   };
 
   // HTML
@@ -184,12 +189,12 @@ function references(shape) {
     }
   }
 
-  // a manifest declares its own icons
+  // a manifest declares its own icons - those are assets by definition
   const manifest = path.join(shape.copySrc, 'manifest.json');
   if (isFile(manifest)) {
     try {
       const j = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-      for (const ic of j.icons || []) if (ic.src) add(ic.src, rel(manifest));
+      for (const ic of j.icons || []) if (ic.src) add(ic.src, rel(manifest), true);
     } catch { /* not json */ }
   }
   return refs;
@@ -228,12 +233,26 @@ function run() {
 
     // 2) every asset the site references must resolve to a tracked file
     let badRefs = 0;
-    for (const [ref, from] of [...references(shape).entries()].sort()) {
+    for (const [ref, info] of [...references(shape).entries()].sort()) {
+      const from = info.from;
       const candidates = ref.startsWith('/')
         ? [path.join(shape.copySrc, ref)]
         : [path.join(path.dirname(path.join(ROOT, from)), ref), path.join(shape.copySrc, ref)];
       const hit = candidates.find(isFile);
-      if (!hit) continue;                 // a clean-URL route, not an asset
+      if (!hit) {
+        // A reference that resolves to nothing is usually a clean-URL route
+        // (/pricing, /demo) - but NOT when it is unmistakably a FILE: a
+        // manifest icon, or a path under an asset directory. Those used to be
+        // skipped here, so an asset that was never committed at all (the
+        // other half of this defect class) sailed through.
+        const assetLike = info.manifestIcon
+          || (ASSET_EXT.test(ref) && ASSET_DIRS.test(ref));
+        if (assetLike) {
+          bad('hosting:' + t.target + ' references ' + ref + ' (from ' + from + ') but NO SUCH FILE EXISTS - it would 404 (or fall through to the SPA rewrite) on the live site');
+          badRefs++;
+        }
+        continue;
+      }
       if (GENERATED.has(path.basename(hit))) continue;
       if (!tracked.has(rel(hit))) {
         bad('hosting:' + t.target + ' references ' + ref + ' (-> ' + rel(hit) + ') but that file is NOT tracked by git');
@@ -249,8 +268,25 @@ function run() {
 
 // ── self-test ─────────────────────────────────────────────────────────────
 // The guard must catch the exact class it exists for: a shipped asset that
-// is not tracked. The mutation is applied to a COPY of the tracked-file
-// list, never to the real repo.
+// is not tracked, and an asset the site references that does not exist at
+// all. Each mutation is applied to a COPY of the tracked-file list / to the
+// filesystem VIEW - never to the real repo.
+function runCaptured(mutate) {
+  const before = { pass, fail };
+  const out = [];
+  const origLog = console.log, origErr = console.error;
+  console.log = (m) => out.push(String(m));
+  console.error = (m) => out.push(String(m));
+  try {
+    mutate();
+    run();
+  } finally {
+    console.log = origLog; console.error = origErr;
+    pass = before.pass; fail = before.fail;
+  }
+  return out;
+}
+
 function selfTest() {
   const real = trackedFiles();
   if (!real) return;
@@ -259,33 +295,36 @@ function selfTest() {
     console.log('self-test: ' + victim + ' is not tracked (already fixed) - the mutation cannot be built');
     return;
   }
-  const before = { pass, fail };
-  const out = [];
-  const origLog = console.log, origErr = console.error;
-  console.log = (m) => out.push(String(m));
-  console.error = (m) => out.push(String(m));
 
-  // pretend the icon is untracked
+  // MUTATION 1 - the file exists but is NOT tracked (the original class)
   const patched = new Set(real);
   patched.delete(victim);
   const cp = require('child_process');
   const origLs = cp.execFileSync;
-  try {
+  const out1 = runCaptured(() => {
     cp.execFileSync = (cmd, args, opts) => {
-      if (cmd === 'git' && args[0] === 'ls-files') {
-        return [...patched].join('\n') + '\n';
-      }
+      if (cmd === 'git' && args[0] === 'ls-files') return [...patched].join('\n') + '\n';
       return origLs(cmd, args, opts);
     };
-    run();
-  } finally {
-    cp.execFileSync = origLs;
-    console.log = origLog; console.error = origErr;
-    pass = before.pass; fail = before.fail;
-  }
-  const caught = out.some((l) => l.startsWith('FAIL'));
-  if (caught) ok('self-test: an untracked shipped asset is caught');
+    try { run(); } finally { cp.execFileSync = origLs; }
+  });
+  if (out1.some((l) => l.startsWith('FAIL'))) ok('self-test: an untracked shipped asset is caught');
   else bad('self-test: an untracked shipped asset was NOT caught');
+
+  // MUTATION 2 - the file was never committed at all: the manifest and the
+  // HTML reference an icon that DOES NOT EXIST. Before this half existed the
+  // reference scan skipped every unresolved path, so this sailed through.
+  const absVictim = path.join(ROOT, 'rider-app', 'public', 'icon-192.png');
+  const origExists = fs.existsSync;
+  const out2 = runCaptured(() => {
+    fs.existsSync = (p) => (String(p) === absVictim ? false : origExists(p));
+    try { run(); } finally { fs.existsSync = origExists; }
+  });
+  if (out2.some((l) => l.startsWith('FAIL') && /NO SUCH FILE EXISTS/.test(l))) {
+    ok('self-test: a referenced asset that does not exist is caught');
+  } else {
+    bad('self-test: a referenced asset that does not exist was NOT caught');
+  }
 }
 
 if (process.argv.includes('--self-test')) {
