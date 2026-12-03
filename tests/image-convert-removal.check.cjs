@@ -19,8 +19,10 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const exists = (p) => fs.existsSync(path.join(ROOT, p));
+// an absolute path is used as-is (the mutation self-test points SEED_FILE at
+// a copy outside the repo)
+const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p), 'utf8');
+const exists = (p) => fs.existsSync(path.isAbsolute(p) ? p : path.join(ROOT, p));
 
 // Scan code, not prose: the wizard and server both keep a comment naming the
 // removed route so the next reader finds doc 39.
@@ -31,7 +33,7 @@ const SERVER = 'bot-control-api/server.js';
 const SERVER_PKG = 'bot-control-api/package.json';
 const WIZARD = 'SupremeAdmin/js/features/restaurant-onboarding.js';
 const BOT = 'bot/index.js';
-const SEED_TEMPLATES = 'tools/seed-templates.cjs';
+const SEED_TEMPLATES = process.env.SEED_FILE || 'tools/seed-templates.cjs';
 const FN_PKG = 'FIREBASE_SERVER_MIGRATION/functions/package.json';
 const DOC = 'FIREBASE_SERVER_MIGRATION/39_IMAGE_CONVERT_ROUTES.md';
 
@@ -93,6 +95,27 @@ ok(
   'template defaults still ship https status-image URLs',
   /imgConfirmed:\s*'https:\/\//.test(seed)
 );
+
+// …and "https" is not the rule. The rule is that every default image URL
+// points at a file that EXISTS in the publish root of the asset host
+// (repo-root assets/ -> foodhubbie-assets.web.app). The defaults used to
+// point at /images/status/*.jpg - a path that has never existed in that
+// folder - so all 15 of them were 404s and every restaurant created from a
+// template inherited five broken WhatsApp image links. Assert the URL
+// RESOLVES to a real file, not its spelling.
+const ASSET_HOST = 'https://foodhubbie-assets.web.app/';
+const assetDefaults = [...seed.matchAll(/img[A-Za-z]+:\s*'(https:\/\/[^']+)'/g)].map((m) => m[1]);
+ok('the template ships at least one status-image default', assetDefaults.length >= 4);
+let assetDefaultsResolve = true;
+for (const url of assetDefaults) {
+  if (!url.startsWith(ASSET_HOST)) continue;
+  const rel = url.slice(ASSET_HOST.length).split('?')[0];
+  const file = path.join(ROOT, 'assets', rel);
+  const found = fs.existsSync(file);
+  ok('template default image resolves to a published file: ' + url, found);
+  if (!found) assetDefaultsResolve = false;
+}
+ok('every template default image URL points at a file that exists in assets/', assetDefaultsResolve);
 
 // --- 5. sharp stays out of the Functions bundle ----------------------------
 const fnPkg = JSON.parse(read(FN_PKG));
