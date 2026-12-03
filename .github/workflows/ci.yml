@@ -219,6 +219,14 @@ jobs:
       - name: CI publish-targets guard (one publisher per site, behind the guards)
         run: node tests/ci-publish-targets.check.cjs
 
+      # A shipped asset that is NOT tracked by git simply does not exist in a
+      # clean CI checkout - so it vanishes from the published site. That is
+      # how the rider app's PWA icons and the Admin's POS placeholder image
+      # were lost. This guard asserts every published asset comes from a
+      # tracked source file.
+      - name: Published-assets-tracked guard (no asset vanishes in a clean checkout)
+        run: node tests/published-assets-tracked.check.cjs
+
       - name: Server branch invariant (server is an ancestor of main)
         run: |
           git fetch --no-tags origin \

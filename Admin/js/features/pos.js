@@ -409,7 +409,7 @@ export function renderWalkinDishGrid(dishes) {
                  ${quick ? 'data-quick-add="1"' : ''}
                  ${isOos ? ' aria-disabled="true" data-out-of-stock="true"' : ''}>
                 <div class="dish-visual">
-                    <img src="${escapeHtml(d.image || 'assets/images/placeholder-dish.png')}" alt="${escapeHtml(d.name)}" loading="lazy">
+                    <img src="${escapeHtml(d.image || 'assets/images/placeholder-dish.jpg')}" alt="${escapeHtml(d.name)}" loading="lazy">
                     <div class="dish-overlay" aria-hidden="true">
                         <span class="price-chip">₹${price}${from ? '+' : ''}</span>
                     </div>
