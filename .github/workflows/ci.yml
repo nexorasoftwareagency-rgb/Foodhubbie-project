@@ -274,6 +274,15 @@ jobs:
     needs: gate-and-tests
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: production
+    # ONE publish at a time. Without this, two pushes in quick succession run
+    # two publish jobs at the same time - two writers for the same site, which
+    # is the race the ci-publish-targets guard exists to prevent (it can only
+    # see two jobs in ONE file, never two runs of the same job).
+    # cancel-in-progress MUST stay false: killing a run mid-deploy leaves a
+    # half-published site. With it false, the newer run simply waits.
+    concurrency:
+      group: production-publish
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
@@ -342,6 +351,11 @@ jobs:
     needs: gate-and-tests
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: production
+    # the same one-publish-at-a-time group as the Admin publish: the two jobs
+    # must never deploy at the same moment (and neither may a second run).
+    concurrency:
+      group: production-publish
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 

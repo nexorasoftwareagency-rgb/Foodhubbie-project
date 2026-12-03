@@ -119,7 +119,24 @@ function publishJobs(file) {
     const needsLine = (body.match(/^\s*needs:\s*(.+)$/m) || [])[1] || '';
     const needs = needsLine.replace(/[[\]]/g, '').split(',').map((s) => s.trim()).filter(Boolean);
     const ifLine = (body.match(/^\s*if:\s*(.+)$/m) || [])[1] || '';
-    out.push({ name: j.name, targets, needs, if: ifLine, body });
+    out.push({ name: j.name, targets, needs, if: ifLine, concurrency: parseConcurrency(body), body });
+  }
+  return out;
+}
+
+// The concurrency block of a job: { group, cancel-in-progress }.
+// Two runs of the SAME publish job must not overlap - the guard can see two
+// jobs in one file, but never two RUNS of one job.
+function parseConcurrency(body) {
+  const lines = body.split('\n');
+  const i = lines.findIndex((l) => /^\s{4}concurrency:\s*$/.test(l));
+  if (i === -1) return null;
+  const out = {};
+  for (let j = i + 1; j < lines.length; j++) {
+    const l = lines[j];
+    if (/^\s{4}\S/.test(l)) break;          // back at the job's own level
+    const m = l.match(/^\s+([A-Za-z0-9_-]+):\s*(.+)$/);
+    if (m) out[m[1]] = m[2].trim().replace(/^['"]|['"]$/g, '');
   }
   return out;
 }
@@ -168,6 +185,33 @@ function run() {
   if (legacy.length) {
     bad('ci-cd.yml still publishes to production (' + legacy.map((j) => j.name + ': ' + j.targets.join(',')).join(' | ') + ') - there must be ONE writer');
   } else ok('ci-cd.yml publishes nothing - the push CI is the only writer');
+
+  // 5b) the publish jobs must not OVERLAP with each other or with a second
+  //     run of themselves. The checks above can only see two jobs in ONE
+  //     file; two pushes in quick succession are two RUNS of the same job,
+  //     and without a concurrency group they deploy at the same moment -
+  //     two writers for the same site, and a rules deploy that can roll the
+  //     security surface back to an older commit.
+  const publishJobList = ci;
+  const groups = new Set();
+  for (const j of publishJobList) {
+    const c = j.concurrency;
+    if (!c || !c.group) {
+      bad('the publish job "' + j.name + '" has no concurrency group - two runs could publish at the same time');
+      continue;
+    }
+    groups.add(c.group);
+    if (String(c['cancel-in-progress']).toLowerCase() === 'true') {
+      bad('the publish job "' + j.name + '" cancels an in-progress publish - a killed deploy leaves a half-published site');
+    } else {
+      ok('the publish job "' + j.name + '" queues behind the group "' + c.group + '" (never cancels a live publish)');
+    }
+  }
+  if (groups.size > 1) {
+    bad('the publish jobs use ' + groups.size + ' different concurrency groups (' + [...groups].join(', ') + ') - they can still publish at the same time');
+  } else if (groups.size === 1) {
+    ok('every publish job shares the one concurrency group "' + [...groups][0] + '"');
+  }
 
   // 6) the customer app is covered (the surface that silently went manual)
   if (sites.includes('menu') && ci.some((j) => j.targets.includes('menu'))) ok('the customer app (menu) is published by CI');
@@ -256,6 +300,27 @@ function selfTest() {
     {
       name: 'a publisher that is not restricted to push-to-main',
       ci: real.replace(/if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/g, 'if: always()'),
+      legacy: realLegacy,
+      wantFail: true,
+    },
+    {
+      name: 'a publish job with no concurrency group (two runs could overlap)',
+      // the workflow file is CRLF, so the pattern has to tolerate \r
+      ci: real.replace(/^[ \t]{4}concurrency:\r?\n[ \t]{6}group: production-publish\r?\n[ \t]{6}cancel-in-progress: false\r?\n/gm, ''),
+      legacy: realLegacy,
+      wantFail: true,
+    },
+    {
+      name: 'a publish job that cancels an in-progress publish',
+      ci: real.replace(/cancel-in-progress: false/g, 'cancel-in-progress: true'),
+      legacy: realLegacy,
+      wantFail: true,
+    },
+    {
+      name: 'two publish jobs on two different concurrency groups (they can overlap)',
+      // only the FIRST group is renamed, so the two jobs end up on different
+      // groups and can publish at the same time
+      ci: real.replace('group: production-publish', 'group: some-other-group'),
       legacy: realLegacy,
       wantFail: true,
     },
