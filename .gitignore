@@ -60,10 +60,16 @@ reference/
 
 # Root screenshots
 *.png
-# ...but real app assets under menu/icons and Admin are shipped files
+# ...but real app assets are shipped files. CI publishes from a CLEAN CHECKOUT,
+# so an asset that is not TRACKED here simply does not exist in the published
+# site. The rider app's three manifest icons were exactly this: they existed
+# in the developer's tree, so the hand deploy worked, but the CI build served
+# index.html for all three (the SPA fallback) and the PWA had no icon.
+# Guarded by tests/published-assets-tracked.check.cjs.
 !menu/icons/*.png
 !Admin/icon-erp-logo.png
 !Admin/login-bg.png
+!rider-app/public/*.png
 
 # Stray root-level copies (actual code lives in Admin/, menu/, etc.)
 /catalog.js

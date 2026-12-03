@@ -411,8 +411,8 @@ export function initAuth() {
         window.currentOutlet = savedOutlet.toLowerCase();
         state.currentOutlet = window.currentOutlet;
 
-        // Handle Multi-Outlet Logic (Supreme/Super Admin)
-        if (adminData.isSuper || adminData.isSupreme) {
+        // Handle Multi-Outlet Logic (Supreme/Super Admin and Owner)
+        if (adminData.isSuper || adminData.isSupreme || adminData.role?.toLowerCase() === 'owner') {
             const switcher = document.getElementById('outletSwitcher');
             const switcherMobile = document.getElementById('outletSwitcherMobile');
             

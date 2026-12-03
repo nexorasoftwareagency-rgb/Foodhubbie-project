@@ -82,7 +82,8 @@ async function refreshBrand() {
 
 export function switchOutlet(val) {
     const isAdmin = state.adminData;
-    const canSwitch = isAdmin && (isAdmin.isSuper || isAdmin.isSupreme);
+    const key = (isAdmin?.role || '').toLowerCase().trim();
+    const canSwitch = isAdmin && (isAdmin.isSuper || isAdmin.isSupreme || key === 'owner');
 
     if (!canSwitch && isAdmin && isAdmin.outlet !== val) {
         console.error("[Security] Unauthorized switch attempt blocked:", val);

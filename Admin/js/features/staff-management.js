@@ -84,6 +84,11 @@ export async function createStaffAccount({ email, displayName, role, initialPass
     if (roleLevel(state.adminData?.role) < roleLevel(role)) {
         throw new Error('You cannot create an account with a role higher than your own');
     }
+    // Only an Owner may create another Owner account (Admin at level 2 cannot
+    // escalate a peer to Owner).
+    if (role === 'owner' && state.adminData?.role?.toLowerCase() !== 'owner') {
+        throw new Error('Only an Owner can create another Owner account');
+    }
     
     // Validate email format
     const normalizedEmail = email.toLowerCase().trim();
@@ -196,6 +201,10 @@ export async function updateStaff(uid, updates) {
     // Cannot assign a role above your own level (peer allowed)
     if (updates.role && roleLevel(actorRole) < roleLevel(updates.role)) {
         throw new Error('You cannot assign a role higher than your own');
+    }
+    // Only an Owner may assign the Owner role to another staff member.
+    if (updates.role === 'owner' && state.adminData?.role?.toLowerCase() !== 'owner') {
+        throw new Error('Only an Owner can assign the Owner role');
     }
     
     // Discount ceiling validation (owner-only field, but validate anyway)
