@@ -25,7 +25,7 @@
 | Console | https://console.firebase.google.com/project/foodhubbie-10 |
 | Logged In As | `nexorasoftwareagency@gmail.com` |
 
-### Hosting Targets (5 live — foodhubbie.in subdomains only)
+### Hosting Targets (6 live — foodhubbie.in subdomains + the asset host)
 
 | Target | Site ID | URL | Status |
 |--------|---------|-----|--------|
@@ -34,7 +34,9 @@
 | menu | `foodhubbie-qrmenu` | https://menu.foodhubbie.in | ✅ Live |
 | supreme | `foodhubbie-supremeadmin` | https://control.foodhubbie.in | ✅ Live |
 | website | `foodhubbie-web` | https://foodhubbie.in | ✅ Live |
-| assets | `foodhubbie-assets` | (no custom domain — asset storage only) | — |
+| assets | `foodhubbie-assets` | https://foodhubbie-assets.web.app | ✅ Live — **no custom domain, but a real published site.** It serves the WhatsApp greeting/menu/status banners that live tenants point at (`settings/Bot.*Image`), and its publish root is the repo-root `assets/` folder, so **every file there must be tracked by git** (CI publishes from a clean checkout). |
+
+> The `assets` target has no `foodhubbie.in` subdomain — it is the one live site on a `web.app` URL, because it is an asset host, not a page. Its content is published by the **same** push CI as the other five (behind the same guard suite); it is never deployed by hand.
 
 ### Retired / Not deployed
 | Site | URL | Reason |
@@ -43,14 +45,16 @@
 | default | `foodhubbie-10.web.app` | Retired — all traffic on foodhubbie.in subdomains |
 
 ### Deployment rule (effective immediately)
-**Only deploy to foodhubbie.in subdomains. No web.app domains.**
+**Only deploy to foodhubbie.in subdomains. No web.app domains.** (The `assets` host is the one exception — it is an asset host, not a page; see the table above.)
+
+**The push CI is the only publisher.** `main` → `.github/workflows/ci.yml` → the guard suite (`gate-and-tests`) → `deploy` (rules + `hosting:admin`) and `deploy-web` (`hosting:menu,hosting:website,hosting:supreme,hosting:rider,hosting:assets`). A local `firebase deploy` publishes the same targets from a **dirty tree** and breaks the stamp/content agreement — don't.
 
 ```bash
 # All hosting targets
 firebase deploy --only database,hosting
 
 # Specific targets
-firebase deploy --only hosting:admin,hosting:menu,hosting:rider,hosting:supreme,hosting:website
+firebase deploy --only hosting:admin,hosting:menu,hosting:rider,hosting:supreme,hosting:website,hosting:assets
 firebase deploy --only database
 ```
 
