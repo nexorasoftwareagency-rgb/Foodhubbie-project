@@ -6,7 +6,7 @@
 // working tree but is not TRACKED by git does not exist in CI - so it
 // vanishes from the live site, silently.
 //
-// That is not hypothetical - it happened twice on the same day:
+// That is not hypothetical - it happened three times:
 //
 //   1. The rider app's three manifest icons (apple-touch-icon.png,
 //      icon-192.png, icon-512.png) were real PNGs on disk but untracked,
@@ -23,6 +23,14 @@
 //
 // The class had already been fixed once for the customer app
 // (`!menu/icons/*.png`) and never for the rider or the Admin.
+//
+//   3. The asset host (foodhubbie-assets) - the publish root of the repo-root
+//      assets/ folder, which serves the WhatsApp greeting/menu images that
+//      live tenants point at - had 11 of its 19 files untracked behind the
+//      same blanket `*.png`. It had no publisher either, so the site only
+//      ever changed by hand; a clean-checkout publish would have REPLACED it
+//      and 404'd the greeting image.
+//
 //
 // THE INVARIANT
 // -------------
@@ -204,12 +212,26 @@ function run() {
   const tracked = trackedFiles();
   if (!tracked) return;
   const cfg = JSON.parse(fs.readFileSync(FIREBASE, 'utf8'));
+  // A target is a PUBLISHED site when it has a custom domain OR when
+  // .firebaserc maps a hosting site to it. The asset host
+  // (foodhubbie-assets) has no domain and is still live production: the
+  // WhatsApp greeting image the live pizza outlet points at is served from
+  // it. The old "domain only" filter left that folder OUT of this guard -
+  // and 11 of its 19 files were untracked behind the blanket `*.png`, so a
+  // clean-checkout publish would have deleted them.
+  const mapped = (() => {
+    try {
+      const rc = JSON.parse(fs.readFileSync(path.join(ROOT, '.firebaserc'), 'utf8'));
+      const projects = rc.projects || {};
+      // .firebaserc keeps the hosting map under targets[projectId].hosting.
+      const projectId = projects.default || Object.keys(projects)[0] || Object.keys(rc.targets || {})[0];
+      return ((rc.targets || {})[projectId] || {}).hosting || {};
+    } catch { return {}; }
+  })();
   const targets = (Array.isArray(cfg.hosting) ? cfg.hosting : [cfg.hosting])
-    // a target with a domain is a real, public site; a target without one is
-    // a static bucket (assets) that is not published on its own.
-    .filter((t) => Array.isArray(t.domains) && t.domains.length > 0);
+    .filter((t) => (Array.isArray(t.domains) && t.domains.length > 0) || !!mapped[t.target]);
 
-  if (!targets.length) { bad('firebase.json lists no hosting target with a domain'); return; }
+  if (!targets.length) { bad('firebase.json lists no published hosting target'); return; }
   ok('checking ' + targets.length + ' published site(s): ' + targets.map((t) => t.target).join(', '));
 
   let checked = 0;
@@ -324,6 +346,31 @@ function selfTest() {
     ok('self-test: a referenced asset that does not exist is caught');
   } else {
     bad('self-test: a referenced asset that does not exist was NOT caught');
+  }
+
+  // MUTATION 3 - the asset host's publish root: a file the live site serves
+  // that is NOT tracked. This is the half that matters for
+  // foodhubbie-assets - a clean-checkout publish DELETES it (Firebase
+  // replaces the whole site), which 404s the WhatsApp greeting image the
+  // live pizza outlet points at.
+  const assetVictim = 'assets/bot/greetingImage.jpg';
+  if (!real.has(assetVictim)) {
+    bad('self-test: ' + assetVictim + ' is not tracked - the mutation cannot be built');
+    return;
+  }
+  const patchedAssets = new Set(real);
+  patchedAssets.delete(assetVictim);
+  const out3 = runCaptured(() => {
+    cp.execFileSync = (cmd, args, opts) => {
+      if (cmd === 'git' && args[0] === 'ls-files') return [...patchedAssets].join('\n') + '\n';
+      return origLs(cmd, args, opts);
+    };
+    try { run(); } finally { cp.execFileSync = origLs; }
+  });
+  if (out3.some((l) => l.startsWith('FAIL') && l.indexOf(assetVictim) !== -1)) {
+    ok('self-test: an untracked file in the asset host publish root is caught');
+  } else {
+    bad('self-test: an untracked file in the asset host publish root was NOT caught');
   }
 }
 

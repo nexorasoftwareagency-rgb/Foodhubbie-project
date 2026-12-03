@@ -24,6 +24,11 @@ const TARGETS = {
     menu: { dir: 'menu', label: 'FoodHubbie Menu' },
     website: { dir: 'website', label: 'FoodHubbie' },
     rider: { dir: 'rider-app/dist', label: 'FoodHubbie Rider' },
+    // The asset host (foodhubbie-assets.web.app) serves the WhatsApp
+    // greeting/menu images that live tenants point at. It has no "Update app"
+    // popup (no Service Worker), but it still gets a stamp so a publish of
+    // this site is OBSERVABLE - the same fingerprint the other five carry.
+    assets: { dir: 'assets', label: 'FoodHubbie Assets' },
 };
 
 function gitSha() {

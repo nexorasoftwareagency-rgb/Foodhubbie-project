@@ -632,6 +632,7 @@
     {
       "target": "assets",
       "public": "assets",
+      "predeploy": ["node tools/stamp-version.cjs assets"],
       "ignore": [
         "firebase.json",
         "**/.*",

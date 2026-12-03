@@ -18,6 +18,11 @@
 //   * only from a job that `needs: gate-and-tests` and only on push-to-main,
 //   * and the legacy workflow must publish NOTHING to production.
 //
+// A "real site" is a target that has a custom domain OR that .firebaserc maps
+// to a live hosting site. The asset host (foodhubbie-assets) has no domain
+// and is still production - the live pizza outlet's WhatsApp greeting image
+// is served from it - so the domain-only rule is not enough.
+//
 // Dependency-free on purpose (the CI job runs it before any npm install of
 // extra packages) and it reads the files as text - like the other guards in
 // this repo - because the RULE is what matters, not the YAML spelling.
@@ -49,14 +54,36 @@ function ok(msg) { pass++; console.log('PASS ' + msg); }
 function bad(msg) { fail++; console.error('FAIL ' + msg); }
 
 // ── the targets firebase.json knows about ─────────────────────────────────
+// A hosting target is a REAL site when it is mapped to a hosting site in
+// .firebaserc - that is what `firebase deploy --only hosting:<target>`
+// actually writes to. A custom domain is the other, louder signal, but it is
+// NOT the only one: foodhubbie-assets has no domain and is still a live
+// production site (the WhatsApp greeting image the live pizza outlet points
+// at is served from it). The old rule - "a target with a domain is a site, a
+// target without one is a static bucket that is not published on its own" -
+// is exactly how that site ended up with NO publisher and NO audit: a bare
+// `firebase deploy` from a clean checkout would have replaced it and 404'd
+// the bot's greeting image.
 function hostingTargets() {
   const cfg = JSON.parse(fs.readFileSync(firebasePath(), 'utf8'));
   const list = Array.isArray(cfg.hosting) ? cfg.hosting : [cfg.hosting];
+  // the target -> hosting-site mapping (.firebaserc). A mapping without a
+  // firebase.json block is dead config (the retired delivery site) and is
+  // deliberately NOT a target, so it is not checked here.
+  let mapped = {};
+  try {
+    const rc = JSON.parse(fs.readFileSync(path.join(ROOT, '.firebaserc'), 'utf8'));
+    const projects = rc.projects || {};
+    // .firebaserc keeps the hosting map under targets[projectId].hosting; the
+    // project id is projects.default (or the only project).
+    const projectId = projects.default || Object.keys(projects)[0] || Object.keys(rc.targets || {})[0];
+    mapped = ((rc.targets || {})[projectId] || {}).hosting || {};
+  } catch (e) { /* .firebaserc missing -> fall back to the domain rule */ }
   return list.map((t) => ({
     target: t.target,
-    // A target with a domain is a real, public site. A target without one is
-    // a static bucket (assets) that is not published on its own.
-    isSite: Array.isArray(t.domains) && t.domains.length > 0,
+    // a real, live site: it has a custom domain OR .firebaserc points a
+    // hosting site at it.
+    isSite: (Array.isArray(t.domains) && t.domains.length > 0) || !!mapped[t.target],
     public: t.public,
   }));
 }
@@ -192,6 +219,15 @@ function selfTest() {
     {
       name: 'a site with no publisher (menu removed from ci.yml)',
       ci: real.replace(/hosting:menu[, ]?/g, '').replace(/hosting:website[, ]?/g, 'hosting:website '),
+      legacy: realLegacy,
+      wantFail: true,
+    },
+    {
+      // The asset host has NO custom domain, so the old "a target with a
+      // domain is a site" rule left it outside the guard entirely - and it
+      // serves the WhatsApp greeting image the live pizza outlet points at.
+      name: 'the asset host has no publisher (assets removed from ci.yml)',
+      ci: real.replace(/hosting:assets[, ]?/g, ''),
       legacy: realLegacy,
       wantFail: true,
     },

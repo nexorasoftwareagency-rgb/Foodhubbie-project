@@ -325,19 +325,19 @@ jobs:
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # PUBLISH THE OTHER SITES (main only) - behind the same guards
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  # The customer app, the website, Supreme and the rider app used to be
-  # published by a human, from a dirty working tree, by hand. A site with no
-  # publisher drifts: the live menu stamped `c78f54f` (a docs-only commit)
-  # while carrying a fix that only landed in `a26b7a6`, because the stamp
-  # records the git HEAD at deploy time and not the bytes that were uploaded.
-  # These four now publish from a clean CI checkout of the commit, so the
-  # stamp and the content finally agree.
+  # The customer app, the website, Supreme, the rider app and the asset host
+  # used to be published by a human, from a dirty working tree, by hand. A site
+  # with no publisher drifts: the live menu stamped `c78f54f` (a docs-only
+  # commit) while carrying a fix that only landed in `a26b7a6`, because the
+  # stamp records the git HEAD at deploy time and not the bytes that were
+  # uploaded. These five now publish from a clean CI checkout of the commit,
+  # so the stamp and the content finally agree.
   #
   # It is a SEPARATE job from the Admin publish on purpose: a Supreme/rider
   # build failure must not take the Admin publish down with it. Both jobs need
   # the same guard suite, so both are behind the same gate.
   deploy-web:
-    name: Deploy Customer App, Website, Supreme and Rider
+    name: Deploy Customer App, Website, Supreme, Rider and Assets
     runs-on: ubuntu-latest
     needs: gate-and-tests
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -372,7 +372,14 @@ jobs:
       - name: Write service account key
         run: printf '%s' '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/firebase-sa.json"
 
-      - name: Deploy Customer App, Website, Supreme and Rider hosting
+      # hosting:assets is the foodhubbie-assets site - the publish root of the
+      # repo-root assets/ folder, which serves the WhatsApp greeting/menu images
+      # that live tenants point at. It had NO publisher (a bare `firebase deploy`
+      # would have published it from a clean checkout and DELETED every file the
+      # blanket *.png ignore had left untracked - the bot's greeting image with
+      # it). Every file in assets/ is now tracked (tests/published-assets-tracked
+      # .check.cjs) and the site publishes from this job like every other site.
+      - name: Deploy Customer App, Website, Supreme, Rider and Assets hosting
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
         run: |
@@ -380,4 +387,4 @@ jobs:
             echo "::error title=missing-secret::FIREBASE_SERVICE_ACCOUNT is empty - the other sites stay on their last good build."
             exit 1
           fi
-          npx -y firebase-tools deploy --only hosting:menu,hosting:website,hosting:supreme,hosting:rider --project ${{ env.FIREBASE_PROJECT }} --non-interactive
+          npx -y firebase-tools deploy --only hosting:menu,hosting:website,hosting:supreme,hosting:rider,hosting:assets --project ${{ env.FIREBASE_PROJECT }} --non-interactive

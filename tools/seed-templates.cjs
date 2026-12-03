@@ -13,13 +13,22 @@ admin.initializeApp({
 const db = admin.database();
 
 // Default status update images (hosted on Firebase Hosting assets)
-// These are used as fallbacks when no custom image is set
+// These are used as fallbacks when no custom image is set.
+//
+// The URLs must point at files that ACTUALLY EXIST in the repo-root assets/
+// folder (the publish root of foodhubbie-assets.web.app). They used to point
+// at /images/status/*.jpg - a path that has never existed in that folder, so
+// every default was a 404 and every new restaurant inherited five broken
+// WhatsApp image links. The banners live at /bot/img*.jpg.
+//
+// There is no "placed" banner: bot/index.js already falls back to
+// imgConfirmed for a newly placed order (imgPlaced || imgConfirmed), so the
+// template leaves the key out rather than inventing a URL.
 const DEFAULT_STATUS_IMAGES = {
-  imgPlaced: 'https://foodhubbie-assets.web.app/images/status/placed.jpg',
-  imgConfirmed: 'https://foodhubbie-assets.web.app/images/status/confirmed.jpg',
-  imgReady: 'https://foodhubbie-assets.web.app/images/status/ready.jpg',
-  imgOut: 'https://foodhubbie-assets.web.app/images/status/out.jpg',
-  imgDelivered: 'https://foodhubbie-assets.web.app/images/status/delivered.jpg',
+  imgConfirmed: 'https://foodhubbie-assets.web.app/bot/imgConfirmed.jpg',
+  imgReady: 'https://foodhubbie-assets.web.app/bot/imgReady.jpg',
+  imgOut: 'https://foodhubbie-assets.web.app/bot/imgOut.jpg',
+  imgDelivered: 'https://foodhubbie-assets.web.app/bot/imgDelivered.jpg',
 };
 
 const templates = {

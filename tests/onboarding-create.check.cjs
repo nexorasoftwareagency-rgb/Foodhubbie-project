@@ -39,6 +39,7 @@ const read = (p) => fs.readFileSync(path.isAbsolute(p) ? p : path.join(ROOT, p),
 // pre-fix code.
 const RULES_FILE = process.env.RULES_FILE || 'database.rules.json';
 const WIZARD_FILE = process.env.WIZARD_FILE || 'SupremeAdmin/js/features/restaurant-onboarding.js';
+const SEED_FILE = process.env.SEED_FILE || 'tools/seed-templates.cjs';
 
 let pass = 0;
 const ok = (label, cond, detail) => {
@@ -127,8 +128,28 @@ ok(
 // ---- premise -------------------------------------------------------------
 // Template defaults must keep shipping https images, or the split above moves
 // nothing (doc 39, section 2).
-const seed = read('tools/seed-templates.cjs');
+const seed = read(SEED_FILE);
 ok('template defaults still ship https status images', /imgConfirmed:\s*'https:\/\//.test(seed));
+
+// …and "https" is not the rule. The rule is that every default image URL
+// points at a file that EXISTS in the publish root of the asset host
+// (repo-root assets/ -> foodhubbie-assets.web.app). The defaults used to
+// point at /images/status/*.jpg - a path that has never existed in that
+// folder - so every new restaurant inherited five broken WhatsApp image
+// links. This asserts the URL resolves to a real file, not its spelling.
+const ASSET_HOST = 'https://foodhubbie-assets.web.app/';
+const assetDefaults = [...seed.matchAll(/img[A-Za-z]+:\s*'(https:\/\/[^']+)'/g)].map((m) => m[1]);
+ok('the template ships at least one status-image default', assetDefaults.length >= 4);
+let assetDefaultsResolve = true;
+for (const url of assetDefaults) {
+  if (!url.startsWith(ASSET_HOST)) continue;
+  const rel = url.slice(ASSET_HOST.length).split('?')[0];
+  const file = path.join(ROOT, 'assets', rel);
+  const exists = fs.existsSync(file);
+  ok('template default image resolves to a published file: ' + url, exists);
+  if (!exists) assetDefaultsResolve = false;
+}
+ok('every template default image URL points at a file that exists in assets/', assetDefaultsResolve);
 
 // The bot's read path is the whole premise of check 3 — pin it.
 const bot = read('bot/index.js');
