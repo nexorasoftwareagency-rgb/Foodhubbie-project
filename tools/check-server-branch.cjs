@@ -85,8 +85,23 @@ for (const [label, ref] of [['main', MAIN], ['server', SERVER]]) {
 const mainSha = git('rev-parse', '--short=7', MAIN);
 const serverSha = git('rev-parse', '--short=7', SERVER);
 
+// A SHALLOW clone cannot prove ancestry: `merge-base --is-ancestor` cannot
+// walk a grafted history, so it answers "no" for a branch that really IS an
+// ancestor. Reporting that as "diverged" states a falsehood - and it did:
+// actions/checkout is depth 1, so this guard only ever passed while server
+// and main pointed at the SAME commit. A guard must never assert something
+// it cannot know, so the shallow case is named explicitly and fails closed.
+let shallow = false;
+try {
+  shallow = git('rev-parse', '--is-shallow-repository') === 'true';
+} catch {
+  shallow = false;
+}
+
 // 1. One-way invariant.
-if (isAncestor(SERVER, MAIN)) {
+if (shallow) {
+  fail(`${SERVER} and ${MAIN} cannot be compared in a SHALLOW clone - deepen the history first: git fetch --no-tags --unshallow origin. (A shallow repo cannot prove ancestry; "diverged" would be a guess.)`);
+} else if (isAncestor(SERVER, MAIN)) {
   pass(`${SERVER} (${serverSha}) is an ancestor of ${MAIN} (${mainSha})`);
 } else if (isAncestor(MAIN, SERVER)) {
   fail(`${SERVER} is AHEAD of ${MAIN} — promote main first: git push origin main:server`);

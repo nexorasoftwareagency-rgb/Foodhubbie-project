@@ -229,9 +229,21 @@ jobs:
 
       - name: Server branch invariant (server is an ancestor of main)
         run: |
-          git fetch --no-tags origin \
-            +refs/heads/main:refs/remotes/origin/main \
-            +refs/heads/server:refs/remotes/origin/server
+          # actions/checkout is a SHALLOW clone (depth 1). The guard proves
+          # ancestry with `merge-base --is-ancestor`, which cannot walk a
+          # grafted history: it reports a FALSE "diverged" whenever server
+          # and main are more than one commit apart. (The step only passed
+          # while the two branches pointed at the SAME commit.) Deepen the
+          # history first so the guard has the facts.
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch --no-tags --unshallow origin \
+              +refs/heads/main:refs/remotes/origin/main \
+              +refs/heads/server:refs/remotes/origin/server
+          else
+            git fetch --no-tags origin \
+              +refs/heads/main:refs/remotes/origin/main \
+              +refs/heads/server:refs/remotes/origin/server
+          fi
           node tools/check-server-branch.cjs
 
       - name: Install bot dependencies
