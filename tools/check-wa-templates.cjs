@@ -5,18 +5,22 @@
 //   4. text parity - the Baileys plain-text message equals the approved body
 //
 // Usage (repo root): node tools/check-wa-templates.cjs [path/to/index.js]
-// Needs Credentials/WA_PERMANENT_TOKEN_NEW.txt; reads it, never prints it.
+// Token: WA_PERMANENT_TOKEN from the environment (preferred), else
+// Credentials/WA_PERMANENT_TOKEN_NEW.txt; read, never printed.
 // Exit 1 if anything fails.
 const fs = require('fs');
 const https = require('https');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const WABA = '2589174454849821';
+// Old WABA 2589174454849821 was DELETED 2026-12-02; this is the live test WABA.
+const WABA = '2633598573747371';
 const SRC_PATH = process.argv[2] || path.join(ROOT, 'bot', 'index.js');
 const SRC = fs.readFileSync(SRC_PATH, 'utf8').split('\n');
 const SRC_TEXT = SRC.join('\n');
-const TOKEN = fs.readFileSync(path.join(ROOT, 'Credentials', 'WA_PERMANENT_TOKEN_NEW.txt'), 'utf8').trim();
+const TOKEN =
+  (process.env.WA_PERMANENT_TOKEN || '').trim() ||
+  fs.readFileSync(path.join(ROOT, 'Credentials', 'WA_PERMANENT_TOKEN_NEW.txt'), 'utf8').trim();
 
 const SEN = (n) => `\u0001${n}\u0002`;
 const VIS = (s) => s.replace(/\u0001(\d+)\u0002/g, '«$1»');
@@ -106,7 +110,7 @@ function get(url) {
 }
 
 (async () => {
-  const url = `https://graph.facebook.com/v20.0/${WABA}/message_templates?fields=name,status,category,language,components&limit=100&access_token=${TOKEN}`;
+  const url = `https://graph.facebook.com/v21.0/${WABA}/message_templates?fields=name,status,category,language,components&limit=100&access_token=${TOKEN}`;
   const { data, error } = await get(url);
   if (error) throw new Error(`Graph: ${error.message}`);
 

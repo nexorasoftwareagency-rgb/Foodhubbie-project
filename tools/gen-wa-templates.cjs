@@ -1,11 +1,16 @@
 // Generates docs/whatsapp-templates.md from the live WABA (Meta = source of truth).
 // Usage (from repo root): node tools/gen-wa-templates.cjs
+// Token: WA_PERMANENT_TOKEN from the environment (preferred), else
+// Credentials/WA_PERMANENT_TOKEN_NEW.txt.
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
 
-const WABA = '2589174454849821';
-const TOKEN = fs.readFileSync(path.join(__dirname, '..', 'Credentials', 'WA_PERMANENT_TOKEN_NEW.txt'), 'utf8').trim();
+// Old WABA 2589174454849821 was DELETED 2026-12-02; this is the live test WABA.
+const WABA = '2633598573747371';
+const TOKEN =
+  (process.env.WA_PERMANENT_TOKEN || '').trim() ||
+  fs.readFileSync(path.join(__dirname, '..', 'Credentials', 'WA_PERMANENT_TOKEN_NEW.txt'), 'utf8').trim();
 const OUT = path.join(__dirname, '..', 'docs', 'whatsapp-templates.md');
 
 const USED = {
@@ -39,7 +44,7 @@ const paramsOf = (t) => new Set(bodyOf(t).match(/\{\{\d+\}\}/g) || []).size;
 const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 (async () => {
-  const url = `https://graph.facebook.com/v20.0/${WABA}/message_templates?fields=name,status,category,language,components&limit=100&access_token=${TOKEN}`;
+  const url = `https://graph.facebook.com/v21.0/${WABA}/message_templates?fields=name,status,category,language,components&limit=100&access_token=${TOKEN}`;
   const { data, error } = await get(url);
   if (error) throw new Error(error.message);
 

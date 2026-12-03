@@ -1,45 +1,143 @@
 {
-  "waba": "2589174454849821",
+  "waba": "2633598573747371",
   "bid": "roshani-pizza",
   "oid": "pizza",
   "orderUrl": "https://menu.foodhubbie.in/?b=roshani-pizza&o=pizza",
-  "appliedAt": "2026-11-08T13:07:48.372Z",
+  "catalogSize": 19,
+  "appliedAt": "2026-12-03T03:45:08.395Z",
   "results": [
     {
       "name": "promo_cta_flash",
       "action": "create",
       "status": "PENDING",
-      "id": "2273845836798233"
+      "id": "1690101046119922",
+      "category": "MARKETING"
     },
     {
       "name": "promo_cta_cart",
       "action": "create",
       "status": "PENDING",
-      "id": "1068514262861641"
+      "id": "2288485951712596",
+      "category": "MARKETING"
     },
     {
       "name": "promo_cta_winback",
       "action": "create",
       "status": "PENDING",
-      "id": "1650508653198204"
+      "id": "1957550222272973",
+      "category": "MARKETING"
     },
     {
       "name": "promo_cta_birthday",
       "action": "create",
       "status": "PENDING",
-      "id": "4554298738157779"
+      "id": "1598157215663797",
+      "category": "MARKETING"
     },
     {
       "name": "promo_cta_weekend",
       "action": "create",
       "status": "PENDING",
-      "id": "4603297203290916"
+      "id": "1193866969661193",
+      "category": "MARKETING"
     },
     {
       "name": "promo_cta_newitem",
       "action": "create",
       "status": "PENDING",
-      "id": "1431748892005553"
+      "id": "1028550629578956",
+      "category": "MARKETING"
+    },
+    {
+      "name": "order_placed",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1154378577404744",
+      "category": "UTILITY"
+    },
+    {
+      "name": "order_confirmed_dinein",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1929186894559598",
+      "category": "UTILITY"
+    },
+    {
+      "name": "order_confirmed_delivery_v2",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1107060312381841",
+      "category": "UTILITY"
+    },
+    {
+      "name": "order_ready_v3",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1164283239318312",
+      "category": "UTILITY"
+    },
+    {
+      "name": "order_delivered_v3",
+      "action": "create",
+      "status": "PENDING",
+      "id": "2456933964715820",
+      "category": "UTILITY"
+    },
+    {
+      "name": "order_cancelled",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1960265191958252",
+      "category": "UTILITY"
+    },
+    {
+      "name": "rider_assigned",
+      "action": "create",
+      "status": "PENDING",
+      "id": "4658029614411560",
+      "category": "UTILITY"
+    },
+    {
+      "name": "greeting_welcome",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1366329812175256",
+      "category": "MARKETING"
+    },
+    {
+      "name": "proactive_promo",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1536366291874332",
+      "category": "MARKETING"
+    },
+    {
+      "name": "promo_hinglish_offer",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1718231869738739",
+      "category": "MARKETING"
+    },
+    {
+      "name": "promo_hinglish_discount",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1943691079743932",
+      "category": "MARKETING"
+    },
+    {
+      "name": "promo_hinglish_festive",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1875248156820254",
+      "category": "MARKETING"
+    },
+    {
+      "name": "promo_hinglish_winback",
+      "action": "create",
+      "status": "PENDING",
+      "id": "1742997837156387",
+      "category": "MARKETING"
     }
   ]
 }
