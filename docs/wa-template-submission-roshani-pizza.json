@@ -139,5 +139,36 @@
       "id": "1742997837156387",
       "category": "MARKETING"
     }
-  ]
+  ],
+  "review": {
+    "checkedAt": "2026-12-03T17:13:15.011Z",
+    "counts": {
+      "APPROVED": 0,
+      "PENDING": 19,
+      "REJECTED": 0,
+      "OTHER": 0
+    },
+    "statuses": {
+      "promo_cta_flash": "PENDING",
+      "promo_cta_cart": "PENDING",
+      "promo_cta_winback": "PENDING",
+      "promo_cta_birthday": "PENDING",
+      "promo_cta_weekend": "PENDING",
+      "promo_cta_newitem": "PENDING",
+      "order_placed": "PENDING",
+      "order_confirmed_dinein": "PENDING",
+      "order_confirmed_delivery_v2": "PENDING",
+      "order_ready_v3": "PENDING",
+      "order_delivered_v3": "PENDING",
+      "order_cancelled": "PENDING",
+      "rider_assigned": "PENDING",
+      "greeting_welcome": "PENDING",
+      "proactive_promo": "PENDING",
+      "promo_hinglish_offer": "PENDING",
+      "promo_hinglish_discount": "PENDING",
+      "promo_hinglish_festive": "PENDING",
+      "promo_hinglish_winback": "PENDING"
+    },
+    "changed": []
+  }
 }
