@@ -37,6 +37,11 @@ const ROOT = path.join(__dirname, '..');
 const ciPath = () => process.env.CI_FILE || path.join(ROOT, '.github', 'workflows', 'ci.yml');
 const legacyPath = () => process.env.LEGACY_FILE || path.join(ROOT, '.github', 'workflows', 'ci-cd.yml');
 const firebasePath = () => process.env.FIREBASE_FILE || path.join(ROOT, 'firebase.json');
+// the Service Worker sources live OUTSIDE the hosting dirs (Admin/sw.js,
+// menu/sw.js, rider-app/public/sw.js), so their root is overridable too - the
+// self-test must be able to hand the guard a MUTATED copy without touching
+// the real ones.
+const swRoot = () => process.env.SW_ROOT || ROOT;
 
 let pass = 0;
 let fail = 0;
@@ -140,6 +145,37 @@ function run() {
   // 6) the customer app is covered (the surface that silently went manual)
   if (sites.includes('menu') && ci.some((j) => j.targets.includes('menu'))) ok('the customer app (menu) is published by CI');
   else bad('the customer app (menu) is NOT published by CI');
+
+  // 7) a published site's stamp must stay OBSERVABLE.
+  //    Now that CI publishes every site on every push, the version.json stamp
+  //    changes constantly, and the cross-site "Update app" popup
+  //    (shared/app-update.js) is the only thing that tells a user their
+  //    cached shell is stale. If a site's Service Worker caches
+  //    /version.json, the popup compares against a stale stamp and never
+  //    fires - and a returning user silently runs the old app for ever.
+  //    The Admin SW already had this tripwire; the customer app and the
+  //    rider app did not.
+  const SW_SOURCES = {
+    admin: 'Admin/sw.js',
+    menu: 'menu/sw.js',
+    rider: 'rider-app/public/sw.js',
+  };
+  let swCovered = 0;
+  for (const [site, rel] of Object.entries(SW_SOURCES)) {
+    const abs = path.join(swRoot(), rel);
+    if (!fs.existsSync(abs)) { bad('the ' + site + ' Service Worker source (' + rel + ') is missing'); continue; }
+    swCovered++;
+    const sw = fs.readFileSync(abs, 'utf8');
+    const precache = (sw.match(/ASSETS(?:_TO_CACHE)?\s*=\s*\[([\s\S]*?)\]/) || [])[1] || '';
+    if (/version\.json/.test(precache)) {
+      bad('the ' + site + ' Service Worker precaches version.json - the Update-app prompt would never fire');
+    } else if (!/endsWith\(\s*['"]\/version\.json['"]\s*\)/.test(sw)) {
+      bad('the ' + site + ' Service Worker has no explicit /version.json bypass - a stale stamp would hide the Update-app prompt');
+    } else {
+      ok('the ' + site + ' Service Worker never caches version.json (the Update-app prompt stays honest)');
+    }
+  }
+  if (swCovered < 3) bad('only ' + swCovered + ' Service Worker(s) were checked - the map has gone stale');
 }
 
 // ── self-test: the guard must fail on the shapes it exists to catch ───────
@@ -195,7 +231,35 @@ function selfTest() {
     },
   ];
 
-  const savedEnv = { CI_FILE: process.env.CI_FILE, LEGACY_FILE: process.env.LEGACY_FILE, FIREBASE_FILE: process.env.FIREBASE_FILE };
+  // A mutated copy of the Service Workers: the customer app's SW caching
+  // /version.json is the regression this check exists to catch (it would
+  // silently freeze every returning user's app shell).
+  const swTmp = path.join(tmp, 'sw');
+  const SW_SOURCES = {
+    admin: 'Admin/sw.js',
+    menu: 'menu/sw.js',
+    rider: 'rider-app/public/sw.js',
+  };
+  for (const rel of Object.values(SW_SOURCES)) {
+    const dest = path.join(swTmp, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, rel), dest);
+  }
+  const menuSw = path.join(swTmp, SW_SOURCES.menu);
+  const menuSwReal = fs.readFileSync(menuSw, 'utf8');
+  fs.writeFileSync(menuSw, menuSwReal.replace(
+    "if (new URL(event.request.url).pathname.endsWith('/version.json')) return; // deploy watcher: never cache",
+    "// (mutation) the customer app now caches its stamp"
+  ), 'utf8');
+  cases.push({
+    name: "the customer app's Service Worker caches version.json",
+    ci: real,
+    legacy: realLegacy,
+    sw: swTmp,
+    wantFail: true,
+  });
+
+  const savedEnv = { CI_FILE: process.env.CI_FILE, LEGACY_FILE: process.env.LEGACY_FILE, FIREBASE_FILE: process.env.FIREBASE_FILE, SW_ROOT: process.env.SW_ROOT };
   try {
     for (const c of cases) {
       // the mutations happen in a TEMP COPY - the real publish workflow is
@@ -206,6 +270,7 @@ function selfTest() {
       process.env.CI_FILE = ciCopy;
       process.env.LEGACY_FILE = legacyCopy;
       process.env.FIREBASE_FILE = fbCopy;
+      if (c.sw) process.env.SW_ROOT = c.sw; else delete process.env.SW_ROOT;
 
       const out = [];
       const origLog = console.log, origErr = console.error;
@@ -225,12 +290,16 @@ function selfTest() {
     if (savedEnv.CI_FILE === undefined) delete process.env.CI_FILE; else process.env.CI_FILE = savedEnv.CI_FILE;
     if (savedEnv.LEGACY_FILE === undefined) delete process.env.LEGACY_FILE; else process.env.LEGACY_FILE = savedEnv.LEGACY_FILE;
     if (savedEnv.FIREBASE_FILE === undefined) delete process.env.FIREBASE_FILE; else process.env.FIREBASE_FILE = savedEnv.FIREBASE_FILE;
+    if (savedEnv.SW_ROOT === undefined) delete process.env.SW_ROOT; else process.env.SW_ROOT = savedEnv.SW_ROOT;
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* best effort */ }
   }
   // the REAL files must be untouched
   if (fs.readFileSync(ciPath(), 'utf8') === real && fs.readFileSync(legacyPath(), 'utf8') === realLegacy && fs.readFileSync(firebasePath(), 'utf8') === realFb) {
     ok('self-test: the real workflow files were never modified');
   } else bad('self-test: a real workflow file was left modified');
+  if (fs.readFileSync(path.join(ROOT, SW_SOURCES.menu), 'utf8') === menuSwReal) {
+    ok('self-test: the real Service Worker was never modified');
+  } else bad('self-test: a real Service Worker was left modified');
 }
 
 if (process.argv.includes('--self-test')) {
