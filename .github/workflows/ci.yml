@@ -79,6 +79,19 @@ jobs:
       - name: Admin mobile-legibility guard (12px type floor, no 100vw, phone overflow)
         run: node tests/admin-mobile-legibility.check.cjs
 
+      # The phone-coverage sweep itself needs the two LOCAL shells, so it is not
+      # a CI step - but its RULE is. The self-test runs on a synthetic page:
+      # a control under a fixed bar is skipped only when it can be scrolled
+      # clear of it, and a control TRAPPED under that bar is still a defect.
+      # On 2026-12-04 the rule reported the Admin Reports tab's "Send to Admin"
+      # export banner as painted over when a sweep of every scroll position put
+      # all 66px of it clear of the nav - and the FIRST version of that sweep
+      # still reported it, because the Admin shell scrolls SMOOTHLY (a
+      # scrollTop assignment animates, so the rect has not moved when the sweep
+      # reads it). The self-test's third case is that regression.
+      - name: Phone-coverage rule self-test (a fixed bar is a defect only when the control cannot scroll clear)
+        run: npm run test:phone-coverage-rule
+
       - name: Web-push support guard (a browser that cannot push never reaches the SDK)
         run: node tests/fcm-support.check.cjs
 
