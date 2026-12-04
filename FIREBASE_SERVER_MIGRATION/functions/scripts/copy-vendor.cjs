@@ -86,6 +86,12 @@ const FILES = [
     // spent token that the Admin card says it is respecting.
     'bot/promotions-rules.js',
     'bot/promotions-engine.js',
+    // Batch 23s: the WhatsApp provisioning routes. `whatsapp-graph.js` is the
+    // repo's only Graph wrapper for WABA/number/template management — the
+    // cloud port must resolve WABAs and lowercase template status/category
+    // exactly like the control API did, or the Admin promo-shell picker
+    // silently falls back to its hardcoded options again.
+    'bot-control-api/whatsapp-graph.js',
 ];
 
 // Module-type markers. `functions/package.json` has no "type", so a .js file is
@@ -205,6 +211,23 @@ function verifyLoad() {
         if (!idxWallet || idxWallet.orderFees !== 10 || idxWallet.used !== 12 || idxWallet.balance !== 1988) {
             problems.push('computeWalletFromIndex is not the shared wallet math: ' + JSON.stringify(idxWallet));
         }
+    }
+
+    // Batch 23s: the WhatsApp Graph wrapper. Every number/template helper must
+    // exist (a stale copy would 500 the provisioning routes with
+    // "x is not a function") and `listTemplates` must lowercase status/category
+    // — the Admin promo-shell picker compares lowercase and silently falls back
+    // to its hardcoded options if this drifts.
+    const waGraph = require(abs('bot-control-api/whatsapp-graph.js'));
+    for (const fn of ['listWabas', 'listNumbers', 'addNumber', 'requestCode', 'verifyCode',
+        'registerNumber', 'deregisterNumber', 'subscribeApps', 'listTemplates', 'createTemplate']) {
+        if (typeof waGraph[fn] !== 'function') {
+            problems.push(`bot-control-api/whatsapp-graph.js is missing ${fn}`);
+        }
+    }
+    const lowerTpl = waGraph.listTemplates && waGraph.listTemplates.toString().includes('toLowerCase');
+    if (waGraph.listTemplates && !lowerTpl) {
+        problems.push('whatsapp-graph.listTemplates no longer lowercases status/category');
     }
 
     const stub = finalizerMod.createOrderFinalizer({

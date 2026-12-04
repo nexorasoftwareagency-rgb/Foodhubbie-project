@@ -37,7 +37,7 @@ export async function loadWaTemplates(bid, oid) {
     waLibrary = library;
     const token = await firebase.auth().currentUser.getIdToken();
     if (window.TUNNEL_READY) await window.TUNNEL_READY;
-    const res = await fetch(`${window.TUNNEL_URL}/api/whatsapp/templates/${bid}/${oid}`, {
+    const res = await fetch(`${window.WHATSAPP_API_URL || window.TUNNEL_URL}/api/whatsapp/templates/${bid}/${oid}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const existing = new Set();

@@ -397,7 +397,10 @@ registerAction('install-wa-template', async (btn) => {
   if (!ok) return;
   try {
     const token = await firebase.auth().currentUser.getIdToken();
-    const res = await fetch(`${TUNNEL_URL}/api/whatsapp/templates/${currentBid}/${currentOid}`, {
+    // Batch 23s: template install runs in the `tenantWhatsapp` Cloud Function.
+    if (window.TUNNEL_READY) await window.TUNNEL_READY;
+    const base = window.WHATSAPP_API_URL || TUNNEL_URL;
+    const res = await fetch(`${base}/api/whatsapp/templates/${currentBid}/${currentOid}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, category, language, body: btn.dataset.body || '', variables: (waLibrary[key] || {}).variables || {} }),

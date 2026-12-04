@@ -22,11 +22,14 @@ const FIREBASE_CONFIG = {
 // it server-side). Keep in sync with /var/www/foodhubbie/.last-tunnel-url.
 let TUNNEL_URL = 'https://photos-whenever-specifics-internationally.trycloudflare.com';
 window.TUNNEL_URL = TUNNEL_URL;
-// Per-route override (batch 23d-3). The onboarding/password routes now live in
-// a Cloud Function; until `config/adminUrl` is read they fall back to the same
-// control API as everything else. WhatsApp/bot routes keep using TUNNEL_URL.
-let ADMIN_API_URL = TUNNEL_URL;
+// Per-route overrides. Each one points at the Cloud Function that now owns that
+// route group and falls back to the control API until its `config/*Url` key is
+// read — so deleting a function restores the old behaviour with no client
+// deploy. Bot provisioning routes (`/api/bot/*`) still use TUNNEL_URL.
+let ADMIN_API_URL = TUNNEL_URL;      // batch 23d-3 — onboarding / password
 window.ADMIN_API_URL = ADMIN_API_URL;
+let WHATSAPP_API_URL = TUNNEL_URL;   // batch 23s — /api/whatsapp/*
+window.WHATSAPP_API_URL = WHATSAPP_API_URL;
 
 firebase.initializeApp(FIREBASE_CONFIG);
 
@@ -41,21 +44,29 @@ firebase.initializeApp(FIREBASE_CONFIG);
 const resolveTunnelUrl = () => Promise.all([
   firebase.database().ref('config/tunnelUrl').once('value'),
   firebase.database().ref('config/adminUrl').once('value').catch(() => null),
+  firebase.database().ref('config/whatsappUrl').once('value').catch(() => null),
 ])
-  .then(([snap, adminSnap]) => {
+  .then(([snap, adminSnap, waSnap]) => {
     const url = snap.val();
     if (url && typeof url === 'string' && url.startsWith('https://')) {
       TUNNEL_URL = url;
       window.TUNNEL_URL = url;
-      // Only the routes that actually moved use the admin override; anything
-      // still on the control API must keep hitting TUNNEL_URL.
+      // Only the routes that actually moved use an override; anything still on
+      // the control API must keep hitting TUNNEL_URL.
       ADMIN_API_URL = url;
       window.ADMIN_API_URL = url;
+      WHATSAPP_API_URL = url;
+      window.WHATSAPP_API_URL = url;
     }
     const adminUrl = adminSnap && adminSnap.val();
     if (adminUrl && typeof adminUrl === 'string' && adminUrl.startsWith('https://')) {
       ADMIN_API_URL = adminUrl;
       window.ADMIN_API_URL = adminUrl;
+    }
+    const waUrl = waSnap && waSnap.val();
+    if (waUrl && typeof waUrl === 'string' && waUrl.startsWith('https://')) {
+      WHATSAPP_API_URL = waUrl;
+      window.WHATSAPP_API_URL = waUrl;
     }
     return TUNNEL_URL;
   })

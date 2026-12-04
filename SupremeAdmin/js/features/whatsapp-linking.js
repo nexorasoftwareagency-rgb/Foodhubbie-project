@@ -105,7 +105,10 @@ async function handleFbResponse(response, bid, oid, onComplete) {
   // server doesn't have to guess them.
   try {
     const token = await firebase.auth().currentUser.getIdToken();
-    const res = await fetch(`${TUNNEL_URL}/api/whatsapp/exchange`, {
+    // Batch 23s: the exchange runs in the `tenantWhatsapp` Cloud Function.
+    if (window.TUNNEL_READY) await window.TUNNEL_READY;
+    const base = window.WHATSAPP_API_URL || TUNNEL_URL;
+    const res = await fetch(`${base}/api/whatsapp/exchange`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({

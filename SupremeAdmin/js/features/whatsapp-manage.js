@@ -23,7 +23,13 @@ const VIEW_STEPS = {
 
 async function api(path, { method = 'GET', body } = {}) {
   const token = await firebase.auth().currentUser.getIdToken();
-  const res = await fetch(`${TUNNEL_URL}/api${path}`, {
+  // Batch 23s: /api/whatsapp/* lives in the `tenantWhatsapp` Cloud Function.
+  // Wait for the URL bootstrap so the first render cannot race the fallback
+  // host, then prefer the function base (TUNNEL_URL until config/whatsappUrl
+  // is written, so deleting the function changes nothing).
+  if (window.TUNNEL_READY) await window.TUNNEL_READY;
+  const base = window.WHATSAPP_API_URL || TUNNEL_URL;
+  const res = await fetch(`${base}/api${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),

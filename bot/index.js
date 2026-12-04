@@ -1594,7 +1594,7 @@ async function handleOrderStatusUpdate(sock, id, order, isNew = false) {
                             { type: "text", text: order.tableNo ? `🪑 *Table No:* ${order.tableNo}\n` : '' }
                         ]
                     }];
-                    msg = `🏪 *WELCOME TO ${(order.outlet || '').toUpperCase() || 'OUR RESTAURANT'}!* ✨\n━━━━━━━━━━━━━━━━━━━━━━━━━━\nYour counter order has been *CONFIRMED*! 🎊\n🆔 *Order ID:* #${formatOrderId(order.orderId || id)}\n👤 *Customer:* ${order.customerName || 'Guest'}\n${order.tableNo ? `🪑 *Table No:* ${order.tableNo}\n` : ''}━━━━━━━━━━━━━━━━━━━━━━━━━━\nYour delicious meal is being prepared right now! 👨‍🍳🔥\n_Thank you for dining with us!_ 🙏`;
+                    msg = `🏪 *WELCOME TO ${(order.outlet || '').toUpperCase() || 'OUR RESTAURANT'}!* ✨\n━━━━━━━━━━━━━━━━━━━━━━━━\nYour counter order has been *CONFIRMED*! 🎊\n🆔 *Order ID:* #${formatOrderId(order.orderId || id)}\n👤 *Customer:* ${order.customerName || 'Guest'}\n${order.tableNo ? `🪑 *Table No:* ${order.tableNo}\n` : ''}━━━━━━━━━━━━━━━━━━━━━━━━━━\nYour delicious meal is being prepared right now! 👨‍🍳🔥\n_Thank you for dining with us!_ 🙏`;
                 } else {
                     templateName = "order_confirmed_delivery_v2";
                     templateComponents = [{
@@ -1677,7 +1677,7 @@ async function handleOrderStatusUpdate(sock, id, order, isNew = false) {
                         { type: "text", text: getFunnyFoodJoke() }
                     ]
                 }];
-                msg = `✅ *${isDineIn ? 'SERVED' : 'DELIVERED'} SUCCESSFULLY!* 🏪❤️\n━━━━━━━━━━━━━━━━━━━━\n🆔 *Order ID:* #${formatOrderId(order.orderId || id)}\n🤝 *Payment:* ${order.paymentMethod || 'COD'}\n💵 *Total Paid:* ₹${order.total || 0}\n━━━━━━━━━━━━━━━━━━━━\n*Enjoy your meal!* 😋\n${getFunnyFoodJoke()} ❤️`;
+                msg = `✅ *${isDineIn ? 'SERVED' : 'DELIVERED'} SUCCESSFULLY!* 🏪❤️\n━━━━━━━━━━━━━━━━━━━━\n🆔 *Order ID:* #${formatOrderId(order.orderId || id)}\n🤝 *Payment:* ${order.paymentMethod || 'COD'}\n💵 *Total Paid:* ₹${order.total || 0}\n━━━━━━━━━━━━━━━━━\n*Enjoy your meal!* 😋\n${getFunnyFoodJoke()} ❤️`;
                 img = botSettings.imgDeliveredPng || botSettings.imgDelivered || fallbackImg;
             } else if (statusLower === "cancelled") {
                 templateName = "order_cancelled";

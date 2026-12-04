@@ -356,7 +356,20 @@ showToast('Template loaded — customize before launching', 'success');
 });
 }
 
-async function _notifyBase() {
+/** Base URL for the WhatsApp provisioning routes. Batch 23s moved them to the
+ *  `tenantWhatsapp` Cloud Function (`config/whatsappUrl`); `config/tunnelUrl`
+ *  (the dead control API) stays as the fallback so deleting the function
+ *  restores the old behaviour. */
+async function _waBase() {
+  if (window.WHATSAPP_API_URL) return window.WHATSAPP_API_URL;
+  try {
+    const snap = await get(ref(db, 'config/whatsappUrl'));
+    const url = snap.val();
+    if (typeof url === 'string' && url.startsWith('https://')) {
+      window.WHATSAPP_API_URL = url;
+      return url;
+    }
+  } catch { /* fall through to the tunnel base */ }
   if (window.TUNNEL_URL) return window.TUNNEL_URL;
   try {
     const snap = await get(ref(db, 'config/tunnelUrl'));
@@ -420,7 +433,7 @@ export async function loadApprovedWaTemplates(bid, oid, targetSelect) {
       showToast('Not authenticated — templates unavailable', 'warning');
       return;
     }
-    const base = await _notifyBase();
+    const base = await _waBase();
     if (!base) {
       showToast('Meta API endpoint not configured — using fallback templates', 'warning');
       return;

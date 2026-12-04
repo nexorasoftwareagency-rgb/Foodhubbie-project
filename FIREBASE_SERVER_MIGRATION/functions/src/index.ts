@@ -25,6 +25,12 @@ export { tenantNotify } from './api/tenantNotify';
 // approve-onboarding (creates the tenant from a signup) and update-password.
 // Pure cloud (Auth admin + RTDB), no pm2/socket. Wired by `config/adminUrl`.
 export { tenantOnboarding } from './api/tenantOnboarding';
+// Batch 23s: the WhatsApp provisioning group (`/api/whatsapp/*`) that used to
+// live only on EC2 — WABA/number listing, verification + registration, Embedded
+// Signup code exchange and template management. Pure cloud (verified Supreme
+// token → Graph), so per-restaurant number linking works with the box down.
+// Wired by `config/whatsappUrl`.
+export { tenantWhatsapp } from './api/tenantWhatsapp';
 
 // Task Queue Functions (Async Processing)
 export { processInboundMessage } from './taskqueue/processInboundMessage';
