@@ -78,7 +78,9 @@ export function renderBotUsage(usage, transport) {
       <div style="display:flex;align-items:flex-end;gap:4px;height:90px;padding:6px 0;border-bottom:1px solid var(--glass-border,#2a2f3a)">${barChartHtml}</div>
 
       <div style="margin-top:12px;font-size:11.5px;color:var(--text-tertiary);line-height:1.6">
-        Baileys soft limit: 500 messages/day · Threshold: <span style="color:#f59e0b">400</span>/<span style="color:#ef4444">500</span> · Transport: <span class="mono">${escapeHtml(transport === 'meta' ? 'Official API' : 'WhatsApp Web')}</span>
+        ${transport === 'meta'
+          ? 'Transport: <span class="mono">Official Cloud API</span> · Messaging limit and today\'s count are in the quota card above.'
+          : 'Baileys soft limit: 500 messages/day · Threshold: <span style="color:#f59e0b">400</span>/<span style="color:#ef4444">500</span> · Transport: <span class="mono">WhatsApp Web</span>'}
       </div>
     </div>`;
 }

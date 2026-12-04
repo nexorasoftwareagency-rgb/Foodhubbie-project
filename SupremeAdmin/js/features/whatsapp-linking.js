@@ -29,6 +29,12 @@ const META_CONFIG_ID = '1089451087291012';        // WhatsApp Embedded Signup co
 // reads it at exchange time.
 let signupCapture = null; // { wabaId, phoneNumberId, settled: boolean, cancelled: boolean }
 
+// Facebook JS SDK load state. These were referenced but never declared, and an
+// ES module is strict mode, so every click threw
+// `ReferenceError: fbSdkLoaded is not defined` before FB.login could open.
+let fbSdkLoaded = false;
+let fbSdkLoadingPromise = null;
+
 function handleEmbeddedSignupMessage(event) {
   // Only accept messages from Facebook's domain.
   if (!event.origin || !event.origin.includes('facebook.com')) return;
