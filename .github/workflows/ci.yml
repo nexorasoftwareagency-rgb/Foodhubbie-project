@@ -216,6 +216,9 @@ jobs:
       - name: Coexistence echo guard (Business App replies reach the chat thread, never the inbox)
         run: node tests/coexistence-echo.check.cjs
 
+      - name: WhatsApp self-connect guard (tenant token precedence, per-call Graph token, roles, CSP)
+        run: node tests/whatsapp-self-connect.check.cjs
+
       - name: RTDB egress guard (no whole-businesses-tree reads in new functions)
         run: node tests/egress-guard.check.cjs
 

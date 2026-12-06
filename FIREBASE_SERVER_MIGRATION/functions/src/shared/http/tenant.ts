@@ -16,11 +16,27 @@ export class HttpError extends Error {
 }
 
 /**
+ * Who a tenant-scoped route is acting for. `role` is the staff role string from
+ * `admins/{uid}` (lowercase, e.g. `owner`, `admin`, `manager`, `cashier`);
+ * `isSuper`/`isSupreme` are the platform flags and `isDemo` marks the public
+ * demo tenant so a route can hard-skip it.
+ */
+export interface TenantIdentity {
+  bid: string;
+  oid: string;
+  uid: string;
+  role: string;
+  isSuper: boolean;
+  isSupreme: boolean;
+  isDemo: boolean;
+}
+
+/**
  * `requireTenantAdmin`, unchanged in behaviour: token → `admins/{uid}` → outlet
  * → business (stored value first, then the canonical `outletIndex`, then the
  * legacy full-tree scan) → the outlet must really exist under that business.
  */
-export async function tenantFromToken(req: any): Promise<{ bid: string; oid: string; uid: string }> {
+export async function tenantFromToken(req: any): Promise<TenantIdentity> {
   const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) throw new HttpError(401, 'Missing bearer token');
@@ -52,7 +68,28 @@ export async function tenantFromToken(req: any): Promise<{ bid: string; oid: str
   const outletSnap = await db.ref(`businesses/${bid}/outlets/${row.outlet}`).get();
   if (!outletSnap.exists()) throw new HttpError(403, 'Outlet not found for this business');
 
-  return { bid, oid: row.outlet, uid: decoded.uid };
+  return {
+    bid,
+    oid: row.outlet,
+    uid: decoded.uid,
+    role: String(row.role || '').toLowerCase(),
+    isSuper: row.isSuper === true,
+    isSupreme: row.isSupreme === true,
+    isDemo: row.isDemo === true,
+  };
+}
+
+/**
+ * Owner / admin (and any platform super) may change a tenant's WhatsApp
+ * connection. Manager, cashier and waiter are read-only — they can see the
+ * status card but must never reconnect the restaurant's number.
+ */
+export function requireTenantManager(who: TenantIdentity): void {
+  if (who.isSuper || who.isSupreme) return;
+  const role = String(who.role || '').toLowerCase();
+  if (role !== 'owner' && role !== 'admin' && role !== 'super admin') {
+    throw new HttpError(403, 'Only the owner or an admin can connect WhatsApp');
+  }
 }
 
 /**

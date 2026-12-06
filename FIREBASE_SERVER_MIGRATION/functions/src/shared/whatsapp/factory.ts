@@ -20,8 +20,10 @@
  *   - the tenant, pinned from the AVENUE PATH (`businesses/{bid}/outlets/{oid}`
  *     of the message being handled), never from a reverse-index guess — the e2e
  *     business holds an outlet literally named `pizza`;
- *   - the per-tenant credentials from the outlet's own `whatsapp` node plus the
- *     platform system-user token.
+ *   - the per-tenant credentials: the outlet's own `whatsapp` node plus either
+ *     its `waAuth/{bid}/{oid}` token (Embedded Signup) or the platform
+ *     system-user token, resolved by `tenantCredentials` (§3.3 of the
+ *     self-connect plan).
  *
  * `WA_PERMANENT_TOKEN` is bound as an env var by the function's `secrets` list,
  * so no Secret Manager round-trip happens per message.
@@ -193,24 +195,81 @@ export function makeMetaTransport(o: MetaTransportOptions) {
   return sock;
 }
 
+export type TokenOwner = 'tenant' | 'platform';
+
+export interface TenantCredentials {
+  wa: any;
+  phoneNumberId: string;
+  accessToken: string;
+  /**
+   * `tenant` = the outlet's own Meta token from `waAuth/{bid}/{oid}` (set by
+   * Embedded Signup); `platform` = Foodhubbie's system-user token. Stored on
+   * the `whatsapp` node by P1 so the dashboard can say "test number, not yours".
+   */
+  tokenOwner: TokenOwner;
+}
+
+const CRED_CACHE_MS = 5 * 60_000;
+const credCache = new Map<string, { at: number; value: TenantCredentials }>();
+
 /**
- * Resolve ONE tenant's Cloud API credentials from its own `whatsapp` node.
- * Throws when the outlet has no number connected or the platform token is
- * missing — a half-configured tenant must never send from another's number.
+ * Resolve ONE tenant's Cloud API credentials.
+ *
+ * Precedence (plan §3.3): the outlet's own `waAuth/{bid}/{oid}.accessToken`
+ * first, then the platform `WA_PERMANENT_TOKEN`. `waAuth` is a ROOT node with
+ * no rules entry, so only the Admin SDK can read it — a tenant token inside
+ * `businesses` would be readable by every staff member (rules are OR'd; a
+ * deeper deny cannot override the parent grant).
+ *
+ * Throws when the outlet has no number connected or neither token exists — a
+ * half-configured tenant must never send from another's number.
  */
-async function tenantCredentials(bid: string, oid: string) {
+export async function tenantCredentials(
+  bid: string,
+  oid: string,
+  opts: { fresh?: boolean } = {},
+): Promise<TenantCredentials> {
+  const key = `${bid}/${oid}`;
+  const hit = credCache.get(key);
+  if (!opts.fresh && hit && Date.now() - hit.at < CRED_CACHE_MS) return hit.value;
+
   const db = getDB();
-  const waSnap = await db.ref(`businesses/${bid}/outlets/${oid}/whatsapp`).once('value');
+  const [waSnap, authSnap] = await Promise.all([
+    db.ref(`businesses/${bid}/outlets/${oid}/whatsapp`).once('value'),
+    // A missing waAuth is the normal platform-linked case, not an error.
+    db.ref(`waAuth/${bid}/${oid}`).once('value').catch(() => null),
+  ]);
   const wa = (waSnap && waSnap.val()) || {};
+  const auth = (authSnap && authSnap.val()) || {};
   const phoneNumberId = String(wa.phoneNumberId || '').trim();
-  const accessToken = String(process.env.WA_PERMANENT_TOKEN || '').trim();
+  const tenantToken = String(auth.accessToken || '').trim();
+  const accessToken = tenantToken || String(process.env.WA_PERMANENT_TOKEN || '').trim();
   if (!phoneNumberId) throw new Error(`whatsapp number not connected for ${bid}/${oid}`);
-  if (!accessToken) throw new Error('WA_PERMANENT_TOKEN is not set');
-  return { wa, phoneNumberId, accessToken };
+  if (!accessToken) throw new Error('No Meta access token available (waAuth and WA_PERMANENT_TOKEN are both empty)');
+
+  const value: TenantCredentials = {
+    wa,
+    phoneNumberId,
+    accessToken,
+    tokenOwner: tenantToken ? 'tenant' : 'platform',
+  };
+  credCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+/**
+ * Drop the 5-minute credential cache for one outlet. P1 calls this after a
+ * link, a token rotation or a disconnect so the very next send uses the new
+ * state instead of waiting out the TTL.
+ */
+export function invalidateTenantCredentials(bid: string, oid: string): void {
+  credCache.delete(`${bid}/${oid}`);
 }
 
 export interface TenantTransportOptions {
   log?: Log;
+  /** Bypass the 5-minute credential cache (P1 calls this right after a link). */
+  freshCredentials?: boolean;
 }
 
 /**
@@ -220,7 +279,9 @@ export interface TenantTransportOptions {
  */
 export async function makeTenantTransport(bid: string, oid: string, opts: TenantTransportOptions = {}) {
   const log: Log = opts.log || ((...a: any[]) => console.log(...a));
-  const { wa, phoneNumberId, accessToken } = await tenantCredentials(bid, oid);
+  const { wa, phoneNumberId, accessToken, tokenOwner } = await tenantCredentials(bid, oid, {
+    fresh: opts.freshCredentials,
+  });
   // Order alerts and daily reports are outbound WhatsApp messages; the bot's own
   // sock patch logs them into the Chat tab, so the cloud must too or an operator
   // sees a customer thread with none of the alerts that were actually sent.
@@ -235,6 +296,7 @@ export async function makeTenantTransport(bid: string, oid: string, opts: Tenant
       logChat: chatLog.logChatMessage,
     }),
     whatsapp: wa,
+    tokenOwner,
   };
 }
 
@@ -305,13 +367,15 @@ export function makeTenantChatLog(bid: string, oid: string, opts: { now?: () => 
 export interface InboundFlowOptions {
   log?: Log;
   now?: () => number;
+  /** Bypass the 5-minute credential cache (P1 calls this right after a link). */
+  freshCredentials?: boolean;
 }
 
 /**
  * Build the inbound flow for ONE tenant. Throws when the outlet has no WhatsApp
- * number connected (`whatsapp` node absent/incomplete) or the platform token is
- * missing — the caller drops the message and logs; a half-configured tenant must
- * never send from the wrong number.
+ * number connected (`whatsapp` node absent/incomplete) or neither the outlet's
+ * own token nor the platform token exists — the caller drops the message and
+ * logs; a half-configured tenant must never send from the wrong number.
  */
 export async function makeInboundFlow(bid: string, oid: string, opts: InboundFlowOptions = {}) {
   const db = getDB();
@@ -319,10 +383,10 @@ export async function makeInboundFlow(bid: string, oid: string, opts: InboundFlo
   const resolvePath = tenantPathResolver(bid, oid);
 
   const [creds, storeSnap] = await Promise.all([
-    tenantCredentials(bid, oid),
+    tenantCredentials(bid, oid, { fresh: opts.freshCredentials }),
     db.ref(resolvePath('settings/Store')).once('value').catch(() => null),
   ]);
-  const { wa, phoneNumberId, accessToken } = creds;
+  const { wa, phoneNumberId, accessToken, tokenOwner } = creds;
   const store = (storeSnap && storeSnap.val()) || {};
 
   const chatLog = createChatLog({ db, resolvePath, now: opts.now, log });
@@ -354,5 +418,5 @@ export async function makeInboundFlow(bid: string, oid: string, opts: InboundFlo
     log,
   });
 
-  return { flow, transport, chatLog, whatsapp: wa };
+  return { flow, transport, chatLog, whatsapp: wa, tokenOwner };
 }

@@ -20,20 +20,13 @@
  */
 
 import { showToast } from '/js/utils.js';
-
-const META_APP_ID = '1894358871543574';           // Meta App ID (from DEPLOYMENT-PROGRESS.md)
-const META_CONFIG_ID = '1089451087291012';        // WhatsApp Embedded Signup configuration ID ("Agent Control") — created with system-user token, v4 product-scoped (verified 2026-11-01)
+import { loadFacebookSdk } from '/shared/facebook-sdk.js';
+import { META_CONFIG_ID } from '/shared/whatsapp-config.js';
 
 // Captured from Meta's v4 Embedded Signup postMessage. Populated asynchronously
 // — may arrive before or after the FB.login callback, so handleFbResponse
 // reads it at exchange time.
 let signupCapture = null; // { wabaId, phoneNumberId, settled: boolean, cancelled: boolean }
-
-// Facebook JS SDK load state. These were referenced but never declared, and an
-// ES module is strict mode, so every click threw
-// `ReferenceError: fbSdkLoaded is not defined` before FB.login could open.
-let fbSdkLoaded = false;
-let fbSdkLoadingPromise = null;
 
 function handleEmbeddedSignupMessage(event) {
   // Only accept messages from Facebook's domain.
@@ -141,30 +134,3 @@ async function handleFbResponse(response, bid, oid, onComplete) {
   }
 }
 
-function loadFacebookSdk() {
-  if (fbSdkLoaded && window.FB) return Promise.resolve();
-  if (fbSdkLoadingPromise) return fbSdkLoadingPromise; // a load is already in flight - reuse it, don't hang or double-inject the script
-
-  fbSdkLoadingPromise = new Promise((resolve, reject) => {
-    window.fbAsyncInit = function () {
-      window.FB.init({ appId: META_APP_ID, cookie: true, xfbml: false, version: 'v20.0' });
-      fbSdkLoaded = true;
-      resolve();
-    };
-    const existing = document.getElementById('facebook-jssdk');
-    if (existing) {
-      // Script tag already exists from an earlier in-flight call. If FB is
-      // already up, resolve now; otherwise fbAsyncInit above fires when
-      // that earlier load finishes and resolves this same shared promise.
-      if (window.FB) resolve();
-      return;
-    }
-    const script = document.createElement('script');
-    script.id = 'facebook-jssdk';
-    script.src = 'https://connect.facebook.net/en_US/sdk.js';
-    script.onerror = () => { fbSdkLoadingPromise = null; reject(new Error('Facebook SDK script failed to load')); };
-    document.body.appendChild(script);
-  });
-
-  return fbSdkLoadingPromise;
-}
