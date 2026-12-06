@@ -41,6 +41,18 @@ export async function loadQuota(bid, oid) {
     const res = await fetch(`${window.WHATSAPP_API_URL || window.TUNNEL_URL}/api/whatsapp/quota/${bid}/${oid}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (res.status === 404) {
+      // No `whatsapp` node on this outlet yet: that is a normal pre-connect
+      // state, not a server fault. Never cache it, so connecting a number
+      // refreshes the card on the next render.
+      if (quotaFetchedFor !== key) return;
+      el = document.getElementById('quota-content');
+      if (!el) return;
+      el.innerHTML = 'No WhatsApp number connected yet. Connect a number below to see its messaging limit.';
+      quotaHtml = null;
+      quotaFetchedAt = 0;
+      return;
+    }
     if (!res.ok) throw new Error(`${res.status}`);
     const payload = await res.json();
     // Server answers `{ quota: {...} }`; older builds answered flat

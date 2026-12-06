@@ -108,7 +108,7 @@ function renderProfile(bid, oid, biz, outlet) {
         ? `<span style="color:var(--status-degraded,#d97706)">Waiting for QR…</span>`
         : null;
   const store = (outlet.settings && outlet.settings.Store) || {};
-  const outletName = outlet.name || store.storeName || 'Unnamed outlet';
+  const outletName = outlet.name || store.storeName || biz.name || biz.businessName || store.entityName || 'Unnamed outlet';
   const appUrl = appLink(bid, oid);
   const bizName = biz.name || store.entityName || biz.businessName || store.storeName || 'Unnamed business';
   const contact = outlet.contactPhone || biz.contactPhone || store.whatsappNumber || '—';

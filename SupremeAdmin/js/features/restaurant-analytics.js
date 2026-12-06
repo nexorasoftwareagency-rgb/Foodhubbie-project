@@ -91,7 +91,7 @@ function renderSingleOutlet(raw, bid, oid) {
     return;
   }
   const store = (outlet.settings && outlet.settings.Store) || {};
-  sub.textContent = `${outlet.name || store.storeName || 'Unnamed outlet'} · ${biz.name || store.entityName || biz.businessName || store.storeName || 'Unnamed business'}`;
+  sub.textContent = `${outlet.name || store.storeName || biz.name || biz.businessName || store.entityName || 'Unnamed outlet'} · ${biz.name || store.entityName || biz.businessName || store.storeName || 'Unnamed business'}`;
   const totals = {};
   Object.entries(outlet.dailyStats || {}).forEach(([date, stats]) => {
     totals[date] = { orders: stats.orders || 0, revenue: stats.revenue || 0 };
