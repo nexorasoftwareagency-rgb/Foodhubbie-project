@@ -198,9 +198,6 @@ jobs:
       - name: Webhook inbox guard (drains webhookInbox, no whole-tree reads)
         run: node tests/webhook-inbox.check.cjs
 
-      - name: Process inbound message guard (opt-out, strikes, sessions, rate limit)
-        run: node tests/process-inbound.check.cjs
-
       - name: Order status alert guard (admin WhatsApp NEW ORDER alert)
         run: node tests/order-status-alert.check.cjs
 

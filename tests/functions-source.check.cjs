@@ -61,10 +61,31 @@ ok(!/ref\(`businesses\/\$\{[^}]+\}\/outlets\/\$\{[^}]+\}\/botStatus`\s*\)\.once/
     'platformHealth reads only botStatus leaves, not the node with its history');
 
 
-// Batch 23c export + wiring: the web/app order finalizer runs in the Functions
-// bundle in SHADOW mode (dry run, compare with the bot's own order).
-ok(/export\s*\{\s*onWebOrderPlacedShadow,/.test(entry) && /onWebOrderFinalizedShadow/.test(entry),
-    'index.ts exports both order-finalizer shadow triggers');
+// M1 prune (2026-12-07): the dead prototypes and the superseded Cloud Tasks
+// path are gone for good. `firebase.json` points at this tree, so re-exporting
+// any of these would deploy a product nothing calls again.
+for (const name of [
+    'botControl', 'transportSwitch', 'qrMenuOrder', 'qrMenuPayment',
+    'getWhatsAppQuota', 'onboardingApprove', 'onOrderStatusChange',
+    'onWebOrderPlacedShadow', 'onWebOrderFinalizedShadow',
+    'processInboundMessage', 'sendOutboundMessage',
+]) {
+    ok(!new RegExp(`export\\s*\\{[^}]*\\b${name}\\b`).test(entry),
+        `index.ts does not export the deleted ${name}`);
+}
+for (const rel of [
+    'src/taskqueue/processInboundMessage.ts', 'src/taskqueue/sendOutboundMessage.ts',
+    'src/api/botControl.ts', 'src/api/transportSwitch.ts', 'src/api/qrMenuOrder.ts',
+    'src/api/qrMenuPayment.ts', 'src/api/getWhatsAppQuota.ts', 'src/api/onboardingApprove.ts',
+    'src/triggers/onOrderStatusChange.ts', 'src/triggers/orderFinalizerShadow.ts',
+    'src/shared/session.ts', 'src/shared/strikeTracker.ts', 'src/shared/rateLimit.ts',
+    'src/shared/wallet/metaCost.ts', 'src/shared/types/index.ts',
+    'src/shared/utils/taskQueue.ts', 'src/shared/orders/session.ts',
+]) {
+    ok(!fs.existsSync(path.join(source, rel)), `M1-deleted source stays gone: ${rel}`);
+}
+
+// Batch 23c's shadow mode is gone; the real finalizer below is the only path.
 ok(/node scripts\/copy-vendor\.cjs/.test(String(pkg.scripts && pkg.scripts.build)),
     'the build copies the bot modules into lib/vendor before tsc compiles');
 
@@ -79,18 +100,6 @@ ok(/shared\/package\.json': \{ type: 'module' \}/.test(copyVendor),
     'the ESM shared math gets a {type:module} marker (CJS package would fall back to legacy math)');
 ok(/function verifyLoad\(\)/.test(copyVendor) && /tax math fell back/.test(copyVendor),
     'the build proves the vendored tree loads with the shared math, not just that bytes were copied');
-
-const shadowTrigger = read(path.join(source, 'src', 'triggers', 'orderFinalizerShadow.ts'));
-ok(/onValueCreated\(/.test(shadowTrigger), 'the placed stage triggers on order creation');
-ok(/orders\/\{orderId\}\/stockDeducted/.test(shadowTrigger), 'the finalize stage triggers on the stockDeducted flag, not the whole order');
-ok(/dryRun: true/.test(shadowTrigger), 'the shadow run is a DRY RUN');
-ok(!/dryRun: false/.test(shadowTrigger), 'nothing in the trigger opts out of dry run');
-ok(/compareFinalization\(/.test(shadowTrigger), 'the finalize stage compares the stored verdict with the bot order');
-ok(/migrationFlags\/orderFinalizerShadow\/enabled/.test(shadowTrigger), 'a kill switch can stop both triggers');
-ok(/WEB_ORDER_SOURCES\.includes\(String\(order\.source \|\| ''\)\)/.test(shadowTrigger) && /from '\.\.\/shared\/order-finalizer\/factory'/.test(shadowTrigger),
-    'only browser-written orders are observed (one shared source list)');
-ok(/secrets: \['FIREBASE_DATABASE_URL'\]/.test(shadowTrigger), 'both triggers bind FIREBASE_DATABASE_URL');
-ok(/require\(path\.join\(VENDOR/.test(shadowTrigger), 'the trigger loads the vendored copy of the bot module (no re-implementation)');
 
 // Batch 23d-1: media endpoints (upload / delete-image) moved off EC2.
 // The tenant must come from the VERIFIED token, never the body — otherwise an
@@ -306,11 +315,12 @@ ok(tplSpreadAt > 0 && lockedPropAt > tplSpreadAt,
     `tpl@${tplSpreadAt} locked@${lockedPropAt}`);
 ok(copyVendor.includes(`'shared/billing-defaults.cjs'`), 'vendor list ships shared/billing-defaults.cjs');
 ok(/vendor\/shared\/billing-defaults\.cjs/.test(onboarding), 'onboarding writes the vendored billing defaults');
-// The prototype is named in the header comment on purpose (it documents why it
-// is NOT this code) and index.ts still exports it for the legacy deployment, so
-// pin what matters: this module does not import or re-export it.
-ok(!/from\s+['"][^'"]*onboardingApprove/.test(onboarding) && /export const tenantOnboarding = onRequest/.test(onboarding),
-    'the older prototype function is not reused');
+// The prototype (`api/onboardingApprove.ts`) was deleted in M1; `tenantOnboarding`
+// is the only approval code. Pin both halves so it cannot come back.
+ok(!fs.existsSync(path.join(source, 'src', 'api', 'onboardingApprove.ts'))
+    && !/from\s+['"][^'"]*onboardingApprove/.test(onboarding)
+    && /export const tenantOnboarding = onRequest/.test(onboarding),
+    'the older prototype function is deleted, not reused');
 
 const supremeCfg = read('SupremeAdmin/js/firebase-config.js');
 ok(/config\/adminUrl/.test(supremeCfg), 'Supreme reads config/adminUrl');
@@ -509,10 +519,6 @@ ok(/WEB_ORDER_SOURCES = \['webview_delivery', 'APP'\]/.test(factory),
     'the shared source list matches bot/index.js isWebOrderSource');
 ok(/isDineInOrder/.test(factory) && /bot\/utils\.js/.test(factory),
     'dine-in classification comes from the vendored bot module (cannot drift)');
-const shadowSrc23f = read(path.join(source, 'src', 'triggers', 'orderFinalizerShadow.ts'));
-ok(/makeOrderFinalizer\(bid, oid\)\.finalizer/.test(shadowSrc23f)
-    && !/function makeFinalizer\(/.test(shadowSrc23f),
-    'the shadow trigger reuses the factory instead of its own copy');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

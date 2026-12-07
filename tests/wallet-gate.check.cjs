@@ -208,10 +208,14 @@ ok('Supreme still writes the arm flag to walletBilling', /walletBilling\/\$\{cur
 // 7. The drifted port stays deleted
 // ---------------------------------------------------------------------------
 ok('src/shared/wallet/compute.ts stays deleted', !exists('FIREBASE_SERVER_MIGRATION/functions/src/shared/wallet/compute.ts'));
-ok(
-  'no module imports a wallet implementation other than the vendored math',
-  !read('FIREBASE_SERVER_MIGRATION/functions/src/taskqueue/sendOutboundMessage.ts').includes('wallet/compute')
-);
+// M1 deleted the Cloud Tasks sender that used to be the only wallet-compute
+// importer. Both stay gone, so the vendored `shared/cost-math.js` is the only
+// wallet implementation in the bundle.
+ok('the taskqueue sender stays deleted (M1 prune)',
+  !exists('FIREBASE_SERVER_MIGRATION/functions/src/taskqueue/sendOutboundMessage.ts'));
+ok('no module imports the drifted wallet/compute shim',
+  !/from\s+['"][^'"]*wallet\/compute/.test(read('FIREBASE_SERVER_MIGRATION/functions/src/triggers/walletGate.ts'))
+  && !/from\s+['"][^'"]*wallet\/compute/.test(read('FIREBASE_SERVER_MIGRATION/functions/src/shared/wallet/gate.ts')));
 
 if (process.exitCode) {
   console.error(`\nwallet gate guard: FAILED (${pass} passed)`);

@@ -1356,6 +1356,34 @@ These look redundant but are load-bearing:
 | `bot/promotions.js` | promo pacing is socket-shaped by design |
 | `tests/egress-guard.check.cjs` | guards the surviving triggers |
 
+### 9.7 M1 APPLIED — 2026-12-07 (corrects 9.1 / 9.2 / 9.4)
+
+The list above was written before batches 23m–23s. It was re-derived against the
+live deployment (42 v2 functions) before executing.
+
+**Deleted** (11 deployed, 17 source files): `botControl`, `transportSwitch`,
+`qrMenuOrder`, `qrMenuPayment`, `getWhatsAppQuota`, `onboardingApprove`,
+`onOrderStatusChange`, `onWebOrderPlacedShadow`, `onWebOrderFinalizedShadow`,
+`processInboundMessage`, `sendOutboundMessage` — plus `src/taskqueue/`,
+`shared/{session,strikeTracker,rateLimit}.ts`, `shared/wallet/metaCost.ts`,
+`shared/types/index.ts`, `shared/utils/taskQueue.ts`, `shared/orders/session.ts`.
+
+**Kept — the list above is wrong about these:** `webhookInbox.ts` /
+`onWebhookInboxMessage` (batch 23m rewrote it to call `bot/inbound-flow.js`
+directly; it is the only inbound consumer while the box is down and
+`config/webhookInbox/enabled` is ON), `orderStatusAlert.ts` and
+`dailyReports.ts` (batch 23n deployed them; both are flag-inert today, so they
+are ready-made features, not dead code). Their guards stay too.
+
+**Guards:** `tests/process-inbound.check.cjs` deleted with its subject (npm
+script, CI step and `test:ec2-retirement` leg removed). `functions-source`,
+`egress-guard`, `wallet-gate` and `webhook-inbox` re-pinned. The webhook-inbox
+factory assertion had gone stale in batch 23r (`waAuth` precedence changed the
+refusal string) and was repaired along the way.
+
+**Result:** `firebase functions:list` = **31** v2, build green, guards green, all
+five relay flags unchanged, surviving triggers ACTIVE and firing.
+
 ---
 
 ## 10. Migration phases
@@ -1374,9 +1402,11 @@ function with the box down.
 Delete the 11 deployed + 4 source-only functions, their shared modules, and the
 five guards that pin them. Update `src/index.ts`.
 
-**Exit:** `firebase functions:list` shows 23; `npm run build` green;
-`node tests/egress-guard.check.cjs` green; a demo APP order still finalizes
-(stock decrements, `stockDeducted: true`).
+**Exit:** `firebase functions:list` shows **31** (the original 23 predates
+batches 23m–23s); `npm run build` green; `node tests/egress-guard.check.cjs`
+green; a surviving trigger fires post-delete. (A demo APP order does **not**
+finalize — the finalizer hard-skips `foodhubbie-demo` by design since batch 23f,
+so it is not a valid exit probe.)
 
 **Risk:** low. Every deleted function has zero live callers or is unreachable
 behind a flag. Delete `webhookInbox.ts` **first** - it is the only one that is

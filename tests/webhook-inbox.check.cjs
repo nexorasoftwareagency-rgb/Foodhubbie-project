@@ -136,7 +136,8 @@ ok('Factory resolves the tenant from the path (bid/oid arguments)',
    /businesses\/\$\{bid\}\/outlets\/\$\{oid\}/.test(factory) &&
    /createInboundFlow\(/.test(factory) && /createMetaCost\(/.test(factory));
 ok('Factory refuses a tenant with no WhatsApp number / token',
-   /whatsapp number not connected/.test(factory) && /WA_PERMANENT_TOKEN is not set/.test(factory));
+   /whatsapp number not connected/.test(factory) &&
+   /WA_PERMANENT_TOKEN are both empty/.test(factory));
 
 // ---------------------------------------------------------------------------
 // 12. The modules are vendored (a stale copy would answer with old copy)

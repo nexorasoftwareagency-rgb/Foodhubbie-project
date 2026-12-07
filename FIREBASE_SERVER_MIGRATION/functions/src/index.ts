@@ -32,9 +32,12 @@ export { tenantOnboarding } from './api/tenantOnboarding';
 // Wired by `config/whatsappUrl`.
 export { tenantWhatsapp } from './api/tenantWhatsapp';
 
-// Task Queue Functions (Async Processing)
-export { processInboundMessage } from './taskqueue/processInboundMessage';
-export { sendOutboundMessage } from './taskqueue/sendOutboundMessage';
+// The `taskqueue/` product (`processInboundMessage` + `sendOutboundMessage`)
+// was DELETED in M1: it ran a different inbound product (text menu, `order
+// <dish>`, text cart) that cannot charge GST, apply the delivery slab fee,
+// redeem a reward or deduct stock, and its `taskQueue.ts` fell back to the
+// wrong `foodhubbie-prod` project. Inbound is `onWebhookInboxMessage` below.
+// Do not re-add a Cloud Tasks path.
 
 // Scheduled Functions (Cron Jobs)
 // walletGateCheck was DELETED in batch 14: it read the legacy (pruned)
@@ -90,16 +93,16 @@ export { dailyReports } from './scheduled/dailyReports';
 // Config flag: config/promotionsRelay/enabled === true. Demo hard-skipped.
 export { promotionSweep } from './scheduled/promotionSweep';
 
-// Callable Functions (Admin/Client)
-export { botControl } from './api/botControl';
-export { onboardingApprove } from './api/onboardingApprove';
-export { qrMenuOrder } from './api/qrMenuOrder';
-export { qrMenuPayment } from './api/qrMenuPayment';
-export { getWhatsAppQuota } from './api/getWhatsAppQuota';
-export { transportSwitch } from './api/transportSwitch';
+// The six callable prototypes (`botControl`, `onboardingApprove`, `qrMenuOrder`,
+// `qrMenuPayment`, `getWhatsAppQuota`, `transportSwitch`) were DELETED in M1:
+// zero client callers, or superseded by `tenantOnboarding` / `tenantWhatsapp`.
+// The dashboards never used `httpsCallable` — they call the HTTP routes above.
 
 // RTDB Triggers (Event-Driven)
-export { onOrderStatusChange } from './triggers/onOrderStatusChange';
+// onOrderStatusChange was DELETED in M1: it only stamped `placedAt` /
+// `confirmedAt` / `deliveredAt` / `cancelledAt` / `refundedAt`, and every one of
+// those is written by the client that performs the transition (the Admin
+// Delivered path, the menu order write, the bot cancel path) or has no reader.
 // Batch 23m: drains the webhookInbox queue that whatsappWebhook writes to and
 // runs the real inbound handler (`bot/inbound-flow.js`, vendored) — greeting,
 // menu CTA, webview token, opt-out, strikes/freeze, rate limit, chat log.
@@ -126,14 +129,11 @@ export { onBotCommand } from './triggers/botCommands';
 // campaigns node. It never runs a slice — slice 1 is `onBotCommand`, every later
 // slice is `promotionSweep`. Config flag: config/promotionsRelay/enabled.
 export { onPromotionStatus } from './triggers/promotionRelay';
-// Batch 23c: runs the bot's own web/app order finalizer in DRY-RUN against live
-// orders and compares its verdict with what the bot actually produced. It never
-// writes to an order, a stock count, a reward or a billing row — only to
-// `migrationShadow/orderFinalizer/...`. See the file header for the two stages.
-export {
-  onWebOrderPlacedShadow,
-  onWebOrderFinalizedShadow,
-} from './triggers/orderFinalizerShadow';
+// The batch-23c shadow triggers (`onWebOrderPlacedShadow` /
+// `onWebOrderFinalizedShadow`) were DELETED in M1. They existed to dry-run the
+// finalizer beside the bot during the migration; batch 23f replaced them with
+// the real triggers below, nothing ever read `migrationShadow`, and every shadow
+// event still cost an invocation + a full order read.
 // Batch 23e: the three push paths that only existed inside the EC2 bot — new
 // order -> admin devices, order status -> customer inbox + FCM, loyalty tier up
 // -> customer inbox + FCM. Pure Admin SDK + FCM. `config/pushRelay/enabled`

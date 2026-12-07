@@ -9,13 +9,14 @@
  * triggers must NEVER read the whole tree — they read single leaf nodes or
  * indexed queries only.
  *
- * Pins for all new EC2-retirement functions:
+ * Pins for the surviving EC2-retirement functions:
  *   - webhookInbox.ts: reads config flag + single webhookInbox entry
  *   - orderStatusAlert.ts: reads single order + admins root (small)
- *   - promoScheduler.ts: reads outletIndex + campaigns per outlet
  *   - dailyReports.ts: reads outletIndex + indexed orders query
- *   - processInboundMessage.ts: reads sessions, settings, optout, strikes
- *   - All shared modules (session, rateLimit, strikeTracker): single paths
+ *
+ * The M1 prune deleted the Cloud Tasks drafts (`taskqueue/processInboundMessage`
+ * + `sendOutboundMessage`) and their shared session/rate-limit/strike modules;
+ * the checks at the bottom prove they stay deleted.
  *
  * None may contain `db.ref('businesses')` or `ref('businesses')`.
  * None may read `businesses/{bid}` without `{oid}`.
@@ -35,10 +36,6 @@ const FILES = [
   'FIREBASE_SERVER_MIGRATION/functions/src/triggers/webhookInbox.ts',
   'FIREBASE_SERVER_MIGRATION/functions/src/triggers/orderStatusAlert.ts',
   'FIREBASE_SERVER_MIGRATION/functions/src/scheduled/dailyReports.ts',
-  'FIREBASE_SERVER_MIGRATION/functions/src/taskqueue/processInboundMessage.ts',
-  'FIREBASE_SERVER_MIGRATION/functions/src/shared/session.ts',
-  'FIREBASE_SERVER_MIGRATION/functions/src/shared/rateLimit.ts',
-  'FIREBASE_SERVER_MIGRATION/functions/src/shared/strikeTracker.ts',
 ];
 
 let pass = 0;
@@ -103,5 +100,15 @@ ok('no batch-23m/23n drain enqueues a Cloud Task',
     'FIREBASE_SERVER_MIGRATION/functions/src/scheduled/dailyReports.ts']
     .some((f) => /enqueueTask|sendOutboundMessage/.test(stripComments(read(f)))));
 
-console.log(`\negress guard ${pass}/${FILES.length * 2 + 6} passed${process.exitCode === 1 ? ' — FAILED' : ''}`);
+// M1 prune: the Cloud Tasks product and its shared modules stay deleted.
+ok('the taskqueue path stays deleted',
+  !fs.existsSync(path.join(ROOT, 'FIREBASE_SERVER_MIGRATION/functions/src/taskqueue')));
+for (const rel of ['src/shared/session.ts', 'src/shared/rateLimit.ts',
+  'src/shared/strikeTracker.ts', 'src/shared/utils/taskQueue.ts',
+  'src/shared/types/index.ts', 'src/shared/orders/session.ts']) {
+  ok(`${rel} stays deleted`,
+    !fs.existsSync(path.join(ROOT, 'FIREBASE_SERVER_MIGRATION/functions', rel)));
+}
+
+console.log(`\negress guard ${pass}/${pass} passed${process.exitCode === 1 ? ' — FAILED' : ''}`);
 process.exit(process.exitCode || 0);
