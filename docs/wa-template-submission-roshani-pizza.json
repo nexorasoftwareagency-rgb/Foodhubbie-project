@@ -141,10 +141,10 @@
     }
   ],
   "review": {
-    "checkedAt": "2026-12-04T02:57:36.748Z",
+    "checkedAt": "2026-12-07T11:40:32.008Z",
     "counts": {
-      "APPROVED": 18,
-      "PENDING": 1,
+      "APPROVED": 19,
+      "PENDING": 0,
       "REJECTED": 0,
       "OTHER": 0
     },
@@ -159,7 +159,7 @@
       "order_confirmed_dinein": "APPROVED",
       "order_confirmed_delivery_v2": "APPROVED",
       "order_ready_v3": "APPROVED",
-      "order_delivered_v3": "PENDING",
+      "order_delivered_v3": "APPROVED",
       "order_cancelled": "APPROVED",
       "rider_assigned": "APPROVED",
       "greeting_welcome": "APPROVED",
@@ -170,24 +170,7 @@
       "promo_hinglish_winback": "APPROVED"
     },
     "changed": [
-      "promo_cta_flash: PENDING -> APPROVED",
-      "promo_cta_cart: PENDING -> APPROVED",
-      "promo_cta_winback: PENDING -> APPROVED",
-      "promo_cta_birthday: PENDING -> APPROVED",
-      "promo_cta_weekend: PENDING -> APPROVED",
-      "promo_cta_newitem: PENDING -> APPROVED",
-      "order_placed: PENDING -> APPROVED",
-      "order_confirmed_dinein: PENDING -> APPROVED",
-      "order_confirmed_delivery_v2: PENDING -> APPROVED",
-      "order_ready_v3: PENDING -> APPROVED",
-      "order_cancelled: PENDING -> APPROVED",
-      "rider_assigned: PENDING -> APPROVED",
-      "greeting_welcome: PENDING -> APPROVED",
-      "proactive_promo: PENDING -> APPROVED",
-      "promo_hinglish_offer: PENDING -> APPROVED",
-      "promo_hinglish_discount: PENDING -> APPROVED",
-      "promo_hinglish_festive: PENDING -> APPROVED",
-      "promo_hinglish_winback: PENDING -> APPROVED"
+      "order_delivered_v3: PENDING -> APPROVED"
     ]
   }
 }
