@@ -130,6 +130,39 @@ shared credit line is only available to Solution Partners, and coexistence onboa
 Solution Partner **or** Tech Provider status. Both are external gates; the code ships behind the
 feature flag and the flag is the honest gate (§8).
 
+### 2.1c The name the customer sees — one number, one name
+
+A WhatsApp display name belongs to the **phone number** (its WhatsApp profile/business presence),
+not to the Messaging account, the payer, or the partner. A new Cloud API number gets its name from
+the owner in Meta's own Embedded Signup dialog; a coexistence number keeps the WhatsApp Business App
+profile it already has. Meta reviews the name, and the approved name is what customers see on that
+number's profile and, once the thread exists, at the top of the chat. The
+`phone_number_name_update` webhook reports `APPROVED` / `DEFERRED` / `PENDING` / `REJECTED`. A pending
+name does not block registration or sending outright, but the number's health reports `LIMITED` and
+its messaging limit will not increase until the name is approved; after an approval on an
+already-registered number Meta requires a re-register within 14 days for the new name to apply.
+
+Consequences for this design:
+
+- **Per-restaurant numbers give per-restaurant names by construction.** Two restaurants cannot share
+  a number, so they cannot share a name. That is the decisive reason the per-tenant shape is the
+  target and pooling is only a fallback: under a pooled Foodhubbie WABA every number would still
+  carry its own profile name, but onboarding could not guarantee which number a restaurant gets or
+  that its requested name is available.
+- **The payer does not change the name.** Under D1 Foodhubbie is the Bill-To Party and the credit
+  line is Foodhubbie's, while the Messaging account stays in the client's portfolio (coexistence) and
+  the name stays on the client's number. "Foodhubbie pays Meta" and "the restaurant's name" are
+  independent.
+- **Coexistence keeps the existing Business App profile.** Meta's coexistence contract leaves the
+  Business App business profile unchanged (and does not allow editing it from the Cloud API side), so
+  a number already on the Business App keeps the name its customers already know.
+- **What we surface, never invent:** the display name comes from Meta's dialog, the review status
+  goes on the status card, and a pending/rejected name is shown honestly. We never set or guess it.
+
+This also retires the name-mismatch worry recorded against the old pooled WABA: the customer sees a
+single trusted contact whose name follows that number, regardless of how many partners can message
+through it.
+
 ### 2.2 Embedded Signup v5 and coexistence — D2
 
 | | v4 | v5 (live 2026-10-20; **we ship this**) |
