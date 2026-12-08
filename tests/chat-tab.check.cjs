@@ -71,6 +71,15 @@ ok(!/_chatRef\(''\)\s*\.\s*orderBy/.test(code), 'no Reference.orderByChild order
 ok(/onValue\(_chatRef\(`\$\{customerId\}\/messages`\)/.test(src), 'message bodies bind per open thread only');
 ok(/push\(Outlet\.ref\('bot\/commands'\)\)/.test(src) && /action:\s*'SEND_GENERIC_MESSAGE'/.test(src),
    'replies go through the existing bot/commands channel');
+// Official WhatsApp API: the reply is sent by Cloud Functions, so the Baileys
+// heartbeat (which freezes when the socket host is offline) must not make the
+// tab claim a reply is queued when it actually leaves immediately.
+ok(/const viaCloud = _waTransport === 'meta' && _waActive;/.test(src),
+   'liveness derives cloud delivery from transport=meta + an active number');
+ok(/online: online \|\| viaCloud/.test(src),
+   'a cloud-delivered outlet is never rendered as "bot offline / reply queued"');
+ok(/_waActive = waActive;/.test(src) && /get\(Outlet\.ref\('bot\/transport'\)\)/.test(src),
+   'the status listeners feed the cloud-delivery state (no new heartbeat)');
 ok(/let _onboardingDismissed = false;/.test(src), 'onboarding dismissal state exists');
 ok(/_onboardingDismissed = false; \/\/ fresh visit/.test(src), 'dismissal resets on every loadChat (fresh visit sees onboarding)');
 ok(/else if \(!_onboardingDismissed\) _showOnboarding\(pair\)/.test(src),

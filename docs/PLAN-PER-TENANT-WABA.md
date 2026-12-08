@@ -1,9 +1,25 @@
-# PLAN — One WABA per Restaurant (tenant-owned WhatsApp)
+# PLAN – One WABA per Restaurant (tenant-owned WhatsApp)
 
 > Decision recorded **2026-11-01**: each restaurant owns its own WhatsApp Business Account (WABA),
 > its own phone number, and its own Meta billing. The platform never becomes a BSP middleman.
 >
 > Supersedes the "Path B / platform-managed number" assumption in earlier plans.
+
+> **STATUS 2026-12-07 — read this before using any number below.** The tenancy decision still holds
+> (one WABA per restaurant, tenant-owned). Everything else in this document has moved:
+>
+> | This document says | Reality 2026-12-07 |
+> |---|---|
+> | "their own Meta billing" | **Superseded** — D1 (owner, 2026-12-06): *Foodhubbie pays Meta* via a Solution Partner shared credit line. See `docs/PLAN-WHATSAPP-SELF-CONNECT.md`. |
+> | Embedded Signup **v4** | **v5 with coexistence ON** (D2). `shared/whatsapp-config.js` exports `ES_VERSION='v5'`; the number stays on the restaurant's WhatsApp Business App. |
+> | Step 2 "Tech Provider onboarding + **access verification**" | Access Verification was **retired by Meta in Oct 2026**. The real gate is App Review → Advanced Access for `whatsapp_business_messaging` + `whatsapp_business_management`. Submission package: `docs/WHATSAPP-APP-REVIEW-SUBMISSION.md`. |
+> | Platform WABA `2589174454849821`, number `+1 555-661-9086` | **Both deleted by Meta.** Current platform test WABA `2633598573747371` ("Test Messaging Account", APPROVED), number `1478242048708878` = `+1 555-176-2249` (VERIFIED, GREEN, `TIER_250`). All 17 old templates died with the old WABA; 19/19 are approved on the new one. |
+> | `META_CONFIG_ID = 1624840945941910` | **Dead** (a user-token v2-era config). Repo now ships `1089451087291012`; confirm it in App Dashboard → WhatsApp → Embedded Signup before onboarding a tenant. |
+> | Token column: "one token per outlet, minted by Embedded Signup" | Implemented — `tenantCredentials()` reads server-only `waAuth/{bid}/{oid}` with a platform fallback (`b4f4481`). ES returns an exchange code; the **server** exchanges and stores the token, the browser never sees it. |
+> | Consequence C code table (`bot-control-api/whatsapp-graph.js`, `bot/index.js`, `transport.js`) | The provisioning routes now live in `FIREBASE_SERVER_MIGRATION/functions/src/api/tenantWhatsapp.ts` (Cloud Functions). EC2 is offline; WhatsApp no longer depends on it. |
+>
+> Business verification is **done** (`verification_status: verified` on business `1544720177433286`).
+> The old WABA was deleted, not detached — do not follow any instruction in this file that assumes its ids are live.
 
 ---
 

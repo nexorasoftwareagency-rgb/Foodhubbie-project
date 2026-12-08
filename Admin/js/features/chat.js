@@ -23,7 +23,7 @@
  * ============================================================================
  */
 
-import { Outlet, query, orderByChild, limitToLast, onValue, update, push, set, serverTimestamp } from '../firebase.js';
+import { Outlet, query, orderByChild, limitToLast, onValue, get, update, push, set, serverTimestamp } from '../firebase.js';
 import { escapeHtml } from '../utils.js';
 import { showToast, showConfirm } from '../ui-utils.js';
 import { loadLucide } from '../ui.js';
@@ -49,6 +49,8 @@ let _usageData = null;          // today's usage snapshot
 let _threadUnsub = null;        // messages listener for the ONE open thread
 let _threadBoundId = null;
 let _windowConfirmArmed = false; // admin already acknowledged the closed-window warning
+let _waActive = false;           // outlet exists on the official WhatsApp API
+let _waTransport = '';           // bot/transport: 'meta' means Cloud Functions send
 let _contactSubsWired = false;   // the contact module's listeners are bound once
 
 function _chatRef(sub) { return Outlet.ref(`chats${sub ? '/' + sub : ''}`); }
@@ -107,7 +109,11 @@ function _displayName(customerId, meta) {
 function _botLiveness() {
     const online = window._botOnline === true;
     const lastSeen = Number(window._botLastSeen || 0);
-    return { online, lastSeen, known: lastSeen > 0 };
+    // A meta-transport outlet sends from Cloud Functions, so the Baileys
+    // heartbeat says nothing about whether a reply leaves: the socket host is
+    // not in the path. A linked, active number means replies go out now.
+    const viaCloud = _waTransport === 'meta' && _waActive;
+    return { online: online || viaCloud, lastSeen, known: lastSeen > 0, viaCloud };
 }
 
 function _agoLabel(ms) {
@@ -778,8 +784,18 @@ function _checkBotStatus() {
     // (written by Embedded Signup linking) as connected.
     const unsubWa = onValue(Outlet.ref('whatsapp/status'), (snap) => {
         waActive = snap.val() === 'active';
+        _waActive = waActive;
         apply();
+        _renderBotStatus();
+        _updateComposerHint();
     }, () => {});
+    // Which transport owns this outlet decides whether the heartbeat gate above
+    // is even meaningful: 'meta' sends from Cloud Functions.
+    get(Outlet.ref('bot/transport')).then((snap) => {
+        _waTransport = String(snap.val() || '').toLowerCase();
+        _renderBotStatus();
+        _updateComposerHint();
+    }).catch(() => {});
     _pairUnsub = () => { unsubPair(); unsubWa(); };
 }
 
