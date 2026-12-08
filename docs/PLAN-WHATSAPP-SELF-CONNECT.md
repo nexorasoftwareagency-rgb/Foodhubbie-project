@@ -887,7 +887,7 @@ never adds tenant numbers to its own WABA, and the per-tenant token is never cli
 
 | Phase | Content | Depends on | Estimate |
 |---|---|---|---|
-| **P−1** | **External / owner, no code:** Meta Business Partner application → **Solution Partner** status → extended credit line on business `1544720177433286` → **business Visa/Mastercard** as its settlement method (UPI is excluded for credit-line accounts). Done when `GET /{business}/extendedcredits` returns a line — today it returns `data: []`. | nothing (start now) | Meta's lead time (weeks) |
+| **P−1** | **External / owner, no code:** Meta Business Partner application → **Solution Partner** status → extended credit line on business `1544720177433286` → **business Visa/Mastercard** as its settlement method (UPI is excluded for credit-line accounts). Done when `GET /{business}/extendedcredits` returns a line — today it returns `data: []`. Check it with `node tools/check-wa-credit-line.cjs` (exit 0 = line exists, 1 = not yet). | nothing (start now) | Meta's lead time (weeks) |
 | **P0** | token resolution + `waAuth` + per-call Graph token + `tokenOwner` + Admin CSP + shared config/SDK + guard tests. UI hidden. | nothing | 1.5–2 days |
 | **P1** | tenant exchange/register/status/disconnect routes + v5 envelope + ownership validation + role gate + audit + **coexistence branch (skip register)** + app-level webhook fields (`history`, `smb_app_state_sync`, `account_update`) + echo→pause takeover. UI behind the flag. | P0 | 3–4 days |
 | **P2** | connect panel (all states incl. coexistence copy) + chip + chat.js integration + mobile/a11y. | P1 | 2–3 days |
