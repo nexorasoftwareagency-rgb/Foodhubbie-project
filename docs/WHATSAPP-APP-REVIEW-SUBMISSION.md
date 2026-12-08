@@ -166,6 +166,11 @@ version reviewers approve fastest.
 - The per-tenant Meta cost meter (₹ ~0.86–1.15 per billable message after 1,000 free/number/month) is **not**
   implemented; `walletBilling` tracks the platform fee, not Meta spend. Do not promise a WhatsApp-inclusive
   price to a real tenant until that meter exists.
+- **Funding route (locked 2026-12-08):** the shared credit line is settled by a **business Visa/Mastercard
+  credit card** on Foodhubbie's business portfolio. **UPI cannot fund it** — Meta's prepaid-billing availability
+  lists UPI as not available for "accounts billed through a Solution Partner's line of credit", and the
+  prepaid-vs-invoiced choice is permanent. Restaurants need no card and no UPI under D1. Live probe
+  2026-12-08: `GET /{1544720177433286}/extendedcredits` returns `data: []`, i.e. no credit line yet.
 
 ---
 
@@ -186,7 +191,8 @@ version reviewers approve fastest.
 6. After approval: **App mode → Live**, then re-run one real send to a non-allowlisted number to prove the
    allowlist limit is gone.
 7. Separately: start the **Solution Partner** application (Business Partner programme) — do not block tenants
-   on it.
+   on it. When granted, add Foodhubbie's **business Visa/Mastercard** as the credit line's settlement method
+   (UPI is not available for credit-line billing) and record `creditLineId` + `primary_funding_id`.
 
 ---
 

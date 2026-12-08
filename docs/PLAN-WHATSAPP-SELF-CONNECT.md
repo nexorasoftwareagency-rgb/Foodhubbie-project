@@ -125,6 +125,29 @@ our credit line is a business decision, and the card must say "Meta spend this m
 pretending the restaurant pre-paid it. The billing model change is tracked as a P3 item; the plan
 does not silently change anyone's bill.
 
+**Funding the line — a card, not UPI (decided 2026-12-08).** The credit line belongs to Foodhubbie,
+so the thing that must be funded is **Foodhubbie's business portfolio**, not each tenant's account.
+Meta's prepaid-billing availability is explicit: UPI top-ups are India-only, INR-only, for
+"messaging accounts that have not yet set up a payment method", and are **"not available for …
+accounts billed through a Solution Partner's line of credit"**. Adding funds by UPI puts an account
+on prepaid billing; saving a card puts it on invoiced billing, and the choice cannot be changed
+afterwards. Under D1 the tenant account never chooses a funding method at all — it is billed through
+our line — so UPI is not a slower or messier route, it is structurally excluded.
+
+What Foodhubbie therefore needs on business `1544720177433286` is a **business Visa/Mastercard credit
+card** as the settlement method for Meta's aggregated monthly invoice (Meta's help lists those two;
+Amex and PayPal are not accepted). That card funds the partner invoice that covers every client
+account on the shared line. Restaurants need **no card and no UPI**: they pay Foodhubbie under the
+percentage plan and never see Meta billing (see `docs/BILLING-MODEL.md` §2). A
+declined or over-limit card is a platform-wide delivery outage — every billable message stops with
+`131042` — so the card is an operational dependency, not a one-time setup step.
+
+**Live status of the external gate (probe 2026-12-08).** `GET /{1544720177433286}/extendedcredits`
+returns `{"data": []}`: business verification is done (`verification_status: verified`) but **no
+extended credit line exists on the portfolio yet**. Solution Partner status — and the line it grants
+— is still to be obtained. Until then the feature flag stays off and the tenant copy makes no promise
+about who pays Meta.
+
 **Compliance prerequisites.** Solution Partner status is granted by Meta, not configured by us. The
 shared credit line is only available to Solution Partners, and coexistence onboarding requires
 Solution Partner **or** Tech Provider status. Both are external gates; the code ships behind the
@@ -324,7 +347,7 @@ Additive fields only:
 the client never reads `config`):
 
 ```js
-{ enabled: false, note: 'flip after Solution Partner / Tech Provider approval' }
+{ enabled: false, note: 'flip after App Review + Solution Partner status and a funded credit line' }
 ```
 
 ### 3.3 Token resolution (one function, three callers)
@@ -714,16 +737,18 @@ platform number, and cannot read Foodhubbie's database. Deleting `waAuth` stops 
    subscribe, credit-line attach and template install end to end. **Do not complete ES for the live
    pizza number** — it would repoint `phoneNumberIndex` away from `roshani-pizza/pizza`. Test the two
    shapes separately: a **fresh Cloud API number** (register + PIN) and a **Business App number**
-   (coexistence: no register, echo pause, history sync).
-3. After Meta grants **Solution Partner or Tech Provider** status (Business Verification + App Review
-   + the partner onboarding), flip `enabled: true` for one pilot tenant.
+   (coexistence: no register, echo pause, history sync). The credit-line leg requires P−1 to be done
+   (today `extendedcredits` is empty); the rest of this step does not.
+3. After Meta grants **App Review Advanced Access** and **Solution Partner** status with a funded
+   credit line (Business Verification is already done), flip `enabled: true` for one pilot tenant.
 4. Pilot → 5 tenants → all. Each step watches: link success rate, `token_invalid` count, webhook
    `routed` count, echo volume (takeover working), and the first inbound message per tenant.
 
-**Solution Partner or Tech Provider is a hard prerequisite for foreign businesses.** Until it is
-granted, ES only works for WABAs in Foodhubbie's own portfolio, and the shared credit line is not
-available at all. The plan ships the code behind the flag; the flag is the honest gate, not a
-promise.
+**Solution Partner status is a hard, external prerequisite for D1.** App Review Advanced Access is
+what lets the app message accounts not owned by Foodhubbie; the Solution Partner credit line is what
+makes "Foodhubbie pays Meta" true. Until both exist, ES only works for WABAs in Foodhubbie's own
+portfolio and the tenant copy must not promise who pays. The plan ships the code behind the flag; the
+flag is the honest gate, not a promise.
 
 ---
 
@@ -786,6 +811,10 @@ gate (§2.1b), and our liability is real — the per-tenant spend meter (`bot/me
 `walletBilling/{bid}/{oid}/metaUsage`) is the control, and `metaCostPublisher`'s invented ₹1,000
 allowance becomes an allocation line rather than a fake prepaid balance (P3 item). Prerequisite
 (external): **Solution Partner** status and a credit line on Foodhubbie's business portfolio.
+**Funding route locked 2026-12-08:** that credit line is settled by a **business Visa/Mastercard
+credit card** on the portfolio; **UPI is not available** for accounts billed through a Solution
+Partner's line of credit (Meta prepaid-billing availability), so UPI is not a fallback and not an
+interim step. Client restaurants need neither a card nor UPI (§2.1b).
 
 **D2 — Embedded Signup v5 with coexistence ON now.** ✅ Approved. This supersedes the first draft's
 "v4 now". Consequences the product must own: the Business App keeps the number; history syncs with a
@@ -839,6 +868,10 @@ never adds tenant numbers to its own WABA, and the per-tenant token is never cli
 - **We are the Bill To Party.** Every tenant send is our money. The per-tenant meter exists, but
   there is no hard cap yet — the `metaCostPublisher` allocation is the P3 control, and until it is
   wired the credit line is the only ceiling.
+- **The line must exist and be funded before P3/P4.** UPI cannot fund it (Meta excludes accounts on a
+  Solution Partner credit line); the settlement method is a business card on Foodhubbie's portfolio.
+  A declined or over-limit card stops every client's billable messages with `131042`, and only we can
+  clear it. The card, not the per-message invoice, is the single delivery dependency.
 - **A revoked token stops order messages** until the owner reconnects. The red card + audit + the
   existing `platformHealth` channel must make that loud, not silent.
 - **Template approval takes time.** A new tenant may have order replies but no proactive templates
@@ -854,6 +887,7 @@ never adds tenant numbers to its own WABA, and the per-tenant token is never cli
 
 | Phase | Content | Depends on | Estimate |
 |---|---|---|---|
+| **P−1** | **External / owner, no code:** Meta Business Partner application → **Solution Partner** status → extended credit line on business `1544720177433286` → **business Visa/Mastercard** as its settlement method (UPI is excluded for credit-line accounts). Done when `GET /{business}/extendedcredits` returns a line — today it returns `data: []`. | nothing (start now) | Meta's lead time (weeks) |
 | **P0** | token resolution + `waAuth` + per-call Graph token + `tokenOwner` + Admin CSP + shared config/SDK + guard tests. UI hidden. | nothing | 1.5–2 days |
 | **P1** | tenant exchange/register/status/disconnect routes + v5 envelope + ownership validation + role gate + audit + **coexistence branch (skip register)** + app-level webhook fields (`history`, `smb_app_state_sync`, `account_update`) + echo→pause takeover. UI behind the flag. | P0 | 3–4 days |
 | **P2** | connect panel (all states incl. coexistence copy) + chip + chat.js integration + mobile/a11y. | P1 | 2–3 days |
@@ -863,12 +897,16 @@ never adds tenant numbers to its own WABA, and the per-tenant token is never cli
 Total core (P0–P3): **~9–12 dev days**, plus verification runs. Coexistence is no longer a separate
 phase — it is the default path, so its copy, skip-register branch and takeover policy land with P1/P2.
 
+**Dependency on P−1.** P0–P2 build and ship behind the flag without it. P3's credit-line attach/verify
+cannot be tested against a real line, and P4 cannot onboard a pilot, until Solution Partner status and
+the funded line exist. The probe in §2.1b is the go/no-go check.
+
 ---
 
 ## 15. Approval checklist
 
 - [x] Architecture: root `waAuth`, tenant routes derive bid/oid from the token, platform fallback.
-- [x] D1 — Foodhubbie pays Meta through a Solution Partner shared credit line; no tenant card.
+- [x] D1 — Foodhubbie pays Meta through a Solution Partner shared credit line; no tenant card. Funding locked 2026-12-08: business Visa/Mastercard settles the aggregated invoice; UPI is excluded for credit-line accounts.
 - [x] D2 — Embedded Signup v5 with coexistence ON; skip `/register`; echo pauses the bot 30 min.
 - [x] D3 — owner/admin mutate; manager/cashier read-only; demo hard-skipped.
 - [x] D4 — auto-install the standard template catalog (checked by default).
@@ -876,5 +914,7 @@ phase — it is the default path, so its copy, skip-register branch and takeover
 - [x] Phasing P0 → P4 accepted.
 
 Build starts at P0 (invisible to tenants); each phase lands with its own verification gate before
-the next begins. **External gate before P4:** Meta Solution Partner (or Tech Provider) status and a
-credit line on Foodhubbie's business portfolio.
+the next begins. **External gate before P4:** Meta Solution Partner status and a credit line on
+Foodhubbie's business portfolio, **settled by a business Visa/Mastercard credit card** — UPI top-ups
+are not available for accounts billed through a Solution Partner line, and client restaurants never
+enter a card at all (§2.1b).

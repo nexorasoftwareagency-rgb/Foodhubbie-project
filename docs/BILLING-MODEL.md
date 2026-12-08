@@ -71,10 +71,14 @@ Meta's own documentation: *"Clients that you onboard through Embedded Signup mus
 | Option | How | Verdict |
 |---|---|---|
 | **S1 — Solution Partner + shared credit line** | Apply to Meta's Solution Partner program → get a credit line → share it with each client WABA (`POST /{credit-line-id}` with `waba_id` + `waba_currency=INR`) | ✅ Only fully-supported "we pay" model. **Meta sends you one aggregated invoice; you are liable for 100% of client spend.** |
-| **S2 — Platform payment method on the client's WABA** | Restaurant shares its WABA with FoodHubbie's business portfolio with finance/admin access; you add your card (or UPI mandate — India accounts can fund via Billing Hub, confirm in your own Billing Hub → Payment methods) in WhatsApp Manager → Account settings → Payment | ⚠️ Works for a handful of friendly clients, but **the restaurant can remove or replace your payment method at any time**, and Meta's Tech Provider docs assume the opposite. Fragile at scale. |
+| **S2 — Platform payment method on the client's WABA** | Restaurant shares its WABA with FoodHubbie's business portfolio with finance/admin access; Foodhubbie adds its card in WhatsApp Manager → Account settings → Payment | ⚠️ Emergency measure for at most one friendly pilot, **not a plan**: the restaurant can remove or replace the payment method at any time, there is no per-tenant cap, and Meta's Tech Provider docs assume the opposite. |
 | **S3 — Each restaurant pays Meta** | Restaurant adds its own card | ❌ Contradicts the decision. |
 
-**Recommended:** pursue **S1**. Until the Solution Partner application is approved, run **S2** for the first handful of restaurants, with a signed agreement that they will not change the payment method.
+**Locked route (owner, 2026-12-08): S1 only.** Foodhubbie becomes a Solution Partner and shares its credit line; client restaurants never enter a card or UPI. S2 is retained only as a written emergency measure for one friendly pilot while the partner application is in flight — it is not the launch model.
+
+**Funding the line — card, not UPI (decided 2026-12-08).** Meta's prepaid-billing availability table lists UPI as India-only, INR-only, for "messaging accounts that have not yet set up a payment method", and explicitly **"not available for … accounts billed through a Solution Partner's line of credit"**. UPI top-ups put an account on prepaid billing; saving a card puts it on invoiced billing, and the choice cannot be changed afterwards. Under S1 the client account has no funding method of its own — the partner's line covers it — so UPI is structurally excluded. The line itself is settled by **Foodhubbie's business Visa/Mastercard credit card** (Meta's help lists these two; Amex and PayPal are not accepted) against the aggregated monthly invoice. Clients need no card and no UPI: they pay Foodhubbie under the percentage plan. A declined or over-limit card stops every billable message platform-wide with `131042`, so the card is an operational dependency, not a one-time setup step.
+
+> Live probe 2026-12-08: `GET /{1544720177433286}/extendedcredits` returns `{"data": []}` — business verification is done, but no extended credit line exists on the portfolio yet. Solution Partner status is still the external gate.
 
 > Eligibility note: Solution Partner status is a Meta Business Partner program decision (not a self-serve toggle) and typically requires business verification, a live app, and volume history. Treat the application as a **parallel long-lead track**, not something to start the week you launch.
 
@@ -216,9 +220,36 @@ Then extend `computeWallet()` in `shared/cost-math.js` to subtract `metaCostPais
 
 ---
 
-## 7. Solution Partner deep-research (recorded 2026-11-01)
+## 7. Solution Partner deep-research (recorded 2026-11-01; funding updated 2026-12-08)
 
-See docs/BILLING-MODEL.md section 7 (replaced with full S1 deep-research) for eligibility, docs, debit/UPI/card verification, timeline, liability comparison, open items.
+**Eligibility.** Meta Business Partner programme → WhatsApp Specialty / Solution Partner (Reseller
+add-on). Not a self-serve toggle: business verification (done — `verification_status: verified` on
+`1544720177433286`), a live app that passes App Review, and production volume history. Lead time is
+weeks; run it as a parallel track from day one.
+
+**What S1 gives us.** An extended credit line on Foodhubbie's business portfolio, shared into each
+client's Messaging account (`GET /{business}/extendedcredits` → `POST /{creditLineId}/
+whatsapp_credit_sharing_and_attach?waba_currency=INR&waba_id={account}`). Meta sends Foodhubbie one
+aggregated monthly invoice for every shared account; Foodhubbie bills each restaurant under the
+percentage plan. The client's account stays client-owned (coexistence keeps both the WAAC and the
+Messaging account in the client's portfolio); only the payment relationship moves.
+
+**Funding methods (update 2026-12-08).**
+- The partner invoice is settled by a **business Visa/Mastercard credit card** on the portfolio.
+  Meta's help lists these two; Amex and PayPal are not accepted.
+- **UPI is not available** for accounts billed through a Solution Partner's line of credit. Meta's
+  prepaid-billing page limits UPI to India-only, INR-only accounts that have not yet set up a payment
+  method, and explicitly excludes credit-line-billed accounts. Prepaid vs invoiced is chosen once and
+  cannot be changed.
+- Client restaurants therefore need **no card and no UPI**; they never touch Meta billing.
+- **Debit / RuPay cards:** some third-party guides claim they work; Meta's documented methods are
+  credit cards. Treat debit as unproven until it survives a real charge on this portfolio.
+- A declined or over-limit card fails **every** shared account with `131042`; see §3 controls.
+
+**Open items.** Apply / obtain Solution Partner status; create the line; record `creditLineId` and
+`primary_funding_id`; prove the attach on a real client account (never the Foodhubbie test WABA);
+confirm the ES config `1089451087291012` is a Solution Partner config; complete INR billing before
+31 Dec 2026.
 
 ---
 

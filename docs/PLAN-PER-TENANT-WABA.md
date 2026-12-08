@@ -10,7 +10,7 @@
 >
 > | This document says | Reality 2026-12-07 |
 > |---|---|
-> | "their own Meta billing" | **Superseded** — D1 (owner, 2026-12-06): *Foodhubbie pays Meta* via a Solution Partner shared credit line. See `docs/PLAN-WHATSAPP-SELF-CONNECT.md`. |
+> | "their own Meta billing" | **Superseded** — D1 (owner, 2026-12-06): *Foodhubbie pays Meta* via a Solution Partner shared credit line. Funding route locked 2026-12-08: the line is settled by Foodhubbie's **business Visa/Mastercard credit card**; UPI is not available for credit-line accounts, and restaurants enter no card at all. See `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b and `docs/BILLING-MODEL.md` §2. |
 > | Embedded Signup **v4** | **v5 with coexistence ON** (D2). `shared/whatsapp-config.js` exports `ES_VERSION='v5'`; the number stays on the restaurant's WhatsApp Business App. |
 > | Step 2 "Tech Provider onboarding + **access verification**" | Access Verification was **retired by Meta in Oct 2026**. The real gate is App Review → Advanced Access for `whatsapp_business_messaging` + `whatsapp_business_management`. Submission package: `docs/WHATSAPP-APP-REVIEW-SUBMISSION.md`. |
 > | Platform WABA `2589174454849821`, number `+1 555-661-9086` | **Both deleted by Meta.** Current platform test WABA `2633598573747371` ("Test Messaging Account", APPROVED), number `1478242048708878` = `+1 555-176-2249` (VERIFIED, GREEN, `TIER_250`). All 17 old templates died with the old WABA; 19/19 are approved on the new one. |
