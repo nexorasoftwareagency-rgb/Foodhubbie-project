@@ -76,10 +76,10 @@ twoPM_IST.setUTCHours(8, 30, 0, 0); // 14:00 IST = 08:30 UTC
 assert.ok(!isQuietHours(twoPM_IST.getTime()), '14:00 IST should NOT be quiet hours');
 
 // Test 5: CAPS constants
-const CAPS = { order: 50, loyalty: 5, promo: 3 };
+const CAPS = { order: 50, loyalty: 5, promo: 999999 };
 assert.strictEqual(CAPS.order, 50);
 assert.strictEqual(CAPS.loyalty, 5);
-assert.strictEqual(CAPS.promo, 3);
+assert.strictEqual(CAPS.promo, 999999);
 
 console.log('notify-caps self-check: ALL PASSED');
 process.exit(0);

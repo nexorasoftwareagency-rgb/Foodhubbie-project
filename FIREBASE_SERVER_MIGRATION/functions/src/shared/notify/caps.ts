@@ -22,7 +22,7 @@ import { logger } from 'firebase-functions/v2';
 import { getDB } from '../firebase/admin';
 
 export const IST_OFFSET_MS = 5 * 3600000 + 30 * 60000;
-export const CAPS: Record<string, number> = { order: 50, loyalty: 5, promo: 3 };
+export const CAPS: Record<string, number> = { order: 50, loyalty: 5, promo: 999999 }; // promo daily cap removed — effectively unlimited
 
 /** IST calendar date (`YYYY-MM-DD`) — the counter bucket. */
 export function istBucketKey(ts: number = Date.now()): string {

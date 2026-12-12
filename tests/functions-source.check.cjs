@@ -212,7 +212,7 @@ ok(!/audience === 'phones'[\s\S]{0,400}?batchPhones\.forEach/.test(notify),
 // push relay cannot disagree.
 const capsSrc = read('bot/notification-caps.js');
 const capsModule = read(path.join(source, 'src', 'shared', 'notify', 'caps.ts'));
-for (const [type, cap] of [['order', 50], ['loyalty', 5], ['promo', 3]]) {
+for (const [type, cap] of [['order', 50], ['loyalty', 5], ['promo', 999999]]) {
     ok(new RegExp(`${type}\\s*:\\s*${cap}\\b`).test(capsSrc) && new RegExp(`${type}\\s*:\\s*${cap}\\b`).test(capsModule),
         `daily cap for ${type} is ${cap} on both sides`);
 }

@@ -55,7 +55,7 @@ function istBucketKey(ts = Date.now()) {
 const CAPS = {
     order: 50,   // transactional order-status pushes — generous
     loyalty: 5,  // tier-up / points — low
-    promo: 3,    // marketing — tight to prevent fatigue
+    promo: 999999,    // marketing — daily cap removed, effectively unlimited
 };
 
 /** Quiet hours in IST: marketing suppressed 21:00–09:00. Transactional
