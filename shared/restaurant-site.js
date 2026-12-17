@@ -309,11 +309,17 @@ footer a{color:var(--muted)}
  * as the host serves it again.
  *
  * `cssUrl` keeps the URL from closing the CSS string.
+ *
+ * The `style` attribute is delimited with **single quotes**: the CSS string
+ * around the URL uses double quotes, and a double quote inside a double-quoted
+ * HTML attribute ends the attribute (the value would be truncated to
+ * `background-image:url(` and no photo would ever paint). `esc` keeps `&` as
+ * `&`, which the HTML parser decodes back to `&` before the CSS sees it.
  */
 function mediaLayer(url, label) {
     const bg = cssUrl(url);
     return `<span class="media-label" aria-hidden="true">${esc(label)}</span>`
-        + (bg ? `<span class="media-photo" aria-hidden="true" style="background-image:url("${esc(bg)}")"></span>` : '');
+        + (bg ? `<span class="media-photo" aria-hidden="true" style='background-image:url("${esc(bg)}")'></span>` : '');
 }
 
 function dishCard(d) {
@@ -550,6 +556,37 @@ if (typeof process !== 'undefined' && process.argv?.[1]?.includes('restaurant-si
             process.exitCode = 1;
         }
     };
+    /**
+     * Read a `style` attribute the way an HTML parser would: the value ends at
+     * the matching quote of the delimiter that opened it. A CSS `url("...")`
+     * inside a double-quoted attribute truncates the value at the first inner
+     * quote - which is exactly how the photo layer silently stopped painting
+     * (the attribute became `background-image:url(`).
+     */
+    const styleValue = (html, marker) => {
+        const at = html.indexOf(marker);
+        if (at < 0) return null;
+        const eq = html.indexOf('style=', at);
+        if (eq < 0) return null;
+        const open = eq + 'style='.length;
+        const quote = html[open];
+        if (quote !== '"' && quote !== "'") return null;
+        const close = html.indexOf(quote, open + 1);
+        if (close < 0) return null;
+        // Decode the HTML entities the parser would decode, so the value is
+        // compared the way the browser sees it.
+        const ENTITIES = [
+            ['&' + 'amp;', '&'],
+            ['&' + 'quot;', '"'],
+            ['&' + '#39;', "'"],
+            ['&' + 'lt;', '<'],
+            ['&' + 'gt;', '>'],
+        ];
+        let value = html.slice(open + 1, close);
+        for (const [entity, plain] of ENTITIES) value = value.split(entity).join(plain);
+        return value;
+    };
+
     assert(slugify('Roshani Pizza') === 'roshani-pizza', 'slugify keeps words separated');
     assert(slugify('  Super Biryani Restaurant! ') === 'super-biryani-restaurant', 'slugify trims punctuation');
     assert(slugify('Café Momo') === 'cafe-momo', 'slugify folds accents');
@@ -577,6 +614,29 @@ if (typeof process !== 'undefined' && process.argv?.[1]?.includes('restaurant-si
     assert(menu.length === 1 && menu[0].dishes.length === 1, 'hidden categories/dishes stay hidden');
     assert(menu[0].dishes[0].min === 69 && menu[0].dishes[0].max === 119, 'price range uses base + sizes');
 
+    // A real Storage URL carries a query string (`?alt=media&token=...`). The
+    // token must survive the trip through the style attribute.
+    const tokenMenu = buildMenu(
+        { c1: { name: 'Pizza', order: 1 } },
+        {
+            d1: {
+                name: 'Cheese Pizza', category: 'Pizza', price: 69,
+                image: 'https://firebasestorage.googleapis.com/v0/b/bucket/o/dishes%2Fd1%2Fimage.jpg?alt=media&token=6e53038c-6078-43fc-8ee4-1ab623a46f14',
+            },
+        },
+    );
+    const tokenHtml = renderPage(
+        { bid: 'b1', oid: 'o1', name: 'Roshani Pizza', slug: 'roshani-pizza' },
+        { storeName: 'Roshani Pizza' },
+        tokenMenu,
+        'roshani-pizza',
+    );
+    const tokenStyle = styleValue(tokenHtml, 'class="media-photo"');
+    assert(
+        tokenStyle === 'background-image:url("https://firebasestorage.googleapis.com/v0/b/bucket/o/dishes%2Fd1%2Fimage.jpg?alt=media&token=6e53038c-6078-43fc-8ee4-1ab623a46f14")',
+        'renderPage: the photo layer keeps the WHOLE url (query + download token) inside one style attribute',
+    );
+
     const html = renderPage(
         { bid: 'b1', oid: 'o1', name: 'Roshani Pizza', slug: 'roshani-pizza' },
         { storeName: 'Roshani Pizza', address: '14 Hill Road', whatsappNumber: '919724649971', shopOpenTime: '07:00', shopCloseTime: '23:00', gstin: '27AAAAA0000A1Z5', lat: '25.88', lng: '85.02' },
@@ -596,6 +656,11 @@ if (typeof process !== 'undefined' && process.argv?.[1]?.includes('restaurant-si
     // would paint a broken-image icon, and the name tile has to stay instead.
     assert(!/<img\b/i.test(html), 'renderPage: no <img> element (a dead photo paints no broken icon)');
     assert(html.includes('background-image:url("https://x.test/a.jpg")'), 'renderPage: the photo is a CSS background layer');
+    assert(
+        styleValue(html, 'class="media-photo"') === 'background-image:url("https://x.test/a.jpg")',
+        'renderPage: the style attribute keeps the whole url (a quote inside it must not truncate the attribute)',
+    );
+    assert(!/style="background-image:url\("/.test(html), 'renderPage: the CSS url quotes cannot close a double-quoted style attribute');
     assert(html.includes('class="media-label" aria-hidden="true">Cheese Pizza</span>'), 'renderPage: the tile carries the dish name');
     assert(html.includes('role="img" aria-label="Cheese Pizza"'), 'renderPage: the tile is labelled for screen readers');
     assert(cssUrl('https://x.test/a.jpg') === 'https://x.test/a.jpg', 'cssUrl: a normal URL is untouched');

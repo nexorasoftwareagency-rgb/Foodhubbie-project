@@ -139,6 +139,40 @@ async function main() {
     }
     check(tracked('website/sitemap-outlets.xml'), 'the restaurant sitemap is tracked by git');
 
+    /* ---------------------- the published photo layers really carry a url */
+    // A CSS `url("...")` inside a double-quoted `style` attribute ends the
+    // attribute at the first inner quote: the browser then sees
+    // `background-image:url(` and NO photo ever paints - the page looks fine
+    // (the name tile stays) but every restaurant photo is missing. This shipped
+    // once, so the published pages are parsed the way a browser parses them.
+    const styleValue = (doc, marker) => {
+        const at = doc.indexOf(marker);
+        if (at < 0) return null;
+        const eq = doc.indexOf('style=', at);
+        if (eq < 0) return null;
+        const open = eq + 'style='.length;
+        const quote = doc[open];
+        if (quote !== '"' && quote !== "'") return null;
+        const close = doc.indexOf(quote, open + 1);
+        if (close < 0) return null;
+        return doc.slice(open + 1, close).split('&' + 'amp;').join('&');
+    };
+    for (const f of generated) {
+        const doc = fs.readFileSync(path.join(ROOT, 'website', f), 'utf8');
+        const layers = doc.split('class="media-photo"').length - 1;
+        check(layers > 0, `website/${f} has photo layers`);
+        const first = styleValue(doc, 'class="media-photo"');
+        check(
+            !!first && /^background-image:url\("https:\/\/[^"]+"\)$/.test(first),
+            `website/${f}: the first photo layer keeps a complete style attribute (the css quotes must not truncate it)`,
+        );
+        const m = first && first.match(/url\("([^"]+)"\)/);
+        check(
+            !!m && /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/.+\/o\/.+\?alt=media&token=.+$/.test(m[1]),
+            `website/${f}: the photo layer points at the tenant's storage object with its download token`,
+        );
+    }
+
     /* ---------------------------------------------------- the export */
     check(/export \{ outletSite \} from '\.\/api\/outletSite';/.test(index), 'index.ts exports outletSite');
 
@@ -262,6 +296,21 @@ async function main() {
     // layer: a failed background paints nothing and the name tile stays.
     check(!/<img\b/i.test(html), 'renderPage: no <img> element - a dead photo paints no broken-image icon');
     check(html.includes('background-image:url("https://x.test/a.jpg")'), 'renderPage: the photo is a CSS background layer');
+    {
+        // Parse the style attribute the way a browser does (the value ends at
+        // the matching quote of the delimiter that opened it).
+        const at = html.indexOf('class="media-photo"');
+        const eq = html.indexOf('style=', at);
+        const open = eq + 'style='.length;
+        const quote = html[open];
+        const close = html.indexOf(quote, open + 1);
+        const value = html.slice(open + 1, close).split('&' + 'amp;').join('&');
+        check(
+            value === 'background-image:url("https://x.test/a.jpg")',
+            'renderPage: the style attribute keeps the whole url (a quote inside it must not truncate the attribute)',
+        );
+    }
+    check(!/style="background-image:url\("/.test(html), 'renderPage: the CSS url quotes cannot close a double-quoted style attribute');
     check(html.includes('class="media-label" aria-hidden="true">Cheese Pizza</span>'), 'renderPage: the tile carries the dish name');
     check(html.includes('role="img" aria-label="Cheese Pizza"'), 'renderPage: the tile is labelled for screen readers');
     check(cssUrl('https://x.test/a.jpg') === 'https://x.test/a.jpg', 'cssUrl: a normal URL is untouched');
