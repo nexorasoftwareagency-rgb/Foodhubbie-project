@@ -6,19 +6,27 @@
 
 ---
 
-## 0. Verdict: GO on App Review, NO-GO on the D1 billing promise until Solution Partner
+## 0. Verdict: GO on App Review, NO-GO on the D1 billing promise until a BSP partner is signed
 
 Two **independent** gates are in play. Do not merge them in one timeline.
 
 | Gate | What it unblocks | Who can start it | Blocking real customers? |
 |---|---|---|---|
 | **App Review** — Advanced Access to `whatsapp_business_messaging` + `whatsapp_business_management` | sending/receiving on a WABA owned by someone other than Foodhubbie; Embedded Signup for real tenants; coexistence | us (owner submits the dashboard form + 2 videos) | **YES — this is the gate** |
-| **Solution Partner** | the "Foodhubbie pays Meta" promise (D1) via a shared credit line | Meta partner application, weeks of lead time, needs production volume | No — real customers can be served before it lands, but *they* pay Meta until it does |
+| **BSP partner** | the "Foodhubbie pays Meta" promise (D1) — an Indian BSP fronts Meta's bill and invoices us in INR + GST, paid by UPI / NEFT | us: send the 10-question enquiry, pilot Wap2b with 1–2 restaurants for 30 days | No — the App Review gate comes first; until a partner is signed and funded, the tenant copy must not promise who pays |
 
 **Recommendation:** submit App Review **now** (free, self-serve, typically 1–3 business days, and it is the only
-thing standing between the demo and a paying restaurant). Apply/qualify for Solution Partner **in parallel**.
-Until Solution Partner is granted, do **not** tell a restaurant "we pay your Meta bill" — see §7 for the honest
+thing standing between the demo and a paying restaurant). Run the **BSP** track **in parallel** — it is a
+commercial conversation, not a Meta application, and its lead time is the vendor's. Until a partner is
+signed and funded, do **not** tell a restaurant "we pay your Meta bill" — see §7 for the honest
 interim options.
+
+> **Funding route revised 2026-12-17 (owner).** The *Solution Partner shared credit line* is **dead**:
+> it is settled by a business Visa/Mastercard and **Foodhubbie has no card and cannot get one**, while
+> UPI is structurally excluded from credit-line-billed accounts. The route is now an **Indian BSP**
+> (Wap2b first, Gupshup as the scale fallback). Detail: `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b and
+> `docs/BILLING-MODEL.md` §2. The App Review track is unaffected — it is about Meta's authorisation, not
+> about who pays.
 
 Tech Provider itself is not an application to be approved: it is a self-serve posture — an app with Advanced
 Access to the WhatsApp permissions, a verified business, and acceptance of the Tech Provider terms. That is why
@@ -51,7 +59,7 @@ App Review is the real gate.
    config is still a v4 config the popup returns `is_on_biz_app` fields nobody handles.
 5. **Tech Provider terms** — accept in App Dashboard → WhatsApp → Tech Provider.
 6. App mode → **Live** (after approval).
-7. **Solution Partner** application (separate programme, separate timeline).
+7. **BSP** partner agreement (separate track, separate timeline — see §7/§8).
 
 ---
 
@@ -153,24 +161,37 @@ version reviewers approve fastest.
 
 ## 7. Billing (D1) — what "Foodhubbie pays" actually requires, and the interim
 
-- **Solution Partner + shared credit line** is the only mechanism where Foodhubbie is the Bill-To party for
-  tenant WABAs. It is a Meta Business Partner application with volume history, not a switch.
-- Until then, per-tenant WhatsApp charges land on whichever payment method sits on **that tenant's WABA**.
-  Two interim options, both honest if disclosed:
+- **The route is an Indian BSP (a "middleman"), not Meta's credit line.** We buy Cloud API capacity from
+  a BSP as a partner; the BSP fronts Meta's bill and invoices **us** in INR + GST, paid by **UPI / NEFT /
+  bank transfer**. The restaurant never enters a payment method and never sees a Meta invoice; the number,
+  the display name and the WhatsApp Business App all stay the restaurant's own.
+- **Why not Meta's Solution Partner credit line** (it was the plan until 2026-12-17): that line is
+  settled by a **business Visa/Mastercard**, and **Foodhubbie has no card and cannot get one**; UPI is
+  explicitly *not available* for accounts billed through a Solution Partner's line of credit. Live probe
+  2026-12-08: `GET /{1544720177433286}/extendedcredits` returns `data: []` — but that is the shape of a
+  route we are not taking, not a gate we are waiting on.
+- **Vendor shortlist (ranked):** **Wap2b** (white-label / Partner API over Smartping AI — prepaid,
+  partner-funded, coexistence, no card, INR + GST) → **Gupshup** (scale fallback; partner wallet is USD
+  via Stripe/Ebanx, so an INR/NEFT bypass is unproven) → **Interakt** → **Infobip** → **AiSensy**.
+  **360dialog is disqualified** (€1,000/month Premium, EUR/USD, 4% card fee).
+- **The 10 written questions are the go/no-go** — UPI/NEFT + INR+GST from day one, coexistence, the
+  restaurant's own display name, full Cloud API + `smb_message_echoes`, one dashboard for us (no
+  per-restaurant BSP logins), and partner-funded per-tenant metering. Full list:
+  `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b.1.
+- **Until then, per-tenant WhatsApp charges land on whichever payment method sits on that tenant's
+  WABA.** Two interim options, both honest if disclosed:
   1. **Tenant adds its own card** during Embedded Signup (Meta's normal Tech Provider flow). Simplest, zero
      liability, but contradicts the "we pay" pitch → sell it as "Meta billing is yours at cost" for the first
      tenants.
-  2. **Foodhubbie's card on the tenant's WABA** (added from WhatsApp Manager). Delivers the promise, but the
-     tenant can remove it, there is no per-tenant spend cap, and one runaway campaign is our loss — the reason
-     the ledger records the shared credit line as the real answer.
+  2. **Foodhubbie's card on the tenant's WABA** (added from WhatsApp Manager). Delivers the promise, but we
+     have no card — so this option is **closed**; do not offer it.
 - The per-tenant Meta cost meter (₹ ~0.86–1.15 per billable message after 1,000 free/number/month) is **not**
   implemented; `walletBilling` tracks the platform fee, not Meta spend. Do not promise a WhatsApp-inclusive
   price to a real tenant until that meter exists.
-- **Funding route (locked 2026-12-08):** the shared credit line is settled by a **business Visa/Mastercard
-  credit card** on Foodhubbie's business portfolio. **UPI cannot fund it** — Meta's prepaid-billing availability
-  lists UPI as not available for "accounts billed through a Solution Partner's line of credit", and the
-  prepaid-vs-invoiced choice is permanent. Restaurants need no card and no UPI under D1. Live probe
-  2026-12-08: `GET /{1544720177433286}/extendedcredits` returns `data: []`, i.e. no credit line yet.
+- **Budget for the BSP premium:** ~₹1,337/month per active restaurant at ~500 orders/month (the
+  2026-12-12 vendor-comparison figure, including the BSP's margin and the GST on its service), against a
+  ₹2L GMV restaurant's ₹6,000 monthly contribution at 3%. Meta's own list price for that order volume is
+  roughly ₹290/month of utility templates — so **the premium is the number to negotiate**.
 
 ---
 
@@ -190,9 +211,10 @@ version reviewers approve fastest.
    `docs/wa-template-submission-roshani-pizza.json`'s review block if Meta asks for a re-record.
 6. After approval: **App mode → Live**, then re-run one real send to a non-allowlisted number to prove the
    allowlist limit is gone.
-7. Separately: start the **Solution Partner** application (Business Partner programme) — do not block tenants
-   on it. When granted, add Foodhubbie's **business Visa/Mastercard** as the credit line's settlement method
-   (UPI is not available for credit-line billing) and record `creditLineId` + `primary_funding_id`.
+7. Separately: **send the 10-question enquiry to Wap2b and Gupshup** (§2.1b.1) and pick the D5 pilot
+   restaurant. Do not block tenants on it, and **build no BSP-specific code until a vendor answers in
+   writing** — the answer to Q6 (our own per-tenant token vs. their proxy) decides how much of the
+   existing per-tenant token work survives unchanged.
 
 ---
 

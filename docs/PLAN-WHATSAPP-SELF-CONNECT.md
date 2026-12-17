@@ -1,9 +1,13 @@
 # PLAN — WhatsApp Self-Connect (tenant-owned Cloud API)
 
 **Status:** APPROVED 2026-12-06. Owner decisions D1 and D2 revise the proposal: **Foodhubbie pays
-Meta through a Solution Partner shared credit line** (the restaurant never enters a payment method),
-and **Embedded Signup v5 with coexistence ON ships now** (the WhatsApp Business App keeps working on
-the linked number). P0 is in build; no tenant-visible change has shipped.
+Meta through an Indian BSP (a "middleman" that fronts Meta's bill), funded by UPI / NEFT against an
+INR + GST invoice** (the restaurant never enters a payment method), and **Embedded Signup v5 with
+coexistence ON ships now** (the WhatsApp Business App keeps working on the linked number). P0 is in
+build; no tenant-visible change has shipped.
+**D1 route revised 2026-12-17:** the earlier *Solution Partner shared credit line* is **dead** — that
+line is settled by a business Visa/Mastercard and Foodhubbie has no card and cannot get one. See
+§2.1b for the BSP route that replaces it.
 **Scope:** the restaurant owner connects their *own* WhatsApp Business number to Foodhubbie from
 their own Admin dashboard, using Meta-hosted authentication. Foodhubbie never asks for, sees or
 stores a WhatsApp password, a WhatsApp OTP, or a Facebook password.
@@ -13,7 +17,7 @@ injection — see §12) **and the v4/no-coexistence decision recorded in the fir
 **Current WABA (platform test, read live 2026-12-06):** `2633598573747371`, phone
 `1478242048708878` = **+1 555-176-2249**, `whatsapp.tokenOwner` absent (platform-owned).
 Do not hard-code these ids anywhere; always read `outlets/{oid}/whatsapp`.
-**Decisions in force:** D1 platform pays (Solution Partner credit line) · D2 v5 + coexistence now ·
+**Decisions in force:** D1 platform pays (**BSP middleman, no card** — §2.1b) · D2 v5 + coexistence now ·
 D3 owner/admin mutate, manager/cashier read-only · D4 auto-install the standard template catalog
 (checked by default) · D5 pilot chosen after P3.
 
@@ -30,8 +34,9 @@ App too — staff keep replying from their phones, message history syncs, and th
 parallel. We never see any of those secrets. Meta returns a one-time code plus the messaging-account
 ids, the phone-number id and `is_on_biz_app`; our Function exchanges the code for a **business token
 scoped to that restaurant only**, stores it in a root `waAuth/{bid}/{oid}` node that no client can
-read, subscribes the app to that account with that token, attaches Foodhubbie's **shared credit
-line** so Meta bills us (D1), and installs the standard message templates. A number that came from
+read, subscribes the app to that account with that token, maps the number onto our **BSP partner
+account** so the BSP fronts Meta's bill for us (D1 — §2.1b), and installs the standard message
+templates. A number that came from
 the Business App is **not** registered with a Cloud API PIN (Meta's coexistence contract says skip
 it); a number that did not is registered with a 6-digit PIN the owner chooses in our UI (never
 stored). The owner then sees a live status card: number, quality rating, messaging limit, webhook
@@ -84,74 +89,132 @@ For an app that onboards **other businesses'** numbers, Meta requires, in this o
    `{ messaging_product:'whatsapp', pin:'<6 digits>' }`. **Coexistence is the exception: Meta's v5
    contract says skip `/register` for a number that came from the WhatsApp Business App.** A number
    that is not on the Business App still needs it.
-5. **Attach a funding source.** With D1, Foodhubbie is the Bill-To Party and attaches its shared
-   credit line to the customer's account (§2.1b). The restaurant never enters a card.
+5. **Attach a funding source.** Under D1 this is **not a Meta call we make on the tenant's account**:
+   the number is mapped onto our **BSP partner account**, and the BSP fronts Meta's bill and invoices
+   *us* in INR against a UPI / NEFT transfer (§2.1b). The restaurant never enters a card.
 
-### 2.1b Solution Partner billing — D1 (Foodhubbie pays)
+### 2.1b Who pays Meta — the BSP middleman route (D1, revised 2026-12-17)
 
-D1 changes step 5 from "the customer adds a card in WhatsApp Manager" to a **Solution Partner
-shared credit line**. Meta's contract is explicit about the liability:
+**What changed (owner decision, 2026-12-17).** The *Solution Partner shared credit line* is **dead as
+our funding route**, and it is dead for a reason no amount of Meta-side progress can fix:
+**Foodhubbie has no corporate credit card and cannot obtain one.** A Solution Partner credit line is
+settled by a business Visa/Mastercard on the portfolio, and Meta's prepaid-billing rules explicitly
+exclude UPI for credit-line-billed accounts — so the one payment method we could have used in India
+is structurally unavailable on that route, and the other one we do not have. `GET
+/{1544720177433286}/extendedcredits` returning `{"data": []}` is therefore no longer "the gate we are
+waiting on"; it is the shape of a route we are not taking.
 
-> Clients that you onboard through Embedded Signup must be granted access to your line of credit
-> with Meta to pay for WhatsApp Business Platform access. This means that businesses pay you, and
-> you receive an aggregated invoice to pay Meta. You are the "Bill To Party" for all businesses
-> sharing your credit line.
+**The replacement: buy Cloud API capacity from an Indian BSP, and re-sell it.** The BSP is the
+middleman:
 
-The API sequence (all with the platform system-user token, which needs `business_management` and an
-**Admin** or **Financial Editor** role on Foodhubbie's business portfolio):
+```
+Restaurant's own number + their own Meta business portfolio
+        │  (coexistence: the WhatsApp Business App keeps working)
+        ▼
+Foodhubbie's dashboard ──(ONE partner account, no per-restaurant BSP logins)──▶ BSP
+        │                                                                     │ prepaid, partner-funded
+        │                                                                     ▼ Cloud API (same shape, same webhooks)
+        └── restaurant pays Foodhubbie (percentage plan) ──▶ Foodhubbie pays the BSP by UPI / NEFT / INR+GST invoice
+```
 
-| Step | Call | Result |
+Nothing about the **number** changes: it stays the restaurant's own number, in the restaurant's own
+Meta business, with the restaurant's own display name (the display name belongs to the phone number /
+WAAC, not to the payer). The WhatsApp Business App stays active. The restaurant never sees a Meta
+invoice and never enters a payment method. What changes is only **who fronts Meta's money**: the
+BSP, on terms we can actually pay.
+
+**The vendor filter — this is what disqualified the obvious names.** A BSP qualifies only if **all**
+of these are true:
+
+| # | Requirement | Why it is non-negotiable |
 |---|---|---|
-| 1 | `GET /{FOODHUBBIE_BUSINESS_ID}/extendedcredits` | `data[0].id` = the credit line id (store in `config/whatsappBilling.creditLineId`) |
-| 2 | `POST /{creditLineId}/whatsapp_credit_sharing_and_attach?waba_currency=INR&waba_id={account}` | `{ allocation_config_id, waba_id }` |
-| 3 | `GET /{allocation_config_id}?fields=receiving_credential` and `GET /{account}?fields=primary_funding_id` | the two ids must match; otherwise the attach failed |
-| — | `DELETE /{allocation_config_id}` | revoke (offboarding or a client that removed us) |
+| V1 | **Accepts UPI / NEFT / bank transfer / INR invoice from day one**, no volume prerequisite | Foodhubbie has no card; a vendor that needs one before the first message is not a vendor, it is a dead end |
+| V2 | **Not card-only** | 360dialog: Premium is €1,000/month, EUR/USD, 4% card fee — **disqualified** |
+| V3 | **Coexistence** on the restaurant's existing number | the Business App must keep working; otherwise every restaurant has to move its number and staff lose their chats |
+| V4 | **Per-number display name = the restaurant's own name** | the WhatsApp profile must say "Roshani Pizza", not "Foodhubbie" |
+| V5 | **Real Cloud API shape**: `POST /{phone-number-id}/messages`, template API, webhooks including `smb_message_echoes`, per-tenant webhook routing | anything else is a UI layer we would have to re-implement |
+| V6 | **One dashboard for Foodhubbie**: partner API or white-label; **no per-restaurant BSP logins** | a restaurant that has to create a BSP account is a restaurant that will not onboard |
+| V7 | **Partner-funded metering** (per-tenant usage we can read and cap) | without it we cannot meter or cap the restaurant's Meta spend, so our margin is unknown |
 
-Two hard rules from Meta's doc:
+**The shortlist (ranked).**
 
-- **A credit line cannot be changed after it is attached.** A wrong attachment means a new account,
-  so the attach must happen **after** we have proved the ids belong to the tenant and **before** we
-  declare the number active.
-- **An unshared account blocks all messaging on it** ("to protect your credit line"), and Meta
-  recommends revoking the credit line as soon as a client unshares. Our onboarding must therefore
-  treat "credit line attached and verified" as a provisioning step with its own tick, not a
-  fire-and-forget call.
+| # | Vendor | Why it is on the list | What is still unproven |
+|---|---|---|---|
+| 1 | **Wap2b** (white-label / Partner API over Smartping AI) | partner-funded prepaid, coexistence, no card, INR + GST invoicing | written confirmation of commercial terms, an `smb_message_echoes` sample, per-tenant webhook routing, offboarding terms |
+| 2 | **Gupshup** | scale fallback; the API shape is well known | the partner wallet is USD via Stripe/Ebanx (card) — an INR/NEFT bypass is **unproven** |
+| 3 | **Interakt** | supports coexistence-style onboarding | whether "Platform Billing APIs" actually covers Meta usage; NEFT from day one |
+| 4 | **Infobip** | enterprise-grade, INR contracts | SMB pricing and a workable no-volume entry |
+| 5 | **AiSensy** | the most familiar UX; cheap | marketing-first BSP — the raw Cloud API surface and coexistence need checking |
 
-**What we meter.** `bot/meta-cost.js` already writes per-tenant `walletBilling/{bid}/{oid}/metaUsage/{YYYY-MM}`
-on every send. Today `metaCostPublisher.ts` invents a ₹1,000/outlet/month allowance
-(`START_PAISE = 100000`) and publishes `balancePaise = 100000 − totalCostPaise`. Under D1 that
-placeholder must become an **allocation** number, not a fake starting balance: the outlet's share of
-our credit line is a business decision, and the card must say "Meta spend this month" rather than
-pretending the restaurant pre-paid it. The billing model change is tracked as a P3 item; the plan
-does not silently change anyone's bill.
+**Recommendation (owner-visible, not yet actioned).** Pilot **Wap2b** with 1–2 restaurants for 30
+days; keep **Gupshup** as the scale fallback. **Build nothing until Wap2b answers in writing** — the
+10 questions in §2.1b.1 are the go/no-go, because a BSP that fails V1, V3 or V6 does not fail
+"later", it fails at onboarding, with a restaurant waiting.
 
-**Funding the line — a card, not UPI (decided 2026-12-08).** The credit line belongs to Foodhubbie,
-so the thing that must be funded is **Foodhubbie's business portfolio**, not each tenant's account.
-Meta's prepaid-billing availability is explicit: UPI top-ups are India-only, INR-only, for
-"messaging accounts that have not yet set up a payment method", and are **"not available for …
-accounts billed through a Solution Partner's line of credit"**. Adding funds by UPI puts an account
-on prepaid billing; saving a card puts it on invoiced billing, and the choice cannot be changed
-afterwards. Under D1 the tenant account never chooses a funding method at all — it is billed through
-our line — so UPI is not a slower or messier route, it is structurally excluded.
+**Cost shape (estimate, not a quote).** At BSP rates for ~500 orders/month per active restaurant the
+WhatsApp cost is budgeted at around **₹1,337/month** per restaurant — the figure from the 2026-12-12
+vendor comparison, which includes the BSP's own margin and the GST on its service (that is why it
+sits above Meta's list price). Against the percentage plan a ₹2L GMV restaurant contributes ₹6,000 at
+3%, so the gross margin is near **78%** before support and the app's own infra. For reference, Meta's
+own list price for that order volume is roughly **₹290/month** of utility templates (`~₹0.575/order`,
+`docs/BILLING-MODEL.md` §4) plus whatever marketing the restaurant runs — so **the BSP premium is the
+number to negotiate**. This is an estimate, not an invoice; the pilot exists to replace it with a real
+number.
 
-What Foodhubbie therefore needs on business `1544720177433286` is a **business Visa/Mastercard credit
-card** as the settlement method for Meta's aggregated monthly invoice (Meta's help lists those two;
-Amex and PayPal are not accepted). That card funds the partner invoice that covers every client
-account on the shared line. Restaurants need **no card and no UPI**: they pay Foodhubbie under the
-percentage plan and never see Meta billing (see `docs/BILLING-MODEL.md` §2). A
-declined or over-limit card is a platform-wide delivery outage — every billable message stops with
-`131042` — so the card is an operational dependency, not a one-time setup step.
+**What this changes in the plan (and what does not).**
 
-**Live status of the external gate (probe 2026-12-08).** `GET /{1544720177433286}/extendedcredits`
-returns `{"data": []}`: business verification is done (`verification_status: verified`) but **no
-extended credit line exists on the portfolio yet**. Solution Partner status — and the line it grants
-— is still to be obtained. Until then the feature flag stays off and the tenant copy makes no promise
-about who pays Meta.
+*Unchanged — the whole onboarding architecture survives:* per-tenant token resolution
+(`waAuth/{bid}/{oid}`), Embedded Signup v5 with coexistence, the echo→pause takeover, the template
+catalog install, the status card, the role gate. A BSP speaks the **same Cloud API**, so every
+Graph-shaped call in this plan is still a BSP-shaped call.
 
-**Compliance prerequisites.** Solution Partner status is granted by Meta, not configured by us. The
-shared credit line is only available to Solution Partners, and coexistence onboarding requires
-Solution Partner **or** Tech Provider status. Both are external gates; the code ships behind the
-feature flag and the flag is the honest gate (§8).
+*Changed:*
+
+1. **Step 5 of §2.1 (attach a funding source) is no longer a Meta call we make.** We do not attach a
+   credit line to the tenant's WABA at all; the BSP's funding sits under **our** partner account. The
+   `billing_failed` state, the credit-line attach/verify sequence, and `extendedcredits` as a
+   go/no-go probe **all leave the plan**. V4b becomes "the BSP account is funded and this tenant is
+   mapped to it".
+2. **The credential model becomes a BSP question, not a Meta one.** If the BSP fronts the messages
+   through its own WABA, our per-tenant `waAuth` token is replaced by one partner credential plus a
+   tenant routing key; if the BSP proxies our Cloud API calls (the Wap2b white-label shape), `waAuth`
+   stays exactly as it is. **This is question Q6 in §2.1b.1 and it decides how much of P0/P1 is still
+   valid.**
+3. **P−1 changes from "apply to Meta" to "sign a BSP"**, and the lead time is the BSP's, not Meta's
+   Business Partner programme's.
+4. **The liability model changes shape but not size.** We are still the Bill-To party in the
+   restaurant's eyes, but our exposure is now a **prepaid BSP balance** we top up, not an aggregated
+   Meta invoice on a credit line. That is materially safer: the blast radius of one runaway campaign
+   is capped by the prepaid balance, and a top-up is a UPI transfer, not a card payment.
+
+#### 2.1b.1 The 10 questions Wap2b (and Gupshup) must answer in writing before we build
+
+1. Can we pay by **UPI / NEFT / bank transfer** against an INR invoice with GST, from the first month,
+   with no minimum volume or minimum commitment?
+2. Is there a **minimum monthly commitment**, and what happens if we fall below it?
+3. Do you invoice **GST** (under which SAC), and can you issue a GST invoice to a business with no card
+   on file?
+4. **Coexistence:** can a restaurant keep its existing number **and** its WhatsApp Business App while
+   messaging runs through your partner account? What is the supported onboarding path?
+5. **Display name:** does the restaurant's own display name show on the WhatsApp profile, or does the
+   number have to display your brand?
+6. **Credentials:** do we send with **our own per-tenant token** (our Embedded Signup + per-tenant
+   `waAuth`), or do you proxy our Cloud API calls with one partner credential? What exactly does the
+   webhook deliver?
+7. **Webhooks:** do you forward the Meta webhook payload unchanged, including `smb_message_echoes`
+   (the Business App reply echo) and `history`? Can you route per tenant to a per-tenant URL?
+8. **Templates:** do you expose the **full template API** (create / list / status, and
+   `message_template_status_update`), or only an approval dashboard?
+9. **Metering:** can we read **per-tenant, per-message usage and spend** from an API (and per-tenant
+   limits), so we can meter the restaurant and cap it?
+10. **Contract:** who is the party to the Meta account, what are the notice/offboarding terms, and what
+    happens to our numbers and chat history if we leave or you terminate?
+
+**The honest position today.** No BSP is signed, no vendor answer is in writing, and the pilot tenant
+has not been chosen (D5). So the "Foodhubbie pays Meta" promise is **still not deliverable** — it has
+simply moved from an external Meta gate we could not fund to an external BSP gate we can. Everything
+in this plan therefore ships **behind the flag**, and the tenant copy makes no promise about who pays
+until a pilot is live and an invoice has been paid.
 
 ### 2.1c The name the customer sees — one number, one name
 
@@ -240,7 +303,7 @@ The pattern every mature BSP converges on:
 2. **Meta-hosted login + OTP** — the vendor never collects the phone code.
 3. **Business/WABA selection** inside Meta's dialog (not ours).
 4. **Permission review** — "Foodhubbie will be able to manage your WhatsApp Business account".
-5. **Post-connect provisioning checklist** — subscribed, registered, credit line attached, templates
+5. **Post-connect provisioning checklist** — subscribed, registered, BSP mapping done, templates
    installed, test message — shown with live ticks, not a one-shot "Done".
 6. **A persistent connection card** with number, quality, limit, and a reconnect path.
 7. **Coexistence explained plainly** — what keeps working on the phone, and what the bot does when
@@ -280,7 +343,7 @@ POST /api/whatsapp/tenant/exchange      (tenant token; bid/oid from the token, n
         │  1. GET /oauth/access_token  → business token
         │  2. GET /{waba} + GET /{waba}/phone_numbers   (prove the ids belong to this token)
         │  3. POST /{waba}/subscribed_apps             (tenant token)
-        │  4. attach Foodhubbie's shared credit line   (platform token, D1 — §2.1b)
+        │  4. map the number onto our BSP partner account  (D1 — §2.1b)
         │  5. write waAuth / whatsapp / indexes / bot.transport
         ▼
 POST /api/whatsapp/tenant/register  { pin }            (tenant token)   ← skipped when is_on_biz_app
@@ -347,7 +410,7 @@ Additive fields only:
 the client never reads `config`):
 
 ```js
-{ enabled: false, note: 'flip after App Review + Solution Partner status and a funded credit line' }
+{ enabled: false, note: 'flip after App Review + a signed BSP partner account with a funded balance' }
 ```
 
 ### 3.3 Token resolution (one function, three callers)
@@ -402,13 +465,13 @@ link is **repairable**, never silently "active":
 | 1 | store `waAuth` | — | abort (500); nothing else written |
 | 2 | `GET /{waba}` + `GET /{waba}/phone_numbers` | tenant | abort 400 "That number is not on the selected WhatsApp account" |
 | 3 | `POST /{waba}/subscribed_apps` | **tenant** | keep the link, `webhookSubscribed:false`, surface a Retry button |
-| 4 | attach + verify the shared credit line (§2.1b) | **platform** | keep the link, `creditLine.ok:false`, retry — **an unshared account cannot send** |
+| 4 | map the number onto our BSP partner account + verify the partner account is funded (§2.1b) | **platform** | keep the link, `bsp.ok:false`, retry — **an unmapped account cannot send** |
 | 5 | write `whatsapp` + indexes + `bot/transport` | — | abort |
 | 6 | `POST /{phone}/register` — **skipped when `is_on_biz_app:true`** | **tenant** | keep the link, `status:'needs_registration'`, show the PIN card |
 | 7 | template install (Phase 2, D4) | tenant | non-fatal; card shows "0 templates installed" |
 
 Retry is idempotent: re-running step 3 is a no-op when already subscribed; step 4 is a no-op when
-`primary_funding_id` already equals our allocation; step 6 treats Meta subcode **133005**
+the BSP mapping already exists; step 6 treats Meta subcode **133005**
 ("already registered") as success, which is what a re-link must do.
 
 **Coexistence branch — the one place the order changes.** When the popup reports
@@ -490,10 +553,10 @@ After the index write, inbound works with no further step: `whatsappWebhook` →
 | `connecting` | after the popup opens | Spinner "Waiting for Meta…"; "Finish in the Meta window. This page will update by itself." | Cancel |
 | `cancelled` | `event:'CANCEL'` | toast only, back to `disconnected` | — |
 | `needs_pin` | linked **and not on the Business App**, `register` required | "Choose a 6-digit PIN" + two inputs; explanation: *this is a new Cloud API PIN, not your WhatsApp password; we never store it*; link "Why does Meta ask for this?" | **Finish setup** |
-| `provisioning` | after exchange | 5-row checklist with live ticks: Access granted · Webhooks subscribed · Billing attached · Number active · Templates | (auto) |
+| `provisioning` | after exchange | 5-row checklist with live ticks: Access granted · Webhooks subscribed · Billing mapped · Number active · Templates | (auto) |
 | `connected` | `status:'active'` + health ok | Number, verified name, **quality rating**, **messaging limit (tier)**, webhook ✓, template counts, last checked; **"Business App: connected — your staff can keep replying from the phone"** + last echo time; "Send test message" (to the owner's own number); "Open WhatsApp Manager"; "Refresh" | **Send test message** |
 | `connected_platform` | `tokenOwner:'platform'` | Amber: "This outlet is using Foodhubbie's test number (+1 555-176-2249). Connect your own number to message your customers." | **Connect my number** |
-| `billing_failed` | credit-line attach/verify failed | Red: "Meta could not attach Foodhubbie's billing to this account, so messages cannot be sent yet." + Retry (the account is unshared and blocked by design) | **Retry** |
+| `billing_failed` | BSP mapping/funding check failed | Red: "We could not map this number to Foodhubbie's messaging account, so messages cannot be sent yet." + Retry (an unmapped account is blocked by design) | **Retry** |
 | `token_invalid` | Graph 190/463/467 recorded, or `account_update` offboarded | Red: "We lost access to your WhatsApp. Order messages will stop until you reconnect." + Meta's reason verbatim | **Reconnect** |
 | `needs_registration` | link saved but `/register` failed | Amber: "Your number is linked but not active on the Cloud API." + PIN card | **Finish setup** |
 | `error` | exchange/validation failure | Meta's message verbatim in a readable block + "Try again" + support link | Retry |
@@ -581,7 +644,7 @@ against the freshly exchanged token before writing anything:
 ```ts
 const token = await exchangeCode(code);                    // may omit expires_at
 if (expires_at != null && String(expires_at) !== '0') {
-  throw new HttpError(400, 'Meta returned a short-lived token — this app is not configured as a Solution Partner / Tech Provider');
+  throw new HttpError(400, 'Meta returned a short-lived token — this app is not configured as a Tech Provider / BSP partner');
 }
 await graphGet(`/${wabaId}`, token);                       // 200 or 403
 const nums = await graphGet(`/${wabaId}/phone_numbers?fields=id`, token);
@@ -667,7 +730,7 @@ admins read it. No rules change.
 | `…/functions/src/shared/whatsapp/factory.ts` | `tenantCredentials` resolves `waAuth` first, platform fallback, 5-min cache, returns `tokenOwner`. | **medium** (all sends) |
 | `…/functions/src/api/tenantWhatsapp.ts` | split `waLinkSuccess` into ordered steps with a token param; new tenant routes; fix deregister cleanup; token-invalid stamping; `tokenOwner` writes; rate limit; audit. | **high** (the core) |
 | `…/functions/src/api/whatsappWebhook.ts` | `history` + `smb_app_state_sync` counted-and-dropped (never enqueue); `account_update` → `coexistence.state`; `smb_message_echoes` also stamps the 30-min takeover pause. | medium (new fields) |
-| `…/functions/src/shared/whatsapp/billing.ts` (new) | credit-line attach + verify (`extendedcredits` → `whatsapp_credit_sharing_and_attach` → `receiving_credential === primary_funding_id`), revoke on disconnect, `config/whatsappBilling.creditLineId`. | medium |
+| `…/functions/src/shared/whatsapp/billing.ts` (new) | **BSP partner-account check** (the account is funded and this tenant is mapped to it) — the Meta credit-line attach/verify sequence is **gone** with the credit-line route (§2.1b). | medium |
 | `…/functions/src/shared/whatsapp/takeover.ts` (new) | `humanTakeoverUntil(phone)` read + `pauseForStaff(phone)` write; one place, used by the inbound flow, the promotions engine and the direct-send route. | low |
 | `bot-inbound` call sites (`functions/src/shared/whatsapp/factory.ts`, `functions/src/triggers/botCommands` promotions branch) | check `humanTakeoverUntil` before an automated reply. | low |
 | `bot/whatsapp-send.js` | no signature change; on Graph 190/463/467 and `tokenOwner==='tenant'`, stamp `whatsapp.tokenInvalidAt/tokenError` (guarded write). | low |
@@ -734,21 +797,22 @@ platform number, and cannot read Foodhubbie's database. Deleting `waAuth` stops 
 1. Ship everything with `config/whatsappConnect.enabled = false`. The Admin tab is byte-identical to
    today for every tenant (the legacy Baileys wall still renders). Supreme is unchanged.
 2. Owner tests against a WABA in our own portfolio → this proves the popup, the v5 envelope, exchange,
-   subscribe, credit-line attach and template install end to end. **Do not complete ES for the live
+   subscribe, BSP mapping and template install end to end. **Do not complete ES for the live
    pizza number** — it would repoint `phoneNumberIndex` away from `roshani-pizza/pizza`. Test the two
    shapes separately: a **fresh Cloud API number** (register + PIN) and a **Business App number**
-   (coexistence: no register, echo pause, history sync). The credit-line leg requires P−1 to be done
-   (today `extendedcredits` is empty); the rest of this step does not.
-3. After Meta grants **App Review Advanced Access** and **Solution Partner** status with a funded
-   credit line (Business Verification is already done), flip `enabled: true` for one pilot tenant.
+   (coexistence: no register, echo pause, history sync). The BSP leg requires P−1 to be done (no
+   vendor is signed yet); the rest of this step does not.
+3. After Meta grants **App Review Advanced Access** (Business Verification is already done) **and** the
+   BSP pilot is live — a signed vendor, a funded partner account paid by UPI, and one restaurant
+   onboarded — flip `enabled: true` for that pilot tenant.
 4. Pilot → 5 tenants → all. Each step watches: link success rate, `token_invalid` count, webhook
    `routed` count, echo volume (takeover working), and the first inbound message per tenant.
 
-**Solution Partner status is a hard, external prerequisite for D1.** App Review Advanced Access is
-what lets the app message accounts not owned by Foodhubbie; the Solution Partner credit line is what
-makes "Foodhubbie pays Meta" true. Until both exist, ES only works for WABAs in Foodhubbie's own
-portfolio and the tenant copy must not promise who pays. The plan ships the code behind the flag; the
-flag is the honest gate, not a promise.
+**The BSP is a hard, external prerequisite for D1.** App Review Advanced Access is what lets the app
+message accounts not owned by Foodhubbie; the **BSP partner account** is what makes "Foodhubbie pays
+Meta" true, because it is the only payer we can actually settle (UPI / NEFT, INR + GST, no card).
+Until both exist, ES only works for WABAs in Foodhubbie's own portfolio and the tenant copy must not
+promise who pays. The plan ships the code behind the flag; the flag is the honest gate, not a promise.
 
 ---
 
@@ -762,7 +826,7 @@ Each gate is a runnable check, not a screenshot.
 | V2 resolution | sends use `waAuth` when present and fall back to the platform token when absent | seed a fake `waAuth` on the e2e outlet with the platform token, assert `tokenOwner:'tenant'` and a successful Graph send; delete → `tokenOwner:'platform'` |
 | V3 exchange security | client ids are never trusted | unit tests on the validator with a mocked Graph: wrong WABA → 403, phone not on WABA → 400, short-lived token → 400, replayed code → 400, 6th attempt → 429 |
 | V4 provisioning | subscribe uses the **tenant** token and is idempotent; register is idempotent **and never called for a coexistence number** | fake-Graph harness through the real `waLinkSuccess`; replay → 133005 treated as success; `is_on_biz_app:true` → zero `/register` calls and `registration:'not_required'`; subscribe failure leaves `webhookSubscribed:false` and a Retry path |
-| V4b billing | the credit line is attached and *verified*, and a failed attach is visible | fake-Graph harness: `extendedcredits` → attach → `receiving_credential === primary_funding_id`; mismatch → `billing_failed`, never `active`; revoke on disconnect |
+| V4b billing | the BSP partner account is funded and this tenant is mapped to it, and a failed mapping is visible | fake-BSP harness: funded account → mapped → `bsp.ok:true`; unmapped/funded-but-not-mapped → `billing_failed`, never `active`; unmap on disconnect |
 | V5 inbound | a new tenant routes to the right outlet | synthetic signed Meta POST for the linked `phoneNumberIndex` → `webhookInbox` → `onWebhookInboxMessage` → `chats/{phone}`; fixtures restored |
 | V6 UI states | every state renders the right card, no state asks for a password/OTP, PIN copy is explicit | `tests/whatsapp-connect-view.check.mjs` (pure, node) + headless Chromium at 1440/390 with state fixtures |
 | V7 CSP | the deployed Admin page can load the Meta SDK | `window.FB` defined on the deployed `/demo`; zero CSP violations in the console |
@@ -790,7 +854,8 @@ called out rather than papered over.
 7. The PIN is lost later → only applies to a **non-coexistence** number: the owner re-registers with a new PIN (Meta treats register as set/update); if Meta refuses, WhatsApp Manager reset. We never store it, so we cannot recover it. A coexistence number has no PIN at all.
 8. Graph 190 at any point → `token_invalid`, red card, reconnect.
 9. Meta says the display name is invalid / pending → surface it; it does not block registration.
-10. Credit-line attach fails → `billing_failed`, red card, Retry. An unshared account **cannot send** (Meta blocks it by design), so this is a hard stop, not an advisory.
+10. BSP mapping fails → `billing_failed`, red card, Retry. An unmapped account **cannot send** (the
+    partner account is blocked by design), so this is a hard stop, not an advisory.
 11. A tenant tries to disconnect the platform test number → 403.
 12. A cashier opens the tab → read-only status; Connect/Disconnect hidden (role gate).
 13. Demo tenant → routes hard-skip; the panel never appears.
@@ -804,17 +869,22 @@ called out rather than papered over.
 
 ## 11. Decisions (recorded 2026-12-06)
 
-**D1 — Foodhubbie pays Meta.** ✅ Approved. Foodhubbie is the **Bill To Party** through a Solution
-Partner **shared credit line**: the restaurant never enters a card, and Meta sends us one aggregated
-invoice. Consequence we own: an unshared account is blocked by Meta, so the attach is a provisioning
-gate (§2.1b), and our liability is real — the per-tenant spend meter (`bot/meta-cost.js` →
+**D1 — Foodhubbie pays Meta.** ✅ Approved. **Route revised 2026-12-17: an Indian BSP
+("middleman") fronts Meta's bill; Foodhubbie pays the BSP by UPI / NEFT against an INR + GST
+invoice.** The restaurant never enters a card and never sees a Meta invoice; the number stays the
+restaurant's own, with the restaurant's own display name, and the WhatsApp Business App keeps working
+(coexistence). Consequence we own: an unmapped account cannot send, so the BSP mapping is a
+provisioning gate (§2.1b), and our liability is real — the per-tenant spend meter (`bot/meta-cost.js` →
 `walletBilling/{bid}/{oid}/metaUsage`) is the control, and `metaCostPublisher`'s invented ₹1,000
-allowance becomes an allocation line rather than a fake prepaid balance (P3 item). Prerequisite
-(external): **Solution Partner** status and a credit line on Foodhubbie's business portfolio.
-**Funding route locked 2026-12-08:** that credit line is settled by a **business Visa/Mastercard
-credit card** on the portfolio; **UPI is not available** for accounts billed through a Solution
-Partner's line of credit (Meta prepaid-billing availability), so UPI is not a fallback and not an
-interim step. Client restaurants need neither a card nor UPI (§2.1b).
+allowance becomes an allocation line rather than a fake prepaid balance (P3 item).
+**Why the earlier route died:** the *Solution Partner shared credit line* is settled by a business
+Visa/Mastercard, and **Foodhubbie has no card and cannot get one**; UPI is structurally excluded from
+credit-line-billed accounts. `extendedcredits` is therefore not a gate we are waiting on — it is a
+route we are not taking (§2.1b).
+**Prerequisite (external):** a **signed BSP partner account** with a funded prepaid balance and a
+partner-funded metering API (V1–V7 in §2.1b). Recommendation: pilot **Wap2b** with 1–2 restaurants
+for 30 days, keep **Gupshup** as the scale fallback, and **build nothing until the vendor answers the
+10 questions in §2.1b.1 in writing**.
 
 **D2 — Embedded Signup v5 with coexistence ON now.** ✅ Approved. This supersedes the first draft's
 "v4 now". Consequences the product must own: the Business App keeps the number; history syncs with a
@@ -844,7 +914,7 @@ plan supersedes:
 | Orchestrator injects `WA_TOKEN_REF` into the pm2 worker | The bot runtime is on Functions; `tenantCredentials` resolves `waAuth` per send (§3.3) |
 | `whatsapp-graph.js` `tokenFor(bid,oid)` reading `businesses` | Per-call `{token}` param + factory resolution (§3.4) |
 | ES `sessionInfoVersion:'3'` | v5 via `extras:{version:'v5'}`; `sessionInfoVersion` ignored; capture `type/event/data` incl. `messaging_account_ids` and `is_on_biz_app` (§2.2) |
-| "Replace META_CONFIG_ID with a Tech Provider config" | Still true if the current config was created as a Solution Partner config — verify once in the App Dashboard; it is one constant in `shared/whatsapp-config.js` (§2.1) |
+| "Replace META_CONFIG_ID with a Tech Provider config" | Still true if the current config was created as a partner config — verify once in the App Dashboard; it is one constant in `shared/whatsapp-config.js` (§2.1) |
 | `WA_TOKEN_REF` / worker restart on token change | Not applicable; 5-min factory cache + 190 detection (§3.3, §7.4) |
 
 Still valid from the old plan: one WABA per restaurant, Tech Provider + App Review, the platform
@@ -854,8 +924,9 @@ never adds tenant numbers to its own WABA, and the per-tenant token is never cli
 
 ## 13. Risks and honest limits
 
-- **Partner status is external.** Solution Partner / Tech Provider approval gates both the shared
-  credit line and foreign-business onboarding. The flag keeps the promise honest.
+- **The funding partner is external and not yet chosen.** App Review (Tech Provider status) gates
+  foreign-business onboarding; a **signed BSP partner account** gates "Foodhubbie pays Meta". The flag
+  keeps the promise honest.
 - **The first real tenant send cannot be tested before a real tenant exists.** Stub + resolution
   proofs only; the pilot is the proof.
 - **Coexistence creates two writers on one number.** A staff reply and the bot can race; the 30-min
@@ -867,11 +938,12 @@ never adds tenant numbers to its own WABA, and the per-tenant token is never cli
   so instead of pretending the data will appear later.
 - **We are the Bill To Party.** Every tenant send is our money. The per-tenant meter exists, but
   there is no hard cap yet — the `metaCostPublisher` allocation is the P3 control, and until it is
-  wired the credit line is the only ceiling.
-- **The line must exist and be funded before P3/P4.** UPI cannot fund it (Meta excludes accounts on a
-  Solution Partner credit line); the settlement method is a business card on Foodhubbie's portfolio.
-  A declined or over-limit card stops every client's billable messages with `131042`, and only we can
-  clear it. The card, not the per-message invoice, is the single delivery dependency.
+  wired the prepaid BSP balance is the only ceiling.
+- **The BSP balance must exist and be funded before P3/P4.** This is the single delivery dependency:
+  a depleted prepaid balance stops every client's billable messages, and only we can top it up (by
+  UPI / NEFT). It is *better* than the credit line we walked away from — the exposure is a prepaid
+  balance we control, not an aggregated invoice on a line one tenant can exhaust — but it is still a
+  dependency, and the vendor's metering API (V7) is what turns it from a guess into a cap.
 - **A revoked token stops order messages** until the owner reconnects. The red card + audit + the
   existing `platformHealth` channel must make that loud, not silent.
 - **Template approval takes time.** A new tenant may have order replies but no proactive templates
@@ -887,26 +959,30 @@ never adds tenant numbers to its own WABA, and the per-tenant token is never cli
 
 | Phase | Content | Depends on | Estimate |
 |---|---|---|---|
-| **P−1** | **External / owner, no code:** Meta Business Partner application → **Solution Partner** status → extended credit line on business `1544720177433286` → **business Visa/Mastercard** as its settlement method (UPI is excluded for credit-line accounts). Done when `GET /{business}/extendedcredits` returns a line — today it returns `data: []`. Check it with `node tools/check-wa-credit-line.cjs` (exit 0 = line exists, 1 = not yet). | nothing (start now) | Meta's lead time (weeks) |
+| **P−1** | **External / owner, no code:** sign an **Indian BSP** as a partner — pilot **Wap2b** first, **Gupshup** as the scale fallback — after the **10 written answers** in §2.1b.1 (UPI/NEFT + INR+GST invoice from day one, coexistence, the restaurant's own display name, full Cloud API + `smb_message_echoes`, one dashboard for us, partner-funded metering). Then fund the prepaid partner account by UPI and map the pilot number onto it. **Do not build any of this until the vendor answers in writing** — a vendor that fails V1, V3 or V6 fails at onboarding, with a restaurant waiting. | nothing (start now) | the vendor's onboarding (days–weeks) |
 | **P0** | token resolution + `waAuth` + per-call Graph token + `tokenOwner` + Admin CSP + shared config/SDK + guard tests. UI hidden. | nothing | 1.5–2 days |
 | **P1** | tenant exchange/register/status/disconnect routes + v5 envelope + ownership validation + role gate + audit + **coexistence branch (skip register)** + app-level webhook fields (`history`, `smb_app_state_sync`, `account_update`) + echo→pause takeover. UI behind the flag. | P0 | 3–4 days |
 | **P2** | connect panel (all states incl. coexistence copy) + chip + chat.js integration + mobile/a11y. | P1 | 2–3 days |
-| **P3** | template catalog install + **credit-line attach/verify** + status card counts + token-invalid stamping + `metaCostPublisher` allocation + `platformHealth` integration. | P2 | 2–3 days |
-| **P4** | pilot with one real tenant; fix what reality finds. | Meta partner status + pilot | 1–2 days |
+| **P3** | template catalog install + **BSP mapping/funding check** + status card counts + token-invalid stamping + `metaCostPublisher` allocation + `platformHealth` integration. | P2 | 2–3 days |
+| **P4** | pilot with one real tenant; fix what reality finds. | BSP signed + funded + pilot | 1–2 days |
 
 Total core (P0–P3): **~9–12 dev days**, plus verification runs. Coexistence is no longer a separate
 phase — it is the default path, so its copy, skip-register branch and takeover policy land with P1/P2.
 
-**Dependency on P−1.** P0–P2 build and ship behind the flag without it. P3's credit-line attach/verify
-cannot be tested against a real line, and P4 cannot onboard a pilot, until Solution Partner status and
-the funded line exist. The probe in §2.1b is the go/no-go check.
+**Dependency on P−1.** P0–P2 build and ship behind the flag without it. P3's BSP mapping/funding
+check cannot be tested against a real partner account, and P4 cannot onboard a pilot, until a vendor
+is signed and its prepaid balance is funded. The 10 written answers in §2.1b.1 are the go/no-go check.
 
 ---
 
 ## 15. Approval checklist
 
 - [x] Architecture: root `waAuth`, tenant routes derive bid/oid from the token, platform fallback.
-- [x] D1 — Foodhubbie pays Meta through a Solution Partner shared credit line; no tenant card. Funding locked 2026-12-08: business Visa/Mastercard settles the aggregated invoice; UPI is excluded for credit-line accounts.
+- [x] D1 — Foodhubbie pays Meta through an **Indian BSP** (middleman), funded by **UPI / NEFT against
+  an INR + GST invoice**; no tenant card, no card on our side either. **Route revised 2026-12-17:**
+  the Solution Partner credit line is dead (it needs a business Visa/Mastercard, and UPI is excluded
+  from credit-line accounts). Vendor shortlist: Wap2b → Gupshup → Interakt → Infobip → AiSensy
+  (§2.1b).
 - [x] D2 — Embedded Signup v5 with coexistence ON; skip `/register`; echo pauses the bot 30 min.
 - [x] D3 — owner/admin mutate; manager/cashier read-only; demo hard-skipped.
 - [x] D4 — auto-install the standard template catalog (checked by default).
@@ -914,7 +990,7 @@ the funded line exist. The probe in §2.1b is the go/no-go check.
 - [x] Phasing P0 → P4 accepted.
 
 Build starts at P0 (invisible to tenants); each phase lands with its own verification gate before
-the next begins. **External gate before P4:** Meta Solution Partner status and a credit line on
-Foodhubbie's business portfolio, **settled by a business Visa/Mastercard credit card** — UPI top-ups
-are not available for accounts billed through a Solution Partner line, and client restaurants never
-enter a card at all (§2.1b).
+the next begins. **External gate before P4:** a **signed BSP partner account with a funded prepaid
+balance** — paid by UPI / NEFT against an INR + GST invoice, because Foodhubbie has no card and the
+credit-line route was abandoned for exactly that reason. Client restaurants never enter a card at
+all (§2.1b).

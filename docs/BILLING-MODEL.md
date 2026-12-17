@@ -54,7 +54,7 @@ Nothing in the codebase records what Meta charges us per message. So today **tru
 
 ---
 
-## 2. The constraint: Tech Provider cannot pay for a client's WABA
+## 2. The constraint: Meta's own tiers cannot pay for a client's WABA — so a BSP fronts the bill
 
 Meta's partner tiers differ on exactly this point:
 
@@ -66,38 +66,66 @@ Meta's partner tiers differ on exactly this point:
 
 Meta's own documentation: *"Clients that you onboard through Embedded Signup must be granted access to your line of credit… You are the 'Bill To Party' for all businesses sharing your credit line."* And for Tech Providers: *"your onboarded business customers must add a payment method to their WhatsApp business account."*
 
-**So "charged from my main Facebook account" is not achievable as a Tech Provider.** It requires one of three configurations:
+**So "charged from my main Facebook account" is not achievable as a Tech Provider, and the Solution Partner
+route is not achievable for us either.** The options:
 
 | Option | How | Verdict |
 |---|---|---|
-| **S1 — Solution Partner + shared credit line** | Apply to Meta's Solution Partner program → get a credit line → share it with each client WABA (`POST /{credit-line-id}` with `waba_id` + `waba_currency=INR`) | ✅ Only fully-supported "we pay" model. **Meta sends you one aggregated invoice; you are liable for 100% of client spend.** |
-| **S2 — Platform payment method on the client's WABA** | Restaurant shares its WABA with FoodHubbie's business portfolio with finance/admin access; Foodhubbie adds its card in WhatsApp Manager → Account settings → Payment | ⚠️ Emergency measure for at most one friendly pilot, **not a plan**: the restaurant can remove or replace the payment method at any time, there is no per-tenant cap, and Meta's Tech Provider docs assume the opposite. |
+| **S1 — Solution Partner + shared credit line** | Apply to Meta's Solution Partner program → get a credit line → share it with each client WABA (`POST /{credit-line-id}` with `waba_id` + `waba_currency=INR`) | ❌ **Dead (owner, 2026-12-17).** The line is settled by a business Visa/Mastercard and **Foodhubbie has no card and cannot get one**; UPI is structurally excluded from credit-line accounts. `extendedcredits` is `data: []` — but that is the shape of a route we are not taking, not a gate we are waiting on. |
+| **S2 — Platform payment method on the client's WABA** | Restaurant shares its WABA with FoodHubbie's business portfolio with finance/admin access; Foodhubbie adds its card in WhatsApp Manager → Account settings → Payment | ❌ Also card-only — the exact thing we cannot do. |
 | **S3 — Each restaurant pays Meta** | Restaurant adds its own card | ❌ Contradicts the decision. |
+| **S4 — An Indian BSP fronts Meta's bill (the live route)** | We buy Cloud API capacity from a Business Solution Provider as a **partner**; the restaurant's number is mapped onto our partner account; the BSP invoices **us** in INR + GST, paid by **UPI / NEFT / bank transfer**; we bill the restaurant under the percentage plan | ✅ **The route.** It is the only configuration where the restaurant enters no payment method **and** we enter no card. Full vendor filter, shortlist and the 10 written questions: `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b. |
 
-**Locked route (owner, 2026-12-08): S1 only.** Foodhubbie becomes a Solution Partner and shares its credit line; client restaurants never enter a card or UPI. S2 is retained only as a written emergency measure for one friendly pilot while the partner application is in flight — it is not the launch model.
+**The locked route (owner, 2026-12-17): S4.** Foodhubbie signs an **Indian BSP** as a partner and pays
+them by UPI/NEFT against an INR + GST invoice; the BSP fronts Meta's bill. Restaurants never enter a
+card or UPI — they pay Foodhubbie under the percentage plan. Pilot **Wap2b** with 1–2 restaurants for
+30 days; keep **Gupshup** as the scale fallback; **build nothing until the vendor answers in writing**.
 
-**Funding the line — card, not UPI (decided 2026-12-08).** Meta's prepaid-billing availability table lists UPI as India-only, INR-only, for "messaging accounts that have not yet set up a payment method", and explicitly **"not available for … accounts billed through a Solution Partner's line of credit"**. UPI top-ups put an account on prepaid billing; saving a card puts it on invoiced billing, and the choice cannot be changed afterwards. Under S1 the client account has no funding method of its own — the partner's line covers it — so UPI is structurally excluded. The line itself is settled by **Foodhubbie's business Visa/Mastercard credit card** (Meta's help lists these two; Amex and PayPal are not accepted) against the aggregated monthly invoice. Clients need no card and no UPI: they pay Foodhubbie under the percentage plan. A declined or over-limit card stops every billable message platform-wide with `131042`, so the card is an operational dependency, not a one-time setup step.
+**Why this is better than the credit line we walked away from.** The liability is the same size (we are
+the Bill-To party in the restaurant's eyes) but the *shape* is safer: our exposure is a **prepaid BSP
+balance we top up by transfer**, not an aggregated Meta invoice on a shared line that one tenant can
+exhaust for everyone with `131042`. A depleted prepaid balance stops billable messages for that
+partner account — and a top-up is a UPI transfer, not a card payment.
 
-> Live probe 2026-12-08: `GET /{1544720177433286}/extendedcredits` returns `{"data": []}` — business verification is done, but no extended credit line exists on the portfolio yet. Solution Partner status is still the external gate.
+> **Vendor filter (the disqualifiers).** A BSP qualifies only if it (1) accepts UPI/NEFT/bank transfer
+> against an INR + GST invoice **from day one, with no volume prerequisite**; (2) is not card-only
+> (360dialog: €1,000/month Premium, EUR/USD, 4% card fee — **disqualified**); (3) supports
+> **coexistence** on the restaurant's existing number; (4) shows the **restaurant's own display name**;
+> (5) exposes the real Cloud API (messages, templates, webhooks incl. `smb_message_echoes`,
+> per-tenant webhook routing); (6) gives **one dashboard for Foodhubbie** with no per-restaurant BSP
+> logins; (7) exposes **partner-funded per-tenant metering** so we can cap a tenant's spend.
 
-> Eligibility note: Solution Partner status is a Meta Business Partner program decision (not a self-serve toggle) and typically requires business verification, a live app, and volume history. Treat the application as a **parallel long-lead track**, not something to start the week you launch.
+> Eligibility note: a BSP is a commercial contract, not a Meta toggle — lead time is the vendor's, not
+> Meta's Business Partner programme's. Shortlist: **Wap2b → Gupshup → Interakt → Infobip → AiSensy**.
+> Detailed comparison, failure evidence and the copy-paste enquiry: `docs/PLAN-WHATSAPP-SELF-CONNECT.md`
+> §2.1b and §2.1b.1.
 
 ---
 
 ## 3. Liability — record this clearly
 
-Under S1 the **Bill To Party is liable**. That means:
+Under S4 we are still the **Bill-To party in the restaurant's eyes**, and the money is still ours
+before the restaurant pays us. That means:
 
-- Every marketing blast a restaurant sends is billed to **your** credit line.
-- A compromised or careless tenant can run your bill up until the credit line limit is hit.
-- When the limit is hit, **all** tenants sharing the line fail with `131042` (payment / credit line issue) — one bad tenant can take down every restaurant.
+- Every marketing blast a restaurant sends is billed to **our** BSP account.
+- A compromised or careless tenant can run our bill up until the prepaid balance is gone.
+- When the balance runs out, the tenants on that partner account fail with `131042` (payment issue) —
+  one bad tenant can take down every restaurant.
+
+**What is better than the credit-line model we abandoned:** the exposure is a **prepaid balance**, so
+it cannot silently grow — it is spent down, and the ceiling is known. We top it up by UPI transfer.
+What is unchanged: we still need a per-tenant cap *inside* our own accounting, because a shared
+balance still has no per-tenant ceiling on its own.
 
 **Non-negotiable controls:**
 
 1. **Per-tenant spend cap** enforced in code before every send (daily + monthly), not just in Meta.
 2. **Alerting** at 50% / 80% / 100% of each tenant's cap, to the owner.
 3. **Promotions stay opt-in per tenant** and are the first thing throttled.
-4. **Credit-line headroom monitor** — alert the owner when the shared line is above 70% used.
+4. **Prepaid-balance monitor** — alert the owner when the partner balance is above 70% used, and
+   **top up before it runs dry** (a top-up is a UPI transfer, so it must be scheduled, not reactive).
+5. **Vendor metering** (V7 in the BSP filter) is what makes the per-tenant cap real: the BSP's
+   per-tenant usage report is the reconciliation source, not our own estimate alone.
 
 ---
 
@@ -192,8 +220,8 @@ businesses/{bid}/outlets/{oid}/billing/metaCost/{YYYY-MM}   = {
 
 platform/metaSpend/{YYYY-MM} = {
   byTenant: { [bid/oid]: { messages, costPaise } },
-  invoiceTotalPaise,        // from Meta's aggregated invoice
-  creditLineId, headroomPaise
+  invoiceTotalPaise,        // from the BSP's monthly invoice (INR + GST)
+  bspPartner, prepaidBalancePaise,   // our ceiling: the prepaid partner balance
 }
 ```
 
@@ -211,45 +239,67 @@ Then extend `computeWallet()` in `shared/cost-math.js` to subtract `metaCostPais
 
 ## 6. Operational checklist (monthly)
 
-1. Export the Meta aggregated invoice.
-2. Reconcile invoice total vs `platform/metaSpend/{YYYY-MM}.estimatedCostPaise`; investigate >10% drift.
+1. Export the **BSP invoice** (INR + GST) and the vendor's per-tenant usage report.
+2. Reconcile the invoice total vs `platform/metaSpend/{YYYY-MM}.estimatedCostPaise`; investigate >10%
+   drift. Use the **vendor's** usage report as the reconciliation source, not our own estimate alone.
 3. Publish per-tenant cost into `billing/metaCost` (internal only).
 4. Review margin per outlet: `revenue − metaCost`. Flag any outlet below target.
-5. Confirm the credit line has headroom for the next month's peak.
-6. Re-check Meta's rate table for India — rates change without notice.
+5. Confirm the **prepaid partner balance** has headroom for the next month's peak, and top it up by
+   UPI/NEFT before it runs dry (an empty balance stops every client's billable messages with `131042`).
+6. Re-check the BSP's rate card for India — rates change without notice, and the BSP's price is not
+   Meta's price.
 
 ---
 
-## 7. Solution Partner deep-research (recorded 2026-11-01; funding updated 2026-12-08)
+## 7. The funding partner — BSP route (recorded 2026-12-17)
 
-**Eligibility.** Meta Business Partner programme → WhatsApp Specialty / Solution Partner (Reseller
-add-on). Not a self-serve toggle: business verification (done — `verification_status: verified` on
-`1544720177433286`), a live app that passes App Review, and production volume history. Lead time is
-weeks; run it as a parallel track from day one.
+**What we are buying.** Cloud API capacity from an Indian Business Solution Provider, as a **partner**,
+not as a reseller of a marketing UI. The BSP fronts Meta's bill; we pay the BSP; the restaurant pays
+us. The restaurant's number, its Meta business, its display name and its WhatsApp Business App all
+stay exactly as they are — only the payer moves.
 
-**What S1 gives us.** An extended credit line on Foodhubbie's business portfolio, shared into each
-client's Messaging account (`GET /{business}/extendedcredits` → `POST /{creditLineId}/
-whatsapp_credit_sharing_and_attach?waba_currency=INR&waba_id={account}`). Meta sends Foodhubbie one
-aggregated monthly invoice for every shared account; Foodhubbie bills each restaurant under the
-percentage plan. The client's account stays client-owned (coexistence keeps both the WAAC and the
-Messaging account in the client's portfolio); only the payment relationship moves.
+**The contract shape we need.**
 
-**Funding methods (update 2026-12-08).**
-- The partner invoice is settled by a **business Visa/Mastercard credit card** on the portfolio.
-  Meta's help lists these two; Amex and PayPal are not accepted.
-- **UPI is not available** for accounts billed through a Solution Partner's line of credit. Meta's
-  prepaid-billing page limits UPI to India-only, INR-only accounts that have not yet set up a payment
-  method, and explicitly excludes credit-line-billed accounts. Prepaid vs invoiced is chosen once and
-  cannot be changed.
-- Client restaurants therefore need **no card and no UPI**; they never touch Meta billing.
-- **Debit / RuPay cards:** some third-party guides claim they work; Meta's documented methods are
-  credit cards. Treat debit as unproven until it survives a real charge on this portfolio.
-- A declined or over-limit card fails **every** shared account with `131042`; see §3 controls.
+| Term | What we require | Why |
+|---|---|---|
+| Payment | UPI / NEFT / bank transfer, INR invoice with GST, **no card**, no minimum volume | Foodhubbie has no card and cannot get one; a vendor that needs one before the first message is not a vendor |
+| Tenancy | The restaurant's **existing number** on **coexistence** | staff keep the Business App and their chats |
+| Identity | The **restaurant's own display name** on the number | the WhatsApp profile must say "Roshani Pizza" |
+| API | Cloud API shape: `POST /{phone-number-id}/messages`, template API, webhooks including `smb_message_echoes` and `history`, per-tenant webhook routing | anything else is a UI layer we would have to re-implement |
+| Operations | **One** dashboard / partner API for Foodhubbie; **no per-restaurant BSP logins** | a restaurant that has to create a BSP account is a restaurant that will not onboard |
+| Metering | Per-tenant usage + spend we can read, and per-tenant limits we can set | this is what turns the per-tenant cap from an estimate into a control |
 
-**Open items.** Apply / obtain Solution Partner status; create the line; record `creditLineId` and
-`primary_funding_id`; prove the attach on a real client account (never the Foodhubbie test WABA);
-confirm the ES config `1089451087291012` is a Solution Partner config; complete INR billing before
-31 Dec 2026.
+**Shortlist (ranked).** **Wap2b** (white-label / Partner API over Smartping AI — prepaid,
+partner-funded, coexistence, no card, INR + GST) → **Gupshup** (scale fallback; partner wallet is USD
+via Stripe/Ebanx, so an INR/NEFT bypass is unproven) → **Interakt** (does "Platform Billing APIs"
+really cover Meta usage?) → **Infobip** (enterprise-grade, SMB entry price unproven) → **AiSensy**
+(marketing-first; raw Cloud API surface and coexistence need checking). **360dialog is disqualified**:
+Premium is €1,000/month, EUR/USD, 4% card fee.
+
+**Recommendation.** Pilot **Wap2b** with 1–2 restaurants for 30 days; keep **Gupshup** as the scale
+fallback. **Build nothing until the vendor answers the 10 questions in writing**
+(`docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b.1) — the answers decide the credential model (Q6), and a
+vendor that fails the payment, coexistence or one-dashboard requirement fails at onboarding with a
+restaurant waiting.
+
+**Cost shape (estimate, not a quote).** ~₹1,337/month per active restaurant at ~500 orders/month
+(the 2026-12-12 vendor comparison figure, including the BSP's margin and the GST on its service),
+against a ₹2L GMV restaurant's ₹6,000 monthly contribution at 3% — a gross margin near **78%** before
+support and app infra. Meta's own list price for that order volume is roughly **₹290/month** of
+utility templates (`~₹0.575/order`, §4) plus any marketing the restaurant runs, so **the BSP premium
+is the number to negotiate**. The pilot replaces this with a real invoice.
+
+**What stays from the Meta Solution Partner research.** Business verification is done
+(`verification_status: verified` on `1544720177433286`) and the App Review track (Tech Provider +
+Advanced Access) is still required — the BSP does not replace Meta's authorisation to message accounts
+Foodhubbie does not own. It replaces only the **funding** half.
+
+**Open items.** Send the 10-question enquiry to Wap2b and Gupshup; pick the D5 pilot restaurant; get
+the vendor's rate card + GST invoice sample; agree the **per-tenant cost pass-through** (our
+percentage plan already covers a ~₹1,337/month WhatsApp cost — §4); then design the **per-tenant
+meter + hard cap** (`walletBilling` tracks the platform fee today, not Meta spend, and
+`metaCostPublisher.ts` still invents a `START_PAISE = 100000` allowance that must become a real
+allocation).
 
 ---
 

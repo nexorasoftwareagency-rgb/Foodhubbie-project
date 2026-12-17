@@ -10,7 +10,7 @@
 >
 > | This document says | Reality 2026-12-07 |
 > |---|---|
-> | "their own Meta billing" | **Superseded** — D1 (owner, 2026-12-06): *Foodhubbie pays Meta* via a Solution Partner shared credit line. Funding route locked 2026-12-08: the line is settled by Foodhubbie's **business Visa/Mastercard credit card**; UPI is not available for credit-line accounts, and restaurants enter no card at all. See `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b and `docs/BILLING-MODEL.md` §2. |
+> | "their own Meta billing" | **Superseded** — D1 (owner, 2026-12-06; route revised 2026-12-17): *Foodhubbie pays Meta* through an **Indian BSP** (a "middleman" that fronts Meta's bill), funded by **UPI / NEFT against an INR + GST invoice** — because Foodhubbie has no card and cannot get one. The earlier *Solution Partner shared credit line* is **dead** (it is settled by a business Visa/Mastercard, and UPI is excluded from credit-line accounts). Restaurants enter no card at all. See `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b and `docs/BILLING-MODEL.md` §2. |
 > | Embedded Signup **v4** | **v5 with coexistence ON** (D2). `shared/whatsapp-config.js` exports `ES_VERSION='v5'`; the number stays on the restaurant's WhatsApp Business App. |
 > | Step 2 "Tech Provider onboarding + **access verification**" | Access Verification was **retired by Meta in Oct 2026**. The real gate is App Review → Advanced Access for `whatsapp_business_messaging` + `whatsapp_business_management`. Submission package: `docs/WHATSAPP-APP-REVIEW-SUBMISSION.md`. |
 > | Platform WABA `2589174454849821`, number `+1 555-661-9086` | **Both deleted by Meta.** Current platform test WABA `2633598573747371` ("Test Messaging Account", APPROVED), number `1478242048708878` = `+1 555-176-2249` (VERIFIED, GREEN, `TIER_250`). All 17 old templates died with the old WABA; 19/19 are approved on the new one. |
@@ -30,7 +30,7 @@
 | WABA | one platform WABA `2589174454849821` ("Test WhatsApp Business Account") | **one WABA per restaurant**, owned by that restaurant's Meta business |
 | Number | one platform test number `+1 555-661-9086` | **each restaurant's real number**, in their WABA |
 | Token | one `META_SYSTEM_USER_TOKEN` shared by every outlet | **one token per outlet**, minted by Embedded Signup |
-| Who pays Meta | you | **the restaurant** (their WABA, their card) |
+| Who pays Meta | you | **Foodhubbie** — via an Indian BSP partner account we pay by UPI/NEFT (the restaurant enters no card); the number, display name and Business App stay the restaurant's |
 | Onboarding | Supreme adds the number (Path B) | restaurant completes **Embedded Signup** with their own Facebook/Meta business |
 | Number limits | shared `TIER_250` across all tenants | **per-WABA tier** — one restaurant's volume never throttles another |
 
@@ -67,14 +67,28 @@ Every outbound message from every restaurant would be sent with **your** token a
 
 ---
 
-### Consequence D — Billing: the platform pays Meta, but only as a Solution Partner
+### Consequence D — Billing: the platform pays Meta, through a BSP partner
 
-Decided 2026-11-01: WhatsApp usage is charged to FoodHubbie's main Facebook account, not to each
-restaurant. **Meta's Tech Provider tier cannot do this** — a Tech Provider's clients must add their
-own payment method. "We pay" requires **Solution Partner status + a shared credit line** (platform
-becomes Bill To Party and is liable for 100% of client spend), or the platform's own card on each
-client WABA (fragile). This is a parallel long-lead track. Full detail, liability controls and the
-per-message cost model: **`docs/BILLING-MODEL.md`**.
+Decided 2026-11-01: WhatsApp usage is charged to FoodHubbie, not to each restaurant. **Meta's Tech
+Provider tier cannot do this** — a Tech Provider's clients must add their own payment method — and
+the Solution Partner route cannot do it for us either, because that credit line is settled by a
+business Visa/Mastercard and **Foodhubbie has no card and cannot obtain one** (UPI is structurally
+excluded from credit-line-billed accounts).
+
+**The route (owner, 2026-12-17):** Foodhubbie signs an **Indian BSP** as a partner. The BSP fronts
+Meta's bill and invoices us in INR + GST, paid by **UPI / NEFT / bank transfer**; we bill the
+restaurant under the percentage plan. The restaurant's number, its display name and its WhatsApp
+Business App all stay exactly as they are — only the payer moves. Shortlist: **Wap2b → Gupshup →
+Interakt → Infobip → AiSensy**; pilot Wap2b with 1–2 restaurants for 30 days and build nothing until
+the vendor answers in writing.
+
+We remain Bill-To party in the restaurant's eyes, so our liability is real — the per-tenant spend
+meter (`bot/meta-cost.js` → `walletBilling/{bid}/{oid}/metaUsage`) is the control. The exposure shape
+is better than a shared credit line: our ceiling is a **prepaid BSP balance** we top up by transfer,
+not an aggregated invoice one tenant can exhaust for everyone.
+
+Full detail, the vendor filter, the 10 written questions and the per-message cost model:
+**`docs/BILLING-MODEL.md`** and **`docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b**.
 
 ---
 
