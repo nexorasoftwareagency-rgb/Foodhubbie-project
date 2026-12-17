@@ -32,9 +32,9 @@ The restaurant does **not** need Facebook APIs or billing access. It uses the ex
 > **superseded**: that line is settled by a business Visa/Mastercard and **Foodhubbie has no card and
 > cannot get one**, while UPI is structurally excluded from credit-line accounts. The route is now an
 > **Indian BSP** (Wap2b first, Gupshup as the scale fallback) that fronts Meta's bill and invoices us in
-> INR + GST, paid by UPI / NEFT. Authoritative: `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b and
-> `docs/BILLING-MODEL.md` §2. The message-cost maths in §3 below is unchanged — Meta's rate card is still
-> the underlying cost; the BSP's margin sits on top.
+> INR + GST, paid by UPI / NEFT. Authoritative: **`docs/PLAN-BSP-FUNDING.md`** (the single home for all
+> vendor/funding detail) and `docs/BILLING-MODEL.md` §2 (the revenue side). The message-cost maths in §3
+> below is unchanged — Meta's rate card is still the underlying cost; the BSP's margin sits on top.
 
 **Choice made (2026-11-01, route revised 2026-12-17):** BSP partner account + ES v4/v5 + per-tenant
 token + wallet message cost.
@@ -178,4 +178,4 @@ node --check shared/cost-math.js
 npm run test:encoding
 ```
 
-Then: **confirm the new config is a system-user / v4 config** in App Dashboard (`Facebook Login for Business` → `Configurations` → the new entry named "Agent Control"). Then sign an **Indian BSP** as a partner (Wap2b first, Gupshup as the scale fallback — see `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b) so the 3% model doesn't collapse on the first 500-restaurant batch.
+Then: **confirm the new config is a system-user / v4 config** in App Dashboard (`Facebook Login for Business` → `Configurations` → the new entry named "Agent Control"). Then sign an **Indian BSP** as a partner (Wap2b first, Gupshup as the scale fallback — see **`docs/PLAN-BSP-FUNDING.md`**) so the 3% model doesn't collapse on the first 500-restaurant batch.

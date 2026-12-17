@@ -10,7 +10,7 @@
 >
 > | This document says | Reality 2026-12-07 |
 > |---|---|
-> | "their own Meta billing" | **Superseded** — D1 (owner, 2026-12-06; route revised 2026-12-17): *Foodhubbie pays Meta* through an **Indian BSP** (a "middleman" that fronts Meta's bill), funded by **UPI / NEFT against an INR + GST invoice** — because Foodhubbie has no card and cannot get one. The earlier *Solution Partner shared credit line* is **dead** (it is settled by a business Visa/Mastercard, and UPI is excluded from credit-line accounts). Restaurants enter no card at all. See `docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b and `docs/BILLING-MODEL.md` §2. |
+> | "their own Meta billing" | **Superseded** — D1 (owner, 2026-12-06; route revised 2026-12-17): *Foodhubbie pays Meta* through an **Indian BSP** (a "middleman" that fronts Meta's bill), funded by **UPI / NEFT against an INR + GST invoice** — because Foodhubbie has no card and cannot get one. The earlier *Solution Partner shared credit line* is **dead** (it is settled by a business Visa/Mastercard, and UPI is excluded from credit-line accounts). Restaurants enter no card at all. See **`docs/PLAN-BSP-FUNDING.md`** (the single home for all vendor/funding detail) and `docs/BILLING-MODEL.md` §2 (the revenue side). |
 > | Embedded Signup **v4** | **v5 with coexistence ON** (D2). `shared/whatsapp-config.js` exports `ES_VERSION='v5'`; the number stays on the restaurant's WhatsApp Business App. |
 > | Step 2 "Tech Provider onboarding + **access verification**" | Access Verification was **retired by Meta in Oct 2026**. The real gate is App Review → Advanced Access for `whatsapp_business_messaging` + `whatsapp_business_management`. Submission package: `docs/WHATSAPP-APP-REVIEW-SUBMISSION.md`. |
 > | Platform WABA `2589174454849821`, number `+1 555-661-9086` | **Both deleted by Meta.** Current platform test WABA `2633598573747371` ("Test Messaging Account", APPROVED), number `1478242048708878` = `+1 555-176-2249` (VERIFIED, GREEN, `TIER_250`). All 17 old templates died with the old WABA; 19/19 are approved on the new one. |
@@ -87,8 +87,10 @@ meter (`bot/meta-cost.js` → `walletBilling/{bid}/{oid}/metaUsage`) is the cont
 is better than a shared credit line: our ceiling is a **prepaid BSP balance** we top up by transfer,
 not an aggregated invoice one tenant can exhaust for everyone.
 
-Full detail, the vendor filter, the 10 written questions and the per-message cost model:
-**`docs/BILLING-MODEL.md`** and **`docs/PLAN-WHATSAPP-SELF-CONNECT.md` §2.1b**.
+> **All vendor detail now lives in one file: `docs/PLAN-BSP-FUNDING.md`** — the disqualifier filter,
+> the shortlist, the 10 written questions, the contract shape, the cost model, the liability controls,
+> the credential fork and the pilot plan. The revenue-side cost model stays in
+> **`docs/BILLING-MODEL.md`**.
 
 ---
 
