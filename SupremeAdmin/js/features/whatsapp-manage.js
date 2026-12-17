@@ -66,7 +66,8 @@ function renderBody(connected, readOnly) {
         <div>Phone number ID: <span class="mono">${escapeHtml(wa.phoneNumberId || '—')}</span></div>
         ${wa.wabaId ? `<div>WABA ID: <span class="mono">${escapeHtml(wa.wabaId)}</span></div>` : ''}
       </div>
-      ${renderCoexistence(wa, readOnly)}`;
+      ${renderCoexistence(wa, readOnly)}
+      ${renderRelink(readOnly)}`;
   }
 
   if (readOnly) {
@@ -201,6 +202,32 @@ function renderCoexistence(wa, readOnly) {
     </div>`;
 }
 
+/**
+ * The Embedded Signup launcher for an ALREADY-LINKED outlet.
+ *
+ * The "Connect a Meta account (popup)" button only ever rendered while the
+ * outlet was NOT connected, so once a number was linked the only way back into
+ * Meta's popup was gone: `reconnect-whatsapp` was registered in the profile but
+ * NO button rendered it (one dead handler out of 69 in the whole dashboard).
+ * The Meta App Review screencast clicks exactly this button — the onboarding a
+ * Tech Provider performs for a restaurant's own number — so it renders here,
+ * next to the linked number it acts on.
+ *
+ * Cancelling Meta's popup writes nothing; only a FINISH event does, and that
+ * is what the confirm in the `wa-meta` action warns about.
+ */
+function renderRelink(readOnly) {
+  return `
+    <div style="margin-top:12px;border-top:1px solid var(--glass-border);padding-top:12px">
+      <button class="btn btn-ghost btn-sm" data-action="wa-meta" ${readOnly ? 'disabled' : ''} title="${readOnly ? 'View-only account' : 'Reopen Meta\'s onboarding popup for this restaurant'}">
+        Relink with Meta (Embedded Signup)
+      </button>
+      <div style="margin-top:6px;font-size:12px;color:var(--text-secondary)">
+        Opens Meta's onboarding popup to attach this restaurant's own WhatsApp Business account and number.
+      </div>
+    </div>`;
+}
+
 function setState(patch, rerender = true) {
   state = { ...state, ...patch };
   if (rerender) render();
@@ -248,9 +275,23 @@ export function registerActions() {
     }
   });
 
-  registerAction('wa-meta', () => {
+  registerAction('wa-meta', async () => {
+    if (isReadOnly()) return showToast('Your account is view-only.', 'error');
+    const st = s();
+    if (!st) return;
+    // Re-opening the popup for a LINKED outlet replaces the link when Meta
+    // returns a FINISH event, so say so before the popup opens. Cancelling the
+    // popup writes nothing.
+    if (st.connected) {
+      const ok = await showConfirm({
+        title: 'Reopen Meta onboarding?',
+        body: `This restaurant is already linked to ${escapeHtml(st.wa?.displayPhoneNumber || 'a WhatsApp number')}. Completing Meta's popup replaces that link — cancel the popup to keep the current number.`,
+        confirmLabel: 'Open the popup',
+      });
+      if (!ok) return;
+    }
     import('/js/features/whatsapp-linking.js').then(({ launchWhatsAppSignup }) => {
-      launchWhatsAppSignup(s().bid, s().oid, {});
+      launchWhatsAppSignup(st.bid, st.oid, {});
     });
   });
 

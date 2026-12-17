@@ -79,6 +79,9 @@ jobs:
       - name: WhatsApp template-create payload (example text must stay in numeric order)
         run: node tests/wa-graph-create-template.check.cjs
 
+      - name: Supreme action-wiring guard (a registered handler with no button is dead code)
+        run: node tests/supreme-actions.check.mjs
+
       - name: Admin mobile-shell guard (header title, nav sizing, count-badge pill)
         run: node tests/admin-mobile-shell.check.cjs
 

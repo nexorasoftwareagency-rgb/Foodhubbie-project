@@ -40,6 +40,7 @@
     "test:fcm-codes": "node tests/fcm-dead-token-codes.check.cjs",
     "test:loyalty-ui": "node tests/loyalty-dashboard.check.mjs && node tests/loyalty-dashboard.browser.mjs",
     "test:supreme-ui": "node tests/supreme-ui.browser.mjs",
+    "test:supreme-actions": "node tests/supreme-actions.check.mjs",
     "test:wa-template-rules": "node tests/wa-template-rules.check.mjs",
     "test:wa-template-create": "node tests/wa-template-create.browser.mjs",
     "test:wa-graph-create-template": "node tests/wa-graph-create-template.check.cjs",

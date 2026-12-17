@@ -214,12 +214,20 @@ Record 1920×1080, silent, with on-screen step captions. Target 2 minutes.
 |---|---|---|
 | 1 | `https://foodhubbie-supremeadmin.web.app/` → Restaurants → **Roshani Pizza** → profile → **WhatsApp** tab. (`supreme.foodhubbie.in` has **no DNS** — use the `.web.app` host; it is the same deployment.) | the admin surface, on the real domain |
 | 2 | Show the linked number `+1 555-176-2249`, the WABA id `2633598573747371`, the quality/tier cards | the number and WABA are real |
-| 3 | **Short opener (≤20 s):** show the Embedded Signup launcher for that outlet — the button that starts the Meta popup and returns the restaurant's own WABA + number | the permission is used to onboard a restaurant's own assets |
+| 3 | **Short opener (≤20 s):** in the **Official WhatsApp number** card, show the button **“Relink with Meta (Embedded Signup)”** next to the linked number. Click it — a confirm appears, then Meta's own onboarding popup opens. **Cancel the popup** (that is the safe end of it) | the permission is used to onboard a restaurant's own assets, and the button is where that flow starts |
 | 4 | Scroll the template panel: the installed templates and their statuses | listing on a customer-owned WABA |
 | 5 | **Create a template through the app:** click **Create a template** under the template list, then fill **Name / Category / Language / Body** and one **example text** box per `{{n}}` variable, and press **Create template**. The button shows *"Creating…"* while Meta validates it, then a toast confirms *"created — pending Meta review"* | **the core payload — the API write really lands** |
 | 6 | Show the result: the template appears in the list with its new status (PENDING is fine) | proof the write landed |
 | 7 | **Closing proof frame:** open WhatsApp Manager → **Message templates** (`https://business.facebook.com/wa/manage/home/?waba_id=2633598573747371`), select WABA `2633598573747371`, show the same template in **Meta's own UI** | Meta itself proves the object exists on that WABA |
 | 8 | (Optional) the number's settings in WhatsApp Manager: quality rating / messaging tier | management read |
+
+**Step 3 is optional.** Meta's live wording for this permission is *“being used to
+**create a message template**”* — the create is what is being reviewed, so steps
+4–7 are the required payload and step 3 only shows **where** the onboarding
+starts. If you would rather not film a Meta login screen, show the button and
+say what it opens; the recording is still complete without it. If you do film
+it, **cancel the popup** — cancelling writes nothing, while completing it
+would replace the linked number for that outlet.
 
 **Do not** re-run a create with an existing name: a duplicate name is treated as
 success by the app ("already exists on this WABA"), but it does not show a fresh

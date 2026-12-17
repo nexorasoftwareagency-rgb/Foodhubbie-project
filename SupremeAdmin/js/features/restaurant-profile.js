@@ -987,10 +987,10 @@ registerAction('unlock-outlet', async () => {
   }
 });
 
-registerAction('reconnect-whatsapp', async () => {
-  const { launchWhatsAppSignup } = await import('/js/features/whatsapp-linking.js');
-  launchWhatsAppSignup(currentBid, currentOid, {});
-});
+// The Embedded Signup launcher for a linked outlet lives with the number it
+// acts on — the wa-meta action in whatsapp-manage.js. The reconnect handler
+// that used to live here was registered but NO button ever rendered it, so it
+// was dead code (and the App Review screencast had no button to click).
 
 // Channel toggle: switch the bot between the Official API and WhatsApp Web.
 // No re-login is required — a linked Meta number or a saved Baileys session

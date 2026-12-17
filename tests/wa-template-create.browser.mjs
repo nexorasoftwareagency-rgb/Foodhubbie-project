@@ -33,6 +33,16 @@ try {
   assert.ok(await page.$('[data-action=toggle-wa-create-template]'), 'the create button exists');
   ok('create button renders on the WhatsApp tab');
 
+  // The Embedded Signup launcher must be reachable on a LINKED outlet - the
+  // App Review screencast clicks it. It used to render only while NOT
+  // connected, so a connected outlet had no such button at all (the
+  // `reconnect-whatsapp` handler was registered but never rendered).
+  const relink = await page.$('[data-action=wa-meta]');
+  assert.ok(relink, 'the Embedded Signup launcher renders on a connected outlet');
+  assert.match(await relink.textContent(), /Relink with Meta/i, 'the launcher is labelled');
+  assert.equal(await relink.isDisabled(), false, 'the launcher is enabled for an editable account');
+  ok('the Embedded Signup launcher renders, labelled and enabled');
+
   await click(page, '[data-action=toggle-wa-create-template]');
   assert.equal(await page.isVisible('#wa-create-form'), true, 'the form opens');
   assert.ok(await page.$('#wa-create-name'), 'name input');
