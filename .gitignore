@@ -77,6 +77,10 @@ reference/
 # would REPLACE the live site and 404 the bot's greeting image.
 !assets/**/*.png
 !assets/*.png
+# The Meta app icon (1024x1024) is uploaded to the App Dashboard by hand, but it
+# is also served from the website so the file has a permanent home that a clean
+# CI checkout keeps. Untracked = it disappears from the publish root.
+!website/assets/*.png
 
 # Stray root-level copies (actual code lives in Admin/, menu/, etc.)
 /catalog.js
