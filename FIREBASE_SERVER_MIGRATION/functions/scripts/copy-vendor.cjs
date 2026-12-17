@@ -92,6 +92,13 @@ const FILES = [
     // exactly like the control API did, or the Admin promo-shell picker
     // silently falls back to its hardcoded options again.
     'bot-control-api/whatsapp-graph.js',
+    // Batch 23t: the restaurant site pages link to the customer app with the
+    // ONE app-link helper, so the app host can never drift between the
+    // dashboards and the public restaurant page.
+    'shared/app-link.js',
+    // Batch 23t: the restaurant site page renderer — pure, so it can be
+    // node-tested without a build and can never drift from the source of truth.
+    'shared/restaurant-site.js',
 ];
 
 // Module-type markers. `functions/package.json` has no "type", so a .js file is
@@ -134,6 +141,20 @@ function verifyLoad() {
     }
     if (typeof rules.discountAmount !== 'function' || rules.discountAmount({ mode: 'percent', value: 10 }, 697) !== 69.7) {
         problems.push('discountAmount is not the shared math');
+    }
+    // Batch 23t: the restaurant site page resolves the customer-app link with
+    // the same helper the Admin and Supreme dashboards use.
+    const appLinkMod = require(abs('shared/app-link.js'));
+    if (typeof appLinkMod.appLink !== 'function' || !/^https:\/\//.test(appLinkMod.appLink('bid', 'oid'))) {
+        problems.push('shared/app-link.js did not load as ESM (appLink)');
+    }
+    // Batch 23t: the restaurant site page renderer. A stale copy would publish
+    // a restaurant page that is missing the fields Meta asks for.
+    const siteMod = require(abs('shared/restaurant-site.js'));
+    if (typeof siteMod.renderPage !== 'function' || typeof siteMod.slugify !== 'function') {
+        problems.push('shared/restaurant-site.js did not load as ESM (renderPage/slugify)');
+    } else if (siteMod.slugify('Roshani Pizza') !== 'roshani-pizza') {
+        problems.push('shared/restaurant-site.js slug rules drifted');
     }
     // Batch 23h: the rider push copy + status mapping are the contract the
     // Functions triggers share with the bot. A stale vendored copy would send a

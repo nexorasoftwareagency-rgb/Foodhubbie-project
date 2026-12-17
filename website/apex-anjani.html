@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="fh:generated" content="outlet-site">
+<title>Apex-Anjani — Apex-Anjani | Menu, Hours & Order on WhatsApp</title>
+<meta name="description" content="Pizza, Burger, Pasta">
+<link rel="canonical" href="https://foodhubbie.in/apex-anjani">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Apex-Anjani — Apex-Anjani">
+<meta property="og:description" content="Pizza, Burger, Pasta">
+<meta property="og:url" content="https://foodhubbie.in/apex-anjani">
+<meta property="og:image" content="https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfBs07zbS-h_gxZw%2Fimage.jpg?alt=media&amp;token=caa3e608-7820-4703-afc7-651df0a508fd">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.png" type="image/png" sizes="any">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ffffff; --surface:#f6f4ef; --ink:#212529; --muted:#5f6368;
+  --accent:#E84908; --accent-ink:#ffffff; --line:#e5e7eb;
+  /* The brand orange as a BUTTON FILL: white on #E84908 is 3.9:1, which is
+     below WCAG AA for 16px text. One step darker is the same hue and reaches
+     5.1:1, so every action on this page is readable. */
+  --accent-strong:#c93b05;
+  --radius:14px;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased}
+img{max-width:100%;display:block}
+a{color:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding:0 clamp(1rem,4vw,2rem)}
+h1,h2,h3{margin:0;letter-spacing:-0.02em;line-height:1.1}
+p{margin:0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
+
+.head{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);backdrop-filter:blur(8px)}
+.head .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px}
+.wordmark{font-weight:800;font-size:18px;text-decoration:none;letter-spacing:-0.02em}
+.head nav{display:flex;align-items:center;gap:20px}
+.head nav a{font-size:15px;color:var(--muted);text-decoration:none}
+.head nav a:not(.btn):hover{color:var(--accent)}
+.head nav a.btn{color:var(--accent-ink)}
+.head nav a.btn:hover{color:var(--accent-ink)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--accent-strong);color:var(--accent-ink);text-decoration:none;font-weight:700;font-size:16px;padding:13px 22px;border-radius:12px;border:0;cursor:pointer}
+.btn:hover{background:#ad3104}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+.btn.ghost:hover{color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+
+.hero{padding:clamp(2.5rem,7vw,5rem) 0 clamp(2rem,5vw,3.5rem)}
+.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(1.5rem,4vw,3.5rem);align-items:center}
+.hero h1{font-size:clamp(2.2rem,5.4vw,4rem);font-weight:800;max-width:16ch}
+.hero .lead{font-size:clamp(1.05rem,1.6vw,1.25rem);color:var(--muted);margin-top:14px;max-width:46ch}
+.hero-outlet{color:var(--muted);font-size:15px;margin-top:10px}
+.hero-ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.hero-media{border-radius:var(--radius);overflow:hidden;aspect-ratio:4/3}
+.hero-facts{display:flex;flex-wrap:wrap;gap:8px 26px;margin-top:26px;color:var(--muted);font-size:15px}
+.hero-facts b{color:var(--ink);font-weight:600}
+
+/* A photo is a CSS background layer over a name tile.
+   A photo that cannot be fetched (the image host is down, the object was
+   deleted, the link expired) paints NOTHING and the tile stays - there is no
+   broken-image icon and no empty box. The photo comes back by itself on the
+   next page load as soon as the host serves it again. */
+.media{position:relative;overflow:hidden;background:linear-gradient(135deg,#f7f4ee,#e9e2d4)}
+.media-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;font-weight:700;font-size:15px;line-height:1.3;color:#6f6558}
+.media-photo{position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat}
+.hero-media .media-label{font-size:clamp(1.15rem,2.2vw,1.6rem);color:#4f483d}
+
+.section{padding:clamp(2.5rem,6vw,4.5rem) 0}
+.section.surface{background:var(--surface)}
+.section h2{font-size:clamp(1.5rem,3vw,2.2rem);font-weight:800;max-width:22ch}
+.section .section-lead{color:var(--muted);margin-top:10px;max-width:60ch}
+
+.facts{display:grid;grid-template-columns:repeat(2,1fr);gap:28px 40px;margin-top:34px}
+.facts div dt{font-size:15px;color:var(--muted);margin-bottom:4px}
+.facts div dd{margin:0;font-size:17px;font-weight:600}
+.facts div dd a{color:var(--ink)}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+
+.menu-group{margin-top:36px}
+.menu-group h3{font-size:1.2rem;font-weight:700}
+.dishes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;margin-top:16px}
+.dish{background:var(--bg);border-radius:var(--radius);overflow:hidden}
+.dish-media{aspect-ratio:16/10}
+.dish-body{padding:14px 16px 16px}
+.dish-name{font-weight:700;font-size:16px}
+.dish-veg{color:#0f7a3d;font-size:13px;font-weight:700;margin-left:6px}
+.dish-price{color:var(--muted);font-size:15px;margin-top:4px}
+
+.order{background:var(--ink);color:#fff}
+.order h2{color:#fff}
+.order p{color:rgba(255,255,255,.72);margin-top:10px;max-width:52ch}
+.order .ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.order .btn.ghost{color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.28)}
+.order .btn.ghost:hover{color:#fff;box-shadow:inset 0 0 0 2px #fff}
+
+footer{background:var(--surface);padding:40px 0;color:var(--muted);font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+footer a{color:var(--muted)}
+
+.notfound{padding:clamp(3rem,10vw,6rem) 0;text-align:center}
+.notfound h1{font-size:clamp(2rem,5vw,3rem);font-weight:800}
+.notfound p{color:var(--muted);margin-top:12px}
+.notfound .btn{margin-top:24px}
+
+@media(max-width:820px){
+  .hero-grid{grid-template-columns:1fr}
+  .hero-media{order:-1;aspect-ratio:16/10}
+  .facts{grid-template-columns:1fr;gap:20px}
+  .head nav a.head-link{display:none}
+}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Restaurant","name":"Apex-Anjani","url":"https://foodhubbie.in/apex-anjani","priceRange":"₹₹","image":"https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfBs07zbS-h_gxZw%2Fimage.jpg?alt=media&token=caa3e608-7820-4703-afc7-651df0a508fd","geo":{"@type":"GeoCoordinates","latitude":"25.887444","longitude":"85.026889"},"openingHours":"10:00-23:00","servesCuisine":["Pizza","Burger","Pasta"],"hasMenu":{"@type":"Menu","name":"Apex-Anjani menu","hasMenuSection":[{"@type":"MenuSection","name":"Pizza","hasMenuItem":[{"@type":"MenuItem","name":"Farmhouse Pizza","offers":{"@type":"Offer","price":119,"priceCurrency":"INR"}},{"@type":"MenuItem","name":"Cheese Corn Pizza","offers":{"@type":"Offer","price":99,"priceCurrency":"INR"}},{"@type":"MenuItem","name":"Cheese Pizza","offers":{"@type":"Offer","price":69,"priceCurrency":"INR"}},{"@type":"MenuItem","name":"Onion Tomato Pizza","offers":{"@type":"Offer","price":111,"priceCurrency":"INR"}},{"@type":"MenuItem","name":"Tandoori Paneer Pizza","offers":{"@type":"Offer","price":129,"priceCurrency":"INR"}}]},{"@type":"MenuSection","name":"Burger","hasMenuItem":[{"@type":"MenuItem","name":"Crunchy Aloo Tikki Burger","offers":{"@type":"Offer","price":27,"priceCurrency":"INR"}},{"@type":"MenuItem","name":"Paneer Burger","offers":{"@type":"Offer","price":79,"priceCurrency":"INR"}}]},{"@type":"MenuSection","name":"Pasta","hasMenuItem":[{"@type":"MenuItem","name":"Peppy Paneer Pizza","offers":{"@type":"Offer","price":119,"priceCurrency":"INR"}},{"@type":"MenuItem","name":"Paneer Pasta","offers":{"@type":"Offer","price":119,"priceCurrency":"INR"}},{"@type":"MenuItem","name":"Red Sauce Pasta","offers":{"@type":"Offer","price":99,"priceCurrency":"INR"}},{"@type":"MenuItem","name":"White Sauce Pasta","offers":{"@type":"Offer","price":119,"priceCurrency":"INR"}}]},{"@type":"MenuSection","name":"Momo","hasMenuItem":[{"@type":"MenuItem","name":"Cheesy Corn Momo","offers":{"@type":"Offer","price":99,"priceCurrency":"INR"}}]}]}}</script>
+</head>
+<body>
+
+<header class="head">
+  <div class="wrap">
+    <a class="wordmark" href="https://foodhubbie.in/apex-anjani">Apex-Anjani</a>
+    <nav aria-label="Page">
+      <a class="head-link" href="#menu">Menu</a>
+      <a class="head-link" href="#visit">Visit us</a>
+      
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <h1>Apex-Anjani</h1>
+          
+          <p class="lead">Fresh pizza, burger, pasta served daily.</p>
+          <div class="hero-ctas">
+            
+            <a class="btn ghost" href="https://menu.foodhubbie.in/?b=-p5aidfx57acc4on6ffu&amp;o=-p5aidfx57acc4on6ffv">Open the ordering app</a>
+          </div>
+          <div class="hero-facts">
+            
+            <span><b>Open:</b> 10:00 – 23:00</span>
+            
+          </div>
+        </div>
+        <div class="hero-media media" role="img" aria-label="Apex-Anjani"><span class="media-label" aria-hidden="true">Apex-Anjani</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfBs07zbS-h_gxZw%2Fimage.jpg?alt=media&amp;token=caa3e608-7820-4703-afc7-651df0a508fd")"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section surface" id="visit">
+    <div class="wrap">
+      <h2>Visit Apex-Anjani</h2>
+      <p class="section-lead">Call us for the exact location.</p>
+      <dl class="facts"><div><dt>Open daily</dt><dd>10:00 – 23:00</dd></div></dl>
+      
+    </div>
+  </section>
+
+  <section class="section" id="menu">
+    <div class="wrap">
+      <h2>Our menu</h2>
+      <p class="section-lead">Prices include the sizes we offer. Order on WhatsApp or through the app and we will confirm the bill before delivery.</p>
+      
+            <div class="menu-group">
+              <h3>Pizza</h3>
+              <div class="dishes"><article class="dish"><div class="dish-media media" role="img" aria-label="Farmhouse Pizza"><span class="media-label" aria-hidden="true">Farmhouse Pizza</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfBs07zbS-h_gxZw%2Fimage.jpg?alt=media&amp;token=caa3e608-7820-4703-afc7-651df0a508fd")"></span></div><div class="dish-body"><div class="dish-name">Farmhouse Pizza</div><div class="dish-price">₹119 – ₹149</div></div></article><article class="dish"><div class="dish-media media" role="img" aria-label="Cheese Corn Pizza"><span class="media-label" aria-hidden="true">Cheese Corn Pizza</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfBYXItwhIdp-Q9i%2Fimage.jpg?alt=media&amp;token=b0bc7b65-6885-4938-b18c-df96978e2074")"></span></div><div class="dish-body"><div class="dish-name">Cheese Corn Pizza</div><div class="dish-price">₹99 – ₹139</div></div></article><article class="dish"><div class="dish-media media" role="img" aria-label="Cheese Pizza"><span class="media-label" aria-hidden="true">Cheese Pizza</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfBCJlFywkmVBvgI%2Fimage.jpg?alt=media&amp;token=e3538f23-0ad2-44a7-bfca-01dde89ec2c8")"></span></div><div class="dish-body"><div class="dish-name">Cheese Pizza</div><div class="dish-price">₹69 – ₹119</div></div></article><article class="dish"><div class="dish-media media" role="img" aria-label="Onion Tomato Pizza"><span class="media-label" aria-hidden="true">Onion Tomato Pizza</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfAnLJJVPRvRbO_6%2Fimage.jpg?alt=media&amp;token=52b70231-f5e6-4f4d-a74e-a7683d026a1f")"></span></div><div class="dish-body"><div class="dish-name">Onion Tomato Pizza</div><div class="dish-price">₹111 – ₹179</div></div></article><article class="dish"><div class="dish-media media" role="img" aria-label="Tandoori Paneer Pizza"><span class="media-label" aria-hidden="true">Tandoori Paneer Pizza</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjf6G65ZXaaQ-sslG%2Fimage.jpg?alt=media&amp;token=5e5ed1bd-b00c-40f8-9a75-b34c68879252")"></span></div><div class="dish-body"><div class="dish-name">Tandoori Paneer Pizza</div><div class="dish-price">₹129 – ₹249</div></div></article></div>
+            </div>
+            <div class="menu-group">
+              <h3>Burger</h3>
+              <div class="dishes"><article class="dish"><div class="dish-media media" role="img" aria-label="Crunchy Aloo Tikki Burger"><span class="media-label" aria-hidden="true">Crunchy Aloo Tikki Burger</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjf8i_8JnGY65KNl8%2Fimage.jpg?alt=media&amp;token=ba8ea74f-42bd-4622-8a3e-ae04c113fb4f")"></span></div><div class="dish-body"><div class="dish-name">Crunchy Aloo Tikki Burger</div><div class="dish-price">₹27</div></div></article><article class="dish"><div class="dish-media media" role="img" aria-label="Paneer Burger"><span class="media-label" aria-hidden="true">Paneer Burger</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjf93sJOFaf57r4WZ%2Fimage.jpg?alt=media&amp;token=b48fe431-f5ea-4940-ace9-584651016cd9")"></span></div><div class="dish-body"><div class="dish-name">Paneer Burger</div><div class="dish-price">₹79</div></div></article></div>
+            </div>
+            <div class="menu-group">
+              <h3>Pasta</h3>
+              <div class="dishes"><article class="dish"><div class="dish-media media" role="img" aria-label="Peppy Paneer Pizza"><span class="media-label" aria-hidden="true">Peppy Paneer Pizza</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjf7igjligp8ldGht%2Fimage.jpg?alt=media&amp;token=7b7e0cbd-0959-4cbf-a419-8b9009c21567")"></span></div><div class="dish-body"><div class="dish-name">Peppy Paneer Pizza</div><div class="dish-price">₹119 – ₹219</div></div></article><article class="dish"><div class="dish-media media" role="img" aria-label="Paneer Pasta"><span class="media-label" aria-hidden="true">Paneer Pasta</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfAENFSTe-OZn8M2%2Fimage.jpg?alt=media&amp;token=62c47995-464d-4d3b-b6b8-76eba4ecbaa3")"></span></div><div class="dish-body"><div class="dish-name">Paneer Pasta</div><div class="dish-price">₹119</div></div></article><article class="dish"><div class="dish-media media" role="img" aria-label="Red Sauce Pasta"><span class="media-label" aria-hidden="true">Red Sauce Pasta</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjf7CjXKvZn5_b1kL%2Fimage.jpg?alt=media&amp;token=0f847af7-8d23-4348-83d0-18e5b736e887")"></span></div><div class="dish-body"><div class="dish-name">Red Sauce Pasta</div><div class="dish-price">₹99</div></div></article><article class="dish"><div class="dish-media media" role="img" aria-label="White Sauce Pasta"><span class="media-label" aria-hidden="true">White Sauce Pasta</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjfAX-05FsxSj9cHs%2Fimage.jpg?alt=media&amp;token=d33daa9a-1d40-4b39-8596-6ddd35d1e91e")"></span></div><div class="dish-body"><div class="dish-name">White Sauce Pasta</div><div class="dish-price">₹119</div></div></article></div>
+            </div>
+            <div class="menu-group">
+              <h3>Momo</h3>
+              <div class="dishes"><article class="dish"><div class="dish-media media" role="img" aria-label="Cheesy Corn Momo"><span class="media-label" aria-hidden="true">Cheesy Corn Momo</span><span class="media-photo" aria-hidden="true" style="background-image:url("https://firebasestorage.googleapis.com/v0/b/foodhubbie-10.firebasestorage.app/o/outlets%2F-p5aidfx57acc4on6ffu%2F-p5aidfx57acc4on6ffv%2Fmigrated%2Fdishes%2F-P5fjf9sFxLvO2nNLXz1%2Fimage.jpg?alt=media&amp;token=a864b2ef-8be6-42ec-b6af-69bca8f09890")"></span></div><div class="dish-body"><div class="dish-name">Cheesy Corn Momo</div><div class="dish-price">₹99 – ₹199</div></div></article></div>
+            </div>
+    </div>
+  </section>
+
+  <section class="section order">
+    <div class="wrap">
+      <h2>Order Apex-Anjani on WhatsApp</h2>
+      <p>Send us your order on WhatsApp and the kitchen will start on it. Prefer the app? The ordering app shows live prices and lets you track the order.</p>
+      <div class="ctas">
+        
+        <a class="btn ghost" href="https://menu.foodhubbie.in/?b=-p5aidfx57acc4on6ffu&amp;o=-p5aidfx57acc4on6ffv">Open the ordering app</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Apex-Anjani — Apex-Anjani</span>
+    <span>Powered by <a href="https://foodhubbie.in" rel="noopener">Foodhubbie</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

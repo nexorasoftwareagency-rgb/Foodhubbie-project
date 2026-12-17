@@ -31,6 +31,18 @@ export { tenantOnboarding } from './api/tenantOnboarding';
 // token → Graph), so per-restaurant number linking works with the box down.
 // Wired by `config/whatsappUrl`.
 export { tenantWhatsapp } from './api/tenantWhatsapp';
+// Batch 23t: the public restaurant pages on `foodhubbie.in/{outlet-slug}` —
+// one server-rendered page per outlet (name, address, phone, hours, menu) so a
+// restaurant with no domain of its own still has a business website to put in
+// its WhatsApp Business App profile. Read-only by construction.
+//
+// NOT DEPLOYED: the live pages are STATIC files written at deploy time by
+// `tools/build-outlet-sites.cjs` (the website Hosting target has no rewrite
+// pointing at this function - a rewrite to a function that is not deployed
+// would 404 every restaurant path). This function is kept as the future
+// dynamic variant; it shares the one pure renderer, so the slug rules and the
+// page content cannot drift between the two paths.
+export { outletSite } from './api/outletSite';
 
 // The `taskqueue/` product (`processInboundMessage` + `sendOutboundMessage`)
 // was DELETED in M1: it ran a different inbound product (text menu, `order

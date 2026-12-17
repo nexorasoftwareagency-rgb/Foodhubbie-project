@@ -71,6 +71,7 @@
     "test:coexistence-echo": "node tests/coexistence-echo.check.cjs",
     "test:whatsapp-connect": "node tests/whatsapp-self-connect.check.cjs",
     "test:egress-guard": "node tests/egress-guard.check.cjs",
+    "test:outlet-site": "node tests/outlet-site.check.cjs",
     "test:ec2-retirement": "npm run test:webhook-inbox && npm run test:order-status-alert && npm run test:daily-reports && npm run test:bot-commands && npm run test:egress-guard"
   },
   "dependencies": {

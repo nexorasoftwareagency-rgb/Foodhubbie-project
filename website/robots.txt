@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Allow: /demo
 Sitemap: https://foodhubbie.in/sitemap.xml
+Sitemap: https://foodhubbie.in/sitemap-outlets.xml
 
 
