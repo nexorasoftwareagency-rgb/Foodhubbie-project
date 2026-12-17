@@ -186,6 +186,11 @@ Graph-shaped call in this plan is still a BSP-shaped call.
    restaurant's eyes, but our exposure is now a **prepaid BSP balance** we top up, not an aggregated
    Meta invoice on a credit line. That is materially safer: the blast radius of one runaway campaign
    is capped by the prepaid balance, and a top-up is a UPI transfer, not a card payment.
+5. **The restaurant's website now exists, so it can be part of the onboarding file.**
+   `https://foodhubbie.in/{outlet}` serves a real page per outlet — name, address, phone, hours, menu,
+   WhatsApp + app CTAs (live for Roshani Pizza and Apex-Anjani; `docs/PLAN-RESTAURANT-SITE-PAGES.md`).
+   It is corroborating evidence, not a legal document; **Q10 asks the BSP whether it accepts a
+   Foodhubbie-hosted page as the restaurant's website** or wants a domain the restaurant controls.
 
 #### 2.1b.1 The 10 questions Wap2b (and Gupshup) must answer in writing before we build
 
@@ -208,7 +213,10 @@ Graph-shaped call in this plan is still a BSP-shaped call.
 9. **Metering:** can we read **per-tenant, per-message usage and spend** from an API (and per-tenant
    limits), so we can meter the restaurant and cap it?
 10. **Contract:** who is the party to the Meta account, what are the notice/offboarding terms, and what
-    happens to our numbers and chat history if we leave or you terminate?
+    happens to our numbers and chat history if we leave or you terminate? And for the **restaurant's
+    KYC with you** (your onboarding file and, if asked, Meta-side review): is a **Foodhubbie-hosted
+    page** such as `https://foodhubbie.in/roshani-pizza` acceptable as the restaurant's website, or do
+    you require a domain the restaurant controls?
 
 **The honest position today.** No BSP is signed, no vendor answer is in writing, and the pilot tenant
 has not been chosen (D5). So the "Foodhubbie pays Meta" promise is **still not deliverable** — it has
@@ -235,10 +243,10 @@ Consequences for this design:
   target and pooling is only a fallback: under a pooled Foodhubbie WABA every number would still
   carry its own profile name, but onboarding could not guarantee which number a restaurant gets or
   that its requested name is available.
-- **The payer does not change the name.** Under D1 Foodhubbie is the Bill-To Party and the credit
-  line is Foodhubbie's, while the Messaging account stays in the client's portfolio (coexistence) and
-  the name stays on the client's number. "Foodhubbie pays Meta" and "the restaurant's name" are
-  independent.
+- **The payer does not change the name.** Under D1 Foodhubbie is the Bill-To party in the restaurant's
+  eyes (the funding now sits under **our BSP partner account**, §2.1b), while the Messaging account
+  stays in the client's portfolio (coexistence) and the name stays on the client's number.
+  "Foodhubbie pays Meta" and "the restaurant's name" are independent.
 - **Coexistence keeps the existing Business App profile.** Meta's coexistence contract leaves the
   Business App business profile unchanged (and does not allow editing it from the Cloud API side), so
   a number already on the Business App keeps the name its customers already know.
