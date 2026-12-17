@@ -26,64 +26,99 @@ export let waTemplatesLoadedFor = null;
 export let waTemplatesHtml = null;
 export let waLibrary = {};
 
+// The profile re-renders on EVERY store tick and each re-render REPLACES the
+// panel's DOM node. A load that started on the old node therefore lands in a
+// detached element and the panel stays on "Loading template library…" for
+// ever (production saw exactly that: the list never appeared). So:
+//   - the result is written to the node that is on screen AT WRITE TIME, and
+//   - the in-flight promise is kept, so a re-render that happens while the
+//     fetch is out re-applies the result when it lands.
+let waTemplatesLoading = null;
+// A monotonic token: a load that is superseded (the owner switched outlet, or
+// the create form forced a reload) must not overwrite the newer list.
+let waTemplatesGeneration = 0;
+
 // The Bot Control API lives behind a rotating Cloudflare Quick Tunnel; the URL is
 // resolved at boot in firebase-config.js (window.TUNNEL_URL / window.TUNNEL_READY).
 // This used to be a hardcoded `https://bot-control-api.foodhubbie.com`, a host that
 // does not resolve — so the templates panel always failed with ERR_NAME_NOT_RESOLVED.
 
 export async function loadWaTemplates(bid, oid) {
-  const el = document.getElementById('wa-templates-content');
-  if (!el) return;
-  if (waTemplatesLoadedFor === `${bid}/${oid}`) {
+  const key = `${bid}/${oid}`;
+  if (!document.getElementById('wa-templates-content')) return;
+  if (waTemplatesLoadedFor === key) {
     // Re-render tick already loaded this outlet's templates — re-inject the
     // cached HTML instead of refetching (a fetch could also 501 without a
     // META_SYSTEM_USER_TOKEN, and flipping between states on every 30s tick
     // is flickery).
-    if (waTemplatesHtml) el.innerHTML = waTemplatesHtml;
+    if (waTemplatesHtml) {
+      const cur = document.getElementById('wa-templates-content');
+      if (cur) cur.innerHTML = waTemplatesHtml;
+    } else if (waTemplatesLoading) {
+      // The first load for this outlet is still out and the panel was
+      // replaced under it. Re-apply the result when it lands, or the list
+      // never appears (it stayed on "Loading template library…").
+      const gen = waTemplatesGeneration;
+      waTemplatesLoading.then(() => {
+        if (gen !== waTemplatesGeneration) return;
+        const cur = document.getElementById('wa-templates-content');
+        if (cur && waTemplatesHtml) cur.innerHTML = waTemplatesHtml;
+      });
+    }
     renderCreateForm(bid, oid);
     return;
   }
-  waTemplatesLoadedFor = `${bid}/${oid}`;
-  try {
-    const snap = await firebase.database().ref('appTemplates/whatsappTemplates/templates').once('value');
-    const library = snap.val() || {};
-    waLibrary = library;
-    const token = await firebase.auth().currentUser.getIdToken();
-    if (window.TUNNEL_READY) await window.TUNNEL_READY;
-    const res = await fetch(`${window.WHATSAPP_API_URL || window.TUNNEL_URL}/api/whatsapp/templates/${bid}/${oid}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const existing = new Set();
-    if (res.status === 501) {
-      el.innerHTML = 'Connect the Meta System User Token on the server to manage templates.';
-      waTemplatesHtml = el.innerHTML;
-      return;
+  waTemplatesLoadedFor = key;
+  waTemplatesHtml = null; // the previous outlet's list must not show under this one
+  const gen = ++waTemplatesGeneration;
+  waTemplatesLoading = (async () => {
+    try {
+      const snap = await firebase.database().ref('appTemplates/whatsappTemplates/templates').once('value');
+      const library = snap.val() || {};
+      const token = await firebase.auth().currentUser.getIdToken();
+      if (window.TUNNEL_READY) await window.TUNNEL_READY;
+      const res = await fetch(`${window.WHATSAPP_API_URL || window.TUNNEL_URL}/api/whatsapp/templates/${bid}/${oid}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const existing = new Set();
+      let html;
+      if (res.status === 501) {
+        html = 'Connect the Meta System User Token on the server to manage templates.';
+      } else {
+        if (res.ok) {
+          const { templates } = await res.json();
+          (templates || []).forEach((t) => existing.add(t.name));
+        }
+        const rows = Object.entries(library).map(([key, tpl]) => {
+          const installed = existing.has(tpl.name);
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border,#2a2f3a)">
+              <div style="cursor:pointer" data-action="view-wa-template" data-key="${escapeHtml(key)}" title="View template details">
+                <div style="color:var(--text-primary)"><span class="mono">${escapeHtml(tpl.name)}</span> <span style="font-size:11px;color:var(--text-secondary)">(${escapeHtml(tpl.category)} · ${escapeHtml(tpl.language)})</span></div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">${escapeHtml(tpl.body)}</div>
+              </div>
+              ${installed
+                ? `<span style="font-size:12px;color:var(--success,#22c55e)">Installed</span>`
+                : `<button class="btn btn-ghost btn-sm" data-action="install-wa-template" data-key="${escapeHtml(key)}" data-name="${escapeHtml(tpl.name)}" data-category="${escapeHtml(tpl.category)}" data-language="${escapeHtml(tpl.language || 'en')}" data-body="${escapeHtml(tpl.body)}" ${isReadOnly() ? 'disabled' : ''} title="${isReadOnly() ? 'View-only account' : 'Create this template on the outlet\'s WABA'}">Install</button>`}
+            </div>`;
+        }).join('');
+        html = rows || `<div style="color:var(--text-secondary)">No templates in the library yet — seed with tools/seed-templates.cjs.</div>`;
+      }
+      if (gen !== waTemplatesGeneration) return; // superseded by a newer load
+      waLibrary = library;
+      waTemplatesHtml = html;
+      const cur = document.getElementById('wa-templates-content');
+      if (cur) cur.innerHTML = html;
+      renderCreateForm(bid, oid);
+    } catch (err) {
+      console.error('load message templates failed', err);
+      if (gen !== waTemplatesGeneration) return;
+      waTemplatesHtml = `<div style="color:var(--text-secondary)">Could not load the template library.</div>`;
+      const cur = document.getElementById('wa-templates-content');
+      if (cur) cur.innerHTML = waTemplatesHtml;
     }
-    if (res.ok) {
-      const { templates } = await res.json();
-      (templates || []).forEach((t) => existing.add(t.name));
-    }
-    const rows = Object.entries(library).map(([key, tpl]) => {
-      const installed = existing.has(tpl.name);
-      return `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border,#2a2f3a)">
-          <div style="cursor:pointer" data-action="view-wa-template" data-key="${escapeHtml(key)}" title="View template details">
-            <div style="color:var(--text-primary)"><span class="mono">${escapeHtml(tpl.name)}</span> <span style="font-size:11px;color:var(--text-secondary)">(${escapeHtml(tpl.category)} · ${escapeHtml(tpl.language)})</span></div>
-            <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">${escapeHtml(tpl.body)}</div>
-          </div>
-          ${installed
-            ? `<span style="font-size:12px;color:var(--success,#22c55e)">Installed</span>`
-            : `<button class="btn btn-ghost btn-sm" data-action="install-wa-template" data-key="${escapeHtml(key)}" data-name="${escapeHtml(tpl.name)}" data-category="${escapeHtml(tpl.category)}" data-language="${escapeHtml(tpl.language || 'en')}" data-body="${escapeHtml(tpl.body)}" ${isReadOnly() ? 'disabled' : ''} title="${isReadOnly() ? 'View-only account' : 'Create this template on the outlet\'s WABA'}">Install</button>`}
-        </div>`;
-    }).join('');
-    el.innerHTML = rows || `<div style="color:var(--text-secondary)">No templates in the library yet — seed with tools/seed-templates.cjs.</div>`;
-    waTemplatesHtml = el.innerHTML;
-    renderCreateForm(bid, oid);
-  } catch (err) {
-    console.error('load message templates failed', err);
-    el.innerHTML = `<div style="color:var(--text-secondary)">Could not load the template library.</div>`;
-    waTemplatesHtml = el.innerHTML;
-  }
+  })();
+  await waTemplatesLoading;
 }
 
 // ── create a template with a custom name ────────────────────────────────────
@@ -248,6 +283,7 @@ export function registerWaTemplateCreate() {
       draft.name = ''; draft.body = ''; draft.samples = {};
       // Drop the cached panel so the new template is listed.
       waTemplatesLoadedFor = null;
+      waTemplatesHtml = null; // no stale list on screen while the fresh one loads
       const el = document.getElementById('wa-template-create');
       if (el) el.innerHTML = '';
       await loadWaTemplates(bid, oid);

@@ -47,7 +47,22 @@ export function seed(now = Date.now()) {
   };
   const req = (n, status, d) => ({ businessName: n, outletName: n + ' · Main', contactPhone: '9900112233', contactEmail: 'hello@' + n.toLowerCase().replace(/\W/g, '') + '.in', adminEmail: 'admin@' + n.toLowerCase().replace(/\W/g, '') + '.in', plan: ['starter', 'growth'][d % 2], status, createdAt: now - d * D });
   const onboardingRequests = { r1: req('Masala Magic', 'pending', 0.2), r2: req('Wrap Station', 'pending', 1), r3: req('Idli House', 'approved', 4), r4: req('Noodle Bar', 'rejected', 6), r5: req('Sweet Tooth', 'expired', 18), r6: req('Thali Time', 'pending', 2) };
-  return { businesses, walletBilling, onboardingRequests, admins: { u1: { isSuper: true } }, config: { tunnelUrl: 'https://tunnel.invalid' } };
+  return {
+    businesses, walletBilling, onboardingRequests,
+    admins: { u1: { isSuper: true } },
+    config: { tunnelUrl: 'https://tunnel.invalid' },
+    // The message-template library the WhatsApp panel reads. Seeded so a
+    // guard can assert the LIST renders (the App Review screencast shows it),
+    // not just the create form.
+    appTemplates: {
+      whatsappTemplates: {
+        templates: {
+          demo_order_ready: { name: 'demo_order_ready', category: 'UTILITY', language: 'en', body: 'Hi {{1}}, your order is ready.', variables: { '{{1}}': 'Customer name' } },
+          demo_offer: { name: 'demo_offer', category: 'MARKETING', language: 'en', body: 'Special offer at {{1}}!', variables: { '{{1}}': 'Store name' } },
+        },
+      },
+    },
+  };
 }
 
 const FIREBASE_STUB = `
@@ -79,7 +94,7 @@ const FIREBASE_STUB = `
 
 const LUCIDE_STUB = `window.lucide={createIcons:function(o){var r=(o&&o.root)||document;r.querySelectorAll('svg[data-lucide]').forEach(function(s){if(s.dataset.done)return;s.dataset.done=1;s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','2');s.innerHTML='<rect x="4" y="4" width="16" height="16" rx="4"/>';});}};`;
 
-export async function openSupreme(browser, { width = 1366, height = 860, role = 'super', data = seed(), hash = '#restaurants' } = {}) {
+export async function openSupreme(browser, { width = 1366, height = 860, role = 'super', data = seed(), hash = '#restaurants', onPage = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   const errors = [];
@@ -100,6 +115,10 @@ export async function openSupreme(browser, { width = 1366, height = 860, role = 
     if (url.hostname === 'tunnel.invalid') return route.fulfill({ contentType: 'application/json', body: '{}' });
     return route.fulfill({ status: 204, body: '' });
   });
+  // Extra routes/interceptors, registered AFTER the catch-all (Playwright
+  // matches the last registration first) and BEFORE the first navigation - so
+  // a test can intercept a request the page makes on load.
+  if (onPage) await onPage(page);
   await page.goto('http://app.test/' + hash);
   await page.waitForSelector('#app-shell', { state: 'visible', timeout: 8000 });
   await page.waitForTimeout(600);

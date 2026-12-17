@@ -1,9 +1,16 @@
-// Supreme Admin — the WhatsApp template CREATE form.
+// Supreme Admin — the WhatsApp template panel: the CREATE form + the library
+// list.
 //
 // Why this exists: every library entry was already installed on the platform's
 // own WABA, so the Install button had nothing left to do, and the Meta App
 // Review screencast (which must show a template being CREATED through the app)
 // had no path. The panel now carries a create form with a custom name.
+//
+// The library LIST is covered here too, because the screencast shows it and it
+// had a production bug: the profile re-renders on every store tick and each
+// re-render REPLACES the panel's DOM node, so a load that captured its node
+// before the fetch landed wrote the list into a detached element and the panel
+// stayed on "Loading template library…" for ever.
 //
 // Runs the REAL SupremeAdmin files in headless Chromium against the in-memory
 // Firebase stand-in. The POST is intercepted, so nothing reaches Meta.
@@ -115,6 +122,34 @@ try {
 
   assert.equal(errors.length, 0, 'no page errors: ' + errors.join(' | '));
   ok('0 page errors');
+
+  // ── the library LIST, and the re-render race ────────────────────────────
+  // Production bug: the profile re-renders on every store tick and each
+  // re-render REPLACES the panel's DOM node. A load that captured its node
+  // before the fetch landed wrote the list into a DETACHED element, so the
+  // panel stayed on "Loading template library…" for ever. Reproduce exactly
+  // that: the GET is slow, and a store update replaces the DOM while it is out.
+  const { page: page2, errors: errors2 } = await openSupreme(browser, {
+    hash: '#profile/b1/o2',
+    onPage: (p) => p.route('**/api/whatsapp/templates/**', async (route) => {
+      if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500));
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ templates: [{ name: 'demo_order_ready' }] }) });
+    }),
+  });
+  await click(page2, '[data-action=profile-tab][data-tab=whatsapp]');
+  // Mark the panel node, then force a re-render: the profile re-renders on
+  // every store tick and REPLACES the node.
+  await page2.evaluate(() => { const el = document.getElementById('wa-templates-content'); if (el) el.dataset.raceMark = '1'; });
+  await page2.evaluate(() => firebase.database().ref('businesses/b1/outlets/o2').update({ 'settings/Store/tagline': 'race' }));
+  await page2.waitForTimeout(3000);
+  const marked = await page2.evaluate(() => !!(document.getElementById('wa-templates-content') || {}).dataset?.raceMark);
+  assert.equal(marked, false, 'the re-render really replaced the panel node (the race was exercised)');
+  const panelText = (await page2.textContent('#wa-templates-content')) || '';
+  assert.doesNotMatch(panelText, /Loading template library/, 'the panel must not be stuck on the placeholder');
+  assert.match(panelText, /demo_order_ready/, 'the library list renders even when the DOM was replaced mid-load');
+  assert.match(panelText, /Installed/, 'the "installed on this WABA" mark comes from the API, not the library');
+  ok('the library list survives a re-render during the load');
+  assert.equal(errors2.length, 0, 'no page errors on the panel page: ' + errors2.join(' | '));
 } finally {
   await browser.close();
 }

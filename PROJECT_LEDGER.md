@@ -2692,3 +2692,33 @@ The shipped rule is deliberately loose: a handler is dead when its quoted name a
 **Verified.** `supreme-actions` 7/7 + self-test 4/4; `wa-template-create` browser 9 -> **10/10** (the new check proves the launcher renders, is labelled and is enabled on a connected outlet); `supreme-ui` browser **28/28**; `wa-template-rules` 37/37; `wa-graph-create-template` 10/10; `functions-source` 215/215; encoding ok. Built `SupremeAdmin/dist` (270.4 KB) and deployed `hosting:supreme`; the **live** bundle at `foodhubbie-supremeadmin.web.app/js/features/whatsapp-manage.js` (HTTP 200, 15,239 B) carries both the launcher label and the confirm guard. **Supreme has no service worker**, so there is no CACHE_NAME bump there - that rule is Admin-only.
 
 **Still owner-side.** The two App Review FAILs are unchanged and dashboard-only: paste `https://foodhubbie.in/terms` and set category **Business** in Settings -> Basic (`node tools/check-app-review-gates.cjs` still reads 21 pass / 2 fail / 10 manual). The Embedded Signup config id `1089451087291012` still needs a dashboard glance to confirm it is the **v5/coexistence** config - the popup fails with a config error if it is stale, and that is now visible on camera.
+
+---
+
+LEDGER CLOSE - 2026-12-17-template-panel-empty-in-production (the screencast showed an empty list; the fix is a DOM-node race, not a fetch problem)
+
+**How it surfaced.** Rehearsing the owner's Meta App Review Screencast B against the DEPLOYED Supreme (signed in as the real super admin) proved the flow was only half performable: the Embedded Signup launcher and the Create-a-template form were there (previous batch), but the **template LIST was empty in production** - the panel sat on *"Loading template library…"* for 45 s straight. Step 4 of the screencast script is *"scroll the template panel: the installed templates and their statuses"*, so the owner would have filmed an empty panel.
+
+**The fetch was never the problem.** The network log showed `GET /api/whatsapp/templates/roshani-pizza/pizza -> 200`, and the library read from RTDB returned rows. The result was simply written into a **DOM node that was no longer in the document**.
+
+**Root cause.** `renderProfile()` replaces `#profile-content`'s `innerHTML` on EVERY store tick, and the WhatsApp pane is always in the DOM (the tab is a CSS class, not a mount), so `#wa-templates-content` is a **new node on every tick**. `loadWaTemplates()` captured that node with `const el = document.getElementById(...)` **before** two awaits (the RTDB library read, the id token, `TUNNEL_READY`, then the fetch) and wrote the result into the captured node. When a tick landed during the flight, the write went into a detached element and the panel kept the placeholder - and because the outlet's data was quiet (the EC2 socket host is down, so `botStatus` no longer ticks), **no further tick ever came to repair it**. The cached branch had the same hole: `if (waTemplatesHtml) el.innerHTML = ...` silently did nothing while the first load was still in flight.
+
+**The fix** (`SupremeAdmin/js/features/templates/wa-templates.js`), all at the source:
+- The result is written to the node that is on screen **at write time**, not the one the load started with.
+- The in-flight promise is kept (`waTemplatesLoading`), so a re-render that happens while the fetch is out re-applies the result when it lands.
+- A monotonic `waTemplatesGeneration` token drops a superseded load, so a stale response cannot overwrite a newer list (this also closes a cross-outlet leak: outlet B's panel briefly showed outlet A's list, because `waTemplatesHtml` was a module-level cache that was never cleared).
+- The create form now clears `waTemplatesHtml` too, so a stale list does not flash after a create.
+
+**The guard.** `tests/wa-template-create.browser.mjs` grew the panel coverage (the file already covered this panel) and the harness grew an `onPage` hook so a route can be registered **before** the first navigation - the race needs the GET to still be in flight when the DOM is replaced. The reproduction is deterministic: a 1.5 s GET, a store update that re-renders the profile mid-flight, then the assertion that the list renders and the panel is not stuck on the placeholder. The harness seed now carries the `appTemplates` library so the list has content to render.
+
+**The guard was mutation-proved:** run against the pre-fix file (`git show HEAD:...`) it fails with exactly the production symptom - `AssertionError: the panel must not be stuck on the placeholder`. With the fix it passes.
+
+**Live result.** After `node tools/build.mjs --supreme` + `firebase deploy --only hosting:supreme`, the **deployed** panel renders the real library (`feedback_request`, `order_confirmed`, `order_delivered`, `order_ready`, `promo_hinglish_discount`, ...), the live number `+1 555-176-2249` and the WABA id `2633598573747371` are on screen, the launcher reads *"Relink with Meta (Embedded Signup)"*, the create form opens, 0 page errors, 0 console errors.
+
+**Both screencasts were rehearsed on the deployed sites** (read-only, as the real super admin):
+- **Screencast B (Supreme) - 13/13.** Signed in, WhatsApp tab, the linked number, the WABA id, the launcher (visible, enabled, correctly labelled), the *"Create a template"* control, **the template list renders**, the create form opens, 0 errors. One timing note for the owner: the first request after a deploy starts the Cloud Function cold (5-10 s), so let the panel fill before you start rolling.
+- **Screencast A (Admin) - 13/13.** `app.foodhubbie.in` -> WhatsApp tab: **24 threads**, the live thread `9724649971` opens with **311 message bubbles**, the composer is enabled with the placeholder *"Type a message"* and the send button is enabled, and the **"reply will be queued" strip is absent** (the official API sends now - `_botLiveness()` returns `viaCloud` when `bot/transport === 'meta'` and the number is active). No send was performed: a send would message a real customer's phone, which is the owner's on-camera action, and the send path was already proven live earlier (a real `wamid…` reply on this thread).
+
+**Verification.** `wa-template-create` browser 10 -> **11/11**; `supreme-ui` browser **28/28**; `supreme-actions` 7/7 (+ self-test 4/4); `wa-template-rules` 37/37; `wa-graph-create-template` 10/10; `functions-source` 215/215; encoding ok.
+
+**Still owner-side (unchanged).** The two App Review FAILs are dashboard-only: paste `https://foodhubbie.in/terms` and set category **Business** in Settings -> Basic (`node tools/check-app-review-gates.cjs` reads 21 pass / 2 fail / 10 manual). The Embedded Signup config id `1089451087291012` still needs a dashboard glance to confirm it is the **v5/coexistence** config.
