@@ -170,6 +170,65 @@ for (const { src, value } of adminCsp) {
   ok(cspHas(value, 'frame-src', 'https://www.facebook.com'), 'csp[' + src + ']: frame-src allows the Facebook dialog');
 }
 
+// ── §2.2 Embedded Signup v5 envelope ────────────────────────────────────────
+// The old client looked for `data.wa_embedded_signup` + a top-level `status`.
+// Meta v4/v5 send `{ type:'WA_EMBEDDED_SIGNUP', event:…, data:{…} }`, possibly
+// as a JSON string, before or after the FB.login callback — so the capture
+// parser is the single place that knows the shape.
+const esShared = strip(read('shared/embedded-signup.js'));
+const esSharedCode = code(esShared);
+const supremeLinkCode = code(supremeLink);
+const tenantWa = strip(read('FIREBASE_SERVER_MIGRATION/functions/src/api/tenantWhatsapp.ts'));
+const tenantWaCode = code(tenantWa);
+
+ok(/import \{ parseSignupEnvelope, signupExtras, isFinishEvent \} from '\/shared\/embedded-signup\.js';/.test(supremeLink),
+   'supreme: imports the shared v5 envelope parser');
+ok(/extras: signupExtras\(\)/.test(supremeLink),
+   'supreme: the popup is launched with the shared v5 extras');
+ok(!/sessionInfoVersion/.test(supremeLinkCode),
+   'supreme: no sessionInfoVersion (v5 ignores it — always session info v5)');
+ok(!/featureType/.test(supremeLinkCode),
+   'supreme: no featureType (v5 selects products from the Login-for-Business config; Business App onboarding is on by default)');
+ok(!/data\.wa_embedded_signup/.test(supremeLink),
+   'supreme: the legacy `data.wa_embedded_signup` shape is no longer read here (the parser owns every shape)');
+ok(/parseSignupEnvelope\(event\.data\)/.test(supremeLink),
+   'supreme: the message handler parses through the shared parser');
+ok(/await waitForCapture\(CAPTURE_TIMEOUT_MS\)/.test(supremeLink),
+   'supreme: the session-info capture is AWAITED (it can arrive after the login callback)');
+ok(/isOnBizApp: isOnBizApp === true,/.test(supremeLink),
+   'supreme: the coexistence flag is sent to the exchange route');
+
+ok(/export function parseSignupEnvelope\(raw\)/.test(esShared),
+   'es: the envelope parser is exported');
+ok(/outer\.type === 'WA_EMBEDDED_SIGNUP'/.test(esShared),
+   'es: the parser keys off Meta\'s `type: WA_EMBEDDED_SIGNUP`');
+ok(/JSON\.parse\(s\)/.test(esShared),
+   'es: a JSON-STRING payload is parsed (Meta may post the message as a string)');
+ok(/data\.messaging_account_ids/.test(esShared) && /ids\[0\] \|\| str\(data\.waba_id\)/.test(esShared),
+   'es: the WABA id = messaging_account_ids[0] with the legacy waba_id alias');
+ok(/data\.is_on_biz_app === true/.test(esShared),
+   'es: the coexistence flag is read from is_on_biz_app');
+ok(/COEXISTENCE_FINISH: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'/.test(esSharedCode),
+   'es: the coexistence finish event is understood');
+const extrasFn = (esSharedCode.match(/export function signupExtras\(\)\s*\{[\s\S]*?\n\}/) || [''])[0];
+ok(extrasFn !== '' && !/sessionInfoVersion/.test(extrasFn) && !/featureType/.test(extrasFn),
+   'es: the extras carry no sessionInfoVersion');
+
+ok(/const \{ bid, oid, code, wabaId, phoneNumberId, isOnBizApp \} = body \|\| \{\};/.test(tenantWa),
+   'fn: the exchange route accepts the v5 payload (isOnBizApp included)');
+ok(/if \(!isOnBizApp\) \{/.test(tenantWa),
+   'fn: phone-number registration is SKIPPED for a coexistence number');
+ok(/registerNumber\(phoneNumberId, pin, \{ token: userToken \}\)/.test(tenantWa),
+   'fn: registration uses the tenant\'s own token');
+ok(/waAuth\/\$\{bid\}\/\$\{oid\}/.test(tenantWa),
+   'fn: the tenant token is stored in the server-only waAuth node');
+ok(/tokenOwner: 'tenant',/.test(tenantWa),
+   'fn: the link records tokenOwner=tenant');
+ok(!/v4 exchange requires wabaId and phoneNumberId/.test(tenantWa),
+   'fn: the stale "v4 exchange" 400 is gone');
+ok(/Embedded Signup did not return a WhatsApp number/.test(tenantWa),
+   'fn: a missing number id is a clear, actionable 400');
+
 // ── Behaviour: the shared config + loader really work ──────────────────────
 (async () => {
   const cfg = await import(pathToFileURL(path.join(ROOT, 'shared', 'whatsapp-config.js')).href);
@@ -179,6 +238,49 @@ for (const { src, value } of adminCsp) {
   ok(cfg.ES_VERSION === 'v5', 'config: Embedded Signup ships v5 (coexistence)');
   ok(cfg.GRAPH_BASE === 'https://graph.facebook.com/' + cfg.GRAPH_VERSION,
      'config: GRAPH_BASE follows GRAPH_VERSION');
+
+  // ── Behaviour: the v5 envelope parser really understands Meta's shapes ──
+  const es = await import(pathToFileURL(path.join(ROOT, 'shared', 'embedded-signup.js')).href);
+  const v5Finish = {
+    data: {
+      phone_number_id: '111',
+      is_on_biz_app: true,
+      messaging_account_ids: ['222'],
+      primary_waac_ids: [],
+      business_id: '333',
+    },
+    type: 'WA_EMBEDDED_SIGNUP',
+    event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',
+  };
+  const parsed = es.parseSignupEnvelope(v5Finish);
+  ok(parsed && parsed.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING',
+     'es: the coexistence finish event parses');
+  ok(parsed && parsed.phoneNumberId === '111', 'es: phone_number_id is captured');
+  ok(parsed && parsed.wabaId === '222', 'es: messaging_account_ids[0] is the waba id');
+  ok(parsed && parsed.isOnBizApp === true, 'es: is_on_biz_app is captured');
+  ok(parsed && parsed.businessId === '333', 'es: business_id is captured');
+  ok(es.isFinishEvent('FINISH') && es.isFinishEvent('FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') &&
+     !es.isFinishEvent('CANCEL'),
+     'es: only the two finish events count as a completed signup');
+  const asString = es.parseSignupEnvelope(JSON.stringify(v5Finish));
+  ok(asString && asString.wabaId === '222' && asString.phoneNumberId === '111',
+     'es: the same payload parses when Meta posts it as a JSON STRING');
+  const legacy = es.parseSignupEnvelope({
+    type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { phone_number_id: '111', waba_id: '999' },
+  });
+  ok(legacy && legacy.wabaId === '999', 'es: the legacy waba_id alias still resolves');
+  ok(es.parseSignupEnvelope({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { phone_number_id: '111', is_on_biz_app: false } }).isOnBizApp === false,
+     'es: a non-Business-App number is NOT flagged as coexistence');
+  ok(es.parseSignupEnvelope({ hello: 'world' }) === null &&
+     es.parseSignupEnvelope('not json') === null &&
+     es.parseSignupEnvelope(null) === null,
+     'es: a non-signup message is ignored (never mistaken for a capture)');
+  const cancelled = es.parseSignupEnvelope({ type: 'WA_EMBEDDED_SIGNUP', event: 'CANCEL', data: {} });
+  ok(cancelled && cancelled.event === 'CANCEL' && !es.isFinishEvent(cancelled.event),
+     'es: a cancel is reported as a cancel');
+  const extras = es.signupExtras();
+  ok(extras.version === 'v5' && !('sessionInfoVersion' in extras) && !('featureType' in extras),
+     'es: the launch extras are exactly what Meta documents for v5');
 
   // Minimal DOM stand-in: the loader must inject the script ONCE and resolve
   // with window.FB after Meta calls fbAsyncInit.

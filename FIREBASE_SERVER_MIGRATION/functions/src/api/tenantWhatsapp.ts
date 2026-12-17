@@ -9,7 +9,7 @@
  *   POST /api/whatsapp/numbers/:bid/:oid/:pnid/verify-code         submit the code
  *   POST /api/whatsapp/numbers/:bid/:oid/:pnid/register            register (2FA pin)
  *   POST /api/whatsapp/numbers/:bid/:oid/:pnid/deregister          stop Cloud API use
- *   POST /api/whatsapp/exchange                                    Embedded Signup (v4)
+ *   POST /api/whatsapp/exchange                                    Embedded Signup (v5)
  *   GET  /api/whatsapp/templates/:bid/:oid                         list templates
  *   POST /api/whatsapp/templates/:bid/:oid                         create a template
  *   GET  /api/whatsapp/quota/:bid/:oid                             tier + used today
@@ -78,7 +78,21 @@ function requireMetaToken(): void {
 /** Shared post-link write: outlet record, webhook index, transport, subscribe. */
 async function waLinkSuccess(bid: string, oid: string, {
   phoneNumberId, wabaId, displayPhoneNumber, verifiedName,
-}: { phoneNumberId: string; wabaId?: string; displayPhoneNumber?: string; verifiedName?: string }) {
+  isOnBizApp = false, registration = 'registered', tokenOwner = 'platform', token,
+}: {
+  phoneNumberId: string;
+  wabaId?: string;
+  displayPhoneNumber?: string;
+  verifiedName?: string;
+  /** True when the business onboarded a WhatsApp Business app number (coexistence). */
+  isOnBizApp?: boolean;
+  /** `not_required` (coexistence) | `registered` | `already_registered` | `failed`. */
+  registration?: string;
+  /** `tenant` = the outlet's own token is in `waAuth`; `platform` = ours. */
+  tokenOwner?: string;
+  /** The tenant's own token — used to subscribe ITS WABA to our app. */
+  token?: string;
+}) {
   const db = getDB();
   const base = `businesses/${bid}/outlets/${oid}`;
   await db.ref(`${base}/whatsapp`).set({
@@ -87,18 +101,24 @@ async function waLinkSuccess(bid: string, oid: string, {
     displayPhoneNumber: displayPhoneNumber || null,
     verifiedName: verifiedName || null,
     status: 'active',
+    // Coexistence facts the dashboard and the bot both need.
+    isOnBizApp: isOnBizApp === true,
+    registration,
+    tokenOwner,
     connectedAt: admin.database.ServerValue.TIMESTAMP,
   });
   await db.ref(`phoneNumberIndex/${phoneNumberId}`).set({ businessId: bid, outletId: oid });
   if (wabaId) await db.ref(`wabaIndex/${wabaId}`).set({ businessId: bid, outletId: oid });
   await db.ref(`${base}/bot`).update({ transport: 'meta', phoneNumberId });
   try {
-    await waGraph.subscribeApps(wabaId);
+    // A tenant's own WABA is subscribed with the TENANT's token — the
+    // platform system-user token cannot subscribe someone else's account.
+    await waGraph.subscribeApps(wabaId, token ? { token } : {});
   } catch (err: any) {
     // Non-fatal: the app-level subscription may already exist.
     logger.warn('[WA-PROV] subscribeApps failed', { bid, oid, wabaId, error: err.message });
   }
-  return { phoneNumberId, wabaId, displayPhoneNumber, verifiedName };
+  return { phoneNumberId, wabaId, displayPhoneNumber, verifiedName, isOnBizApp, registration, tokenOwner };
 }
 
 async function outletWabaId(bid: string, oid: string): Promise<string | null> {
@@ -314,18 +334,27 @@ async function handleNumbers(ctx: Ctx): Promise<void> {
 }
 
 /**
- * Path A — Embedded Signup v4. Kept server-side because it needs the Meta app
- * secret. The client sends `{ bid, oid, code, wabaId, phoneNumberId }` from the
- * signup postMessage; we exchange the code for a non-expiring user token, read
- * the number's display name, then write every record server-side.
+ * Path A — Embedded Signup (v5). Kept server-side because it needs the Meta
+ * app secret. The client sends `{ bid, oid, code, wabaId, phoneNumberId,
+ * isOnBizApp }` from the signup session-info message; we exchange the code for
+ * the business's own non-expiring token, register the number for Cloud API
+ * unless it came from a WhatsApp Business app (already registered), store the
+ * token in the server-only `waAuth` node, then write every record.
+ *
+ * v5 notes (Meta, 2026-10-20):
+ *   - `messaging_account_ids[0]` replaces `waba_id` — existing WABA ids ARE
+ *     Messaging account ids, so the stored `wabaId` stays the same value.
+ *   - `is_on_biz_app:true` means the number is already registered for the
+ *     Cloud API: the registration step MUST be skipped (calling it breaks the
+ *     WhatsApp Business app pairing).
  */
 async function handleExchange(req: any, res: any): Promise<void> {
   requireSuperRole(await supremeFromToken(req));
   const body = await readJsonBody(req, MAX_BODY_BYTES, 'Request body is too large');
-  const { bid, oid, code, wabaId, phoneNumberId } = body || {};
+  const { bid, oid, code, wabaId, phoneNumberId, isOnBizApp } = body || {};
   if (!bid || !oid || !code) throw new HttpError(400, 'bid, oid, and code are required');
   if (!wabaId || !phoneNumberId) {
-    throw new HttpError(400, 'v4 exchange requires wabaId and phoneNumberId from the signup postMessage');
+    throw new HttpError(400, 'Embedded Signup did not return a WhatsApp number (messaging_account_ids / phone_number_id) — relaunch the popup');
   }
   const appId = process.env.META_APP_ID;
   const appSecret = process.env.META_APP_SECRET;
@@ -339,10 +368,10 @@ async function handleExchange(req: any, res: any): Promise<void> {
     const { access_token: userToken, expires_at } = await tokenRes.json() as any;
     if (!userToken) throw new Error('oauth exchange returned no access token');
 
-    // v4 tokens must be non-expiring (expires_at === 0). A short-lived user
+    // Embedded Signup returns a business token (expires_at 0). A short-lived
     // token cannot be the long-lived sender token for the worker.
     if (expires_at !== 0 && expires_at !== '0') {
-      throw new Error(`Token expires at ${expires_at} — v4 Embedded Signup must return a non-expiring token (expires_at: 0)`);
+      throw new Error(`Token expires at ${expires_at} — Embedded Signup must return a non-expiring token (expires_at: 0)`);
     }
 
     let displayPhoneNumber: string | null = null;
@@ -361,7 +390,47 @@ async function handleExchange(req: any, res: any): Promise<void> {
       // Non-fatal — the number may not be readable with a user token yet.
     }
 
-    res.json(await waLinkSuccess(bid, oid, { phoneNumberId, wabaId, displayPhoneNumber, verifiedName }));
+    // Cloud API registration. A WhatsApp Business app number is ALREADY
+    // registered by Meta (coexistence) — registering it again breaks the
+    // Business App pairing, so that step is skipped entirely.
+    let registration = 'not_required';
+    if (!isOnBizApp) {
+      const pin = String(Math.floor(100000 + Math.random() * 900000));
+      try {
+        await waGraph.registerNumber(phoneNumberId, pin, { token: userToken });
+        registration = 'registered';
+      } catch (err: any) {
+        if (/133005|already registered/i.test(String(err?.message || ''))) {
+          registration = 'already_registered';
+        } else {
+          registration = 'failed';
+          logger.warn('[WA-PROV] register failed', { bid, oid, phoneNumberId, error: err.message });
+        }
+      }
+    }
+
+    // The tenant's OWN token lives in `waAuth` — a ROOT node with no rules
+    // block, so only the Admin SDK can read it (a token inside `businesses`
+    // would be readable by every staff member). The senders prefer it over
+    // the platform token (plan §3.3), so the restaurant's number is sent
+    // from with the restaurant's own credential.
+    await getDB().ref(`waAuth/${bid}/${oid}`).set({
+      accessToken: userToken,
+      tokenOwner: 'tenant',
+      isOnBizApp: isOnBizApp === true,
+      connectedAt: admin.database.ServerValue.TIMESTAMP,
+    });
+
+    res.json(await waLinkSuccess(bid, oid, {
+      phoneNumberId,
+      wabaId,
+      displayPhoneNumber,
+      verifiedName,
+      isOnBizApp: isOnBizApp === true,
+      registration,
+      tokenOwner: 'tenant',
+      token: userToken,
+    }));
   } catch (err: any) {
     logger.error('[WA-PROV] exchange failed', { bid, oid, error: err.message });
     throw new HttpError(500, `WhatsApp link exchange failed — ${err.message}`);
