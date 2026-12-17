@@ -73,6 +73,12 @@ jobs:
       - name: Chat tab guard (chatMeta query list, dismissible onboarding wall)
         run: node tests/chat-tab.check.cjs
 
+      - name: WhatsApp template-draft rules (Meta rejects a bad draft; the rules run before the request)
+        run: node tests/wa-template-rules.check.mjs
+
+      - name: WhatsApp template-create payload (example text must stay in numeric order)
+        run: node tests/wa-graph-create-template.check.cjs
+
       - name: Admin mobile-shell guard (header title, nav sizing, count-badge pill)
         run: node tests/admin-mobile-shell.check.cjs
 

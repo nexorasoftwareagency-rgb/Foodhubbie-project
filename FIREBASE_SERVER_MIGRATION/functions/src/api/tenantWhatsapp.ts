@@ -486,7 +486,11 @@ export const tenantWhatsapp = onRequest(
     region: 'us-central1',
     memory: '256MiB',
     cpu: 1,
-    timeoutSeconds: 60,
+    // A template create can be slow: the instance scales from zero AND Meta
+    // validates the template synchronously. 60 s was tight enough that the
+    // FIRST request after a deploy could be cut off after the template was
+    // already created (the write lands, the response is lost).
+    timeoutSeconds: 180,
     minInstances: 0,
     maxInstances: 10,
     concurrency: 20,

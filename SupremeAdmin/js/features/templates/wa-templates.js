@@ -5,10 +5,22 @@
  * visit; each row has an Install button that POSTs to the Bot Control API
  * to create the template on the outlet's WABA. Marked ⬅ if it already exists
  * on the WABA (matched by name).
+ *
+ * Install is only a FIRST install: every library entry is already installed on
+ * the platform's own WABA, so the button has nothing left to do there. The
+ * panel therefore also carries a CREATE form (custom name, category, language,
+ * body + one example value per variable) - that is the path that actually
+ * creates a template on a tenant's WABA, and the one the Meta App Review
+ * screencast shows.
  */
 
-import { escapeHtml } from '/js/utils.js';
+import { escapeHtml, showToast } from '/js/utils.js';
 import { isReadOnly } from '/js/data-store.js';
+import { registerAction } from '/js/main.js';
+import {
+  TEMPLATE_CATEGORIES, TEMPLATE_LANGUAGES,
+  templatePlaceholders, validateTemplateDraft, buildTemplatePayload,
+} from './wa-template-rules.js';
 
 export let waTemplatesLoadedFor = null;
 export let waTemplatesHtml = null;
@@ -28,6 +40,7 @@ export async function loadWaTemplates(bid, oid) {
     // META_SYSTEM_USER_TOKEN, and flipping between states on every 30s tick
     // is flickery).
     if (waTemplatesHtml) el.innerHTML = waTemplatesHtml;
+    renderCreateForm(bid, oid);
     return;
   }
   waTemplatesLoadedFor = `${bid}/${oid}`;
@@ -65,11 +78,198 @@ export async function loadWaTemplates(bid, oid) {
     }).join('');
     el.innerHTML = rows || `<div style="color:var(--text-secondary)">No templates in the library yet — seed with tools/seed-templates.cjs.</div>`;
     waTemplatesHtml = el.innerHTML;
+    renderCreateForm(bid, oid);
   } catch (err) {
     console.error('load message templates failed', err);
     el.innerHTML = `<div style="color:var(--text-secondary)">Could not load the template library.</div>`;
     waTemplatesHtml = el.innerHTML;
   }
+}
+
+// ── create a template with a custom name ────────────────────────────────────
+// Rendered OUTSIDE #wa-templates-content on purpose: that element is replaced
+// on every 30 s re-render tick, and a half-typed draft must survive it.
+
+const draft = { name: '', category: 'UTILITY', language: 'en', body: '', samples: {} };
+
+function sampleInputsHtml() {
+  const vars = templatePlaceholders(draft.body);
+  if (!vars.length) {
+    return `<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">
+      No variables yet. Put <span class="mono">{{1}}</span> in the body to add one — Meta needs example text for every variable.
+    </div>`;
+  }
+  return vars.map((v) => `
+    <div style="margin-top:8px">
+      <label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:3px">Example text for <span class="mono">${escapeHtml(v)}</span></label>
+      <input class="text-input" data-wa-sample="${escapeHtml(v)}" value="${escapeHtml(draft.samples[v] || '')}" placeholder="e.g. RP-031226-14" style="width:100%">
+    </div>`).join('');
+}
+
+function renderCreateForm(bid, oid) {
+  const el = document.getElementById('wa-template-create');
+  if (!el) return;
+  const ro = isReadOnly();
+  el.innerHTML = `
+    <div style="border-top:1px solid var(--border,#2a2f3a);margin-top:12px;padding-top:10px">
+      <button class="btn btn-ghost btn-sm" data-action="toggle-wa-create-template" ${ro ? 'disabled' : ''}
+        title="${ro ? 'View-only account' : 'Create a template with your own name on this outlet\'s WABA'}">Create a template</button>
+      <div id="wa-create-form" style="display:none;margin-top:10px">
+        <div style="display:grid;grid-template-columns:1fr 140px 120px;gap:8px">
+          <div>
+            <label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:3px">Name</label>
+            <input class="text-input" id="wa-create-name" value="${escapeHtml(draft.name)}" placeholder="order_ready_demo" style="width:100%">
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:3px">Category</label>
+            <select class="text-input" id="wa-create-category" style="width:100%">
+              ${TEMPLATE_CATEGORIES.map((c) => `<option value="${c}"${draft.category === c ? ' selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:3px">Language</label>
+            <select class="text-input" id="wa-create-language" style="width:100%">
+              ${TEMPLATE_LANGUAGES.map((l) => `<option value="${l}"${draft.language === l ? ' selected' : ''}>${l}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:8px">
+          <label style="display:block;font-size:12px;color:var(--text-secondary);margin-bottom:3px">Body</label>
+          <textarea class="text-input" id="wa-create-body" rows="4" placeholder="Hi {{1}}, your order is ready." style="width:100%">${escapeHtml(draft.body)}</textarea>
+        </div>
+        <div id="wa-create-samples">${sampleInputsHtml()}</div>
+        <div id="wa-create-error" style="display:none;margin-top:8px;font-size:12px;color:var(--error,#ef4444)"></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn btn-primary btn-sm" data-action="create-wa-template" data-bid="${escapeHtml(bid)}" data-oid="${escapeHtml(oid)}">Create template</button>
+          <button class="btn btn-ghost btn-sm" data-action="toggle-wa-create-template">Cancel</button>
+        </div>
+        <div style="font-size:11px;color:var(--text-secondary);margin-top:8px">
+          Created templates enter PENDING review at Meta and can only be sent once they are APPROVED.
+        </div>
+      </div>
+    </div>`;
+  el.dataset.bid = bid;
+  el.dataset.oid = oid;
+}
+
+/** Re-read the form into the draft and re-render the variable inputs. */
+function syncDraftFromForm() {
+  const name = document.getElementById('wa-create-name');
+  const category = document.getElementById('wa-create-category');
+  const language = document.getElementById('wa-create-language');
+  const body = document.getElementById('wa-create-body');
+  if (name) draft.name = name.value;
+  if (category) draft.category = category.value;
+  if (language) draft.language = language.value;
+  if (body) draft.body = body.value;
+  document.querySelectorAll('[data-wa-sample]').forEach((input) => {
+    draft.samples[input.dataset.waSample] = input.value;
+  });
+}
+
+/**
+ * POST with a visible in-flight state.
+ *
+ * A create can take a while: the Cloud Function scales from zero, and Meta
+ * validates a template synchronously. A click that looks frozen reads as a
+ * broken app (and the first request can even outlive a short-lived socket),
+ * so the button says what it is doing and the request is bounded - a timeout
+ * reports honestly instead of surfacing a raw network error.
+ */
+export async function postWithFeedback(btn, url, payload, { timeoutMs = 120000 } = {}) {  const label = btn.dataset.label || btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Creating…';
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${payload.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload.body),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || String(res.status));
+    return body;
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Meta did not answer in time. The template may still have been created — check the list before trying again.');
+    }
+    throw err;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+export function registerWaTemplateCreate() {
+  registerAction('toggle-wa-create-template', () => {
+    const form = document.getElementById('wa-create-form');
+    if (!form) return;
+    syncDraftFromForm();
+    const open = form.style.display !== 'none';
+    form.style.display = open ? 'none' : 'block';
+  });
+
+  registerAction('create-wa-template', async (btn) => {
+    const bid = btn.dataset.bid;
+    const oid = btn.dataset.oid;
+    syncDraftFromForm();
+    const { ok, errors, variables } = validateTemplateDraft(draft);
+    const errBox = document.getElementById('wa-create-error');
+    const show = (msg) => {
+      if (!errBox) return;
+      errBox.textContent = msg;
+      errBox.style.display = msg ? 'block' : 'none';
+    };
+    if (!ok) {
+      const first = Object.values(errors)[0];
+      show(first);
+      return;
+    }
+    show('');
+    try {
+      const token = await firebase.auth().currentUser.getIdToken();
+      if (window.TUNNEL_READY) await window.TUNNEL_READY;
+      const base = window.WHATSAPP_API_URL || window.TUNNEL_URL;
+      const body = await postWithFeedback(
+        btn,
+        `${base}/api/whatsapp/templates/${bid}/${oid}`,
+        { token, body: buildTemplatePayload(draft, variables) },
+      );
+      showToast(body.alreadyExists
+        ? `Template "${body.name}" already exists on this WABA.`
+        : `Template "${body.name}" created — pending Meta review.`, 'success');
+      draft.name = ''; draft.body = ''; draft.samples = {};
+      // Drop the cached panel so the new template is listed.
+      waTemplatesLoadedFor = null;
+      const el = document.getElementById('wa-template-create');
+      if (el) el.innerHTML = '';
+      await loadWaTemplates(bid, oid);
+    } catch (err) {
+      show(`Could not create the template: ${err.message}`);
+    }
+  });
+}
+
+// The body textarea re-renders the variable inputs as the owner types.
+export function registerWaTemplateCreateInputs() {
+  document.addEventListener('input', (ev) => {
+    const t = ev.target;
+    if (!t || !t.id) return;
+    if (t.id === 'wa-create-body') {
+      syncDraftFromForm();
+      const box = document.getElementById('wa-create-samples');
+      if (box) box.innerHTML = sampleInputsHtml();
+    } else if (t.dataset && t.dataset.waSample) {
+      draft.samples[t.dataset.waSample] = t.value;
+    }
+  });
 }
 
 // Clicking a template name/body opens a detail panel: all stored fields, the

@@ -162,7 +162,13 @@ async function listTemplates(wabaId, opts = {}) {
 
 /** Create a message template on the WABA. Sample values for each variable
  * come from the `variables` map ({'{{1}}': 'Customer name', ...}) — Meta
- * requires example text for every variable or the template is rejected. */
+ * requires example text for every variable or the template is rejected.
+ *
+ * The map's VALUE is either a known label ('Customer name' → 'Priya') or the
+ * literal example text; anything the label table does not know is used as-is.
+ * The keys are sorted NUMERICALLY: Meta matches body_text positionally to
+ * {{1}}, {{2}}, ... so `{{10}}` must come after `{{9}}`, not before `{{2}}`
+ * (a lexicographic sort silently reorders the examples and Meta rejects). */
 async function createTemplate(wabaId, { name, category, language, body, components = [], variables = {} }, opts = {}) {
   const sampleFor = (label) => ({
     'Customer name': 'Priya',
@@ -174,7 +180,12 @@ async function createTemplate(wabaId, { name, category, language, body, componen
     'Estimated delivery time': '30 mins',
   }[label] || label);
   let comps = components.length ? components : [{ type: 'BODY', text: body }];
-  const varLabels = Object.entries(variables).sort(([a], [b]) => a.localeCompare(b));
+  const varLabels = Object.entries(variables).sort(([a], [b]) => {
+    const na = Number(String(a).replace(/\D/g, ''));
+    const nb = Number(String(b).replace(/\D/g, ''));
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+    return String(a).localeCompare(String(b));
+  });
   if (varLabels.length && !comps[0].example) {
     comps = comps.map((c) => c.type === 'BODY'
       ? { ...c, example: { body_text: [varLabels.map(([, l]) => sampleFor(l))] } }

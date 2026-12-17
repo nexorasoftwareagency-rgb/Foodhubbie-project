@@ -6,7 +6,7 @@ import { renderBotUsage } from './templates/bot-usage.js';
 import { renderBillingCard } from './templates/billing-card.js';
 import { detailValues, renderDetailView, renderDetailForm } from './templates/details.js';
 import { renderAdminCreds, renderAdminForm } from './templates/admin-creds.js';
-import { loadWaTemplates, registerWaTemplateView, waTemplatesLoadedFor, waTemplatesHtml, waLibrary } from './templates/wa-templates.js';
+import { loadWaTemplates, registerWaTemplateView, registerWaTemplateCreate, registerWaTemplateCreateInputs, postWithFeedback, waTemplatesLoadedFor, waTemplatesHtml, waLibrary } from './templates/wa-templates.js';
 import { loadQuota, quotaHtml, resetQuotaCache } from './templates/quota.js';
 import { appLink } from '/shared/app-link.js';
 
@@ -256,6 +256,7 @@ function renderProfile(bid, oid, biz, outlet) {
       <div class="glass-card accent-edge" id="wa-templates-card" style="margin-bottom:16px">
         <strong style="display:block;margin-bottom:8px">Message templates</strong>
         <div id="wa-templates-content" style="color:var(--text-secondary);font-size:13px">${waTemplatesHtml || 'Loading template library…'}</div>
+        <div id="wa-template-create"></div>
       </div>` : ''}
 
       <div class="glass-card accent-edge">
@@ -387,6 +388,12 @@ function renderProfile(bid, oid, biz, outlet) {
 
 // Message-template library lives at appTemplates/whatsappTemplates/templates
 
+// The template panel's own actions. registerWaTemplateView was exported but
+// never called, so clicking a template name did nothing.
+registerWaTemplateView();
+registerWaTemplateCreate();
+registerWaTemplateCreateInputs();
+
 registerAction('install-wa-template', async (btn) => {
   const { key, name, category, language } = btn.dataset;
   const ok = await showConfirm({
@@ -400,14 +407,21 @@ registerAction('install-wa-template', async (btn) => {
     // Batch 23s: template install runs in the `tenantWhatsapp` Cloud Function.
     if (window.TUNNEL_READY) await window.TUNNEL_READY;
     const base = window.WHATSAPP_API_URL || TUNNEL_URL;
-    const res = await fetch(`${base}/api/whatsapp/templates/${currentBid}/${currentOid}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, category, language, body: btn.dataset.body || '', variables: (waLibrary[key] || {}).variables || {} }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || String(res.status));
-    showToast(`Template "${name}" created — pending Meta review.`, 'success');
+    const body = await postWithFeedback(
+      btn,
+      `${base}/api/whatsapp/templates/${currentBid}/${currentOid}`,
+      {
+        token,
+        body: {
+          name, category, language,
+          body: btn.dataset.body || '',
+          variables: (waLibrary[key] || {}).variables || {},
+        },
+      },
+    );
+    showToast(body.alreadyExists
+      ? `Template "${name}" already exists on this WABA.`
+      : `Template "${name}" created — pending Meta review.`, 'success');
     document.getElementById('wa-templates-card')?.remove();
   } catch (err) {
     showToast(`Could not install template: ${err.message}`, 'error');

@@ -216,15 +216,22 @@ Record 1920×1080, silent, with on-screen step captions. Target 2 minutes.
 | 2 | Show the linked number `+1 555-176-2249`, the WABA id `2633598573747371`, the quality/tier cards | the number and WABA are real |
 | 3 | **Short opener (≤20 s):** show the Embedded Signup launcher for that outlet — the button that starts the Meta popup and returns the restaurant's own WABA + number | the permission is used to onboard a restaurant's own assets |
 | 4 | Scroll the template panel: the installed templates and their statuses | listing on a customer-owned WABA |
-| 5 | **Create a template through the app:** click **Install** on a library entry that is not yet installed (or create one), fill category + language + body + sample values, confirm | **the core payload — the API write really lands** |
+| 5 | **Create a template through the app:** click **Create a template** under the template list, then fill **Name / Category / Language / Body** and one **example text** box per `{{n}}` variable, and press **Create template**. The button shows *"Creating…"* while Meta validates it, then a toast confirms *"created — pending Meta review"* | **the core payload — the API write really lands** |
 | 6 | Show the result: the template appears in the list with its new status (PENDING is fine) | proof the write landed |
 | 7 | **Closing proof frame:** open WhatsApp Manager → **Message templates** (`https://business.facebook.com/wa/manage/home/?waba_id=2633598573747371`), select WABA `2633598573747371`, show the same template in **Meta's own UI** | Meta itself proves the object exists on that WABA |
 | 8 | (Optional) the number's settings in WhatsApp Manager: quality rating / messaging tier | management read |
 
-**Do not** re-run a create with an existing name: a duplicate name returns
-`100/2388023` and looks like a failure on camera. All 19 catalog templates are already
-approved, so prefer a **library entry that is not yet installed**; if you must create
-one, use a fresh name (`..._review_<yyyymmdd>`) and leave it PENDING.
+**Do not** re-run a create with an existing name: a duplicate name is treated as
+success by the app ("already exists on this WABA"), but it does not show a fresh
+template appearing, so it reads as a no-op on camera. Use a **fresh name** every time —
+`foodhubbie_review_<yyyymmdd>` is a good shape (lowercase letters, digits and
+underscores only). The **Install** button on a library entry is the older one-click
+path and only works for a template that is not installed yet; all 19 catalog templates
+are already approved on this WABA, so **Create a template** is the reliable route.
+
+**A create can take a while** — the Cloud Function scales from zero and Meta validates
+the template synchronously. That is why the button shows *"Creating…"* and is disabled
+while the request runs. Let it finish; do not click twice.
 
 **Accepted alternative (weaker):** Meta also accepts a Graph API Explorer / cURL
 recording per permission if it shows the complete flow. Use it only if the UI recording
