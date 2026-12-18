@@ -86,9 +86,9 @@ record's own fields are still unset**, so the owner has to paste them.
 | 6 | **App Domains** | `foodhubbie.in`, `app.foodhubbie.in`, `menu.foodhubbie.in`, `foodhubbie-admins.web.app`, `foodhubbie-supremeadmin.web.app` | App Dashboard → Settings → Basic | dashboard-only |
 | 7 | **Privacy Policy URL** | `https://foodhubbie.in/privacy` — **already set on the record and live** | App Dashboard → Settings → Basic | PASS |
 | 8 | **App Description** | 2–3 lines (recommended, not a go-live gate) — the field is currently **unset** | App Dashboard → Settings → Basic | recommended |
-| 9 | **App Purpose** | **`Clients`** — this is what makes the app a Tech Provider | App Dashboard → Use cases → Customize → WhatsApp → Tech Provider onboarding | dashboard-only |
+| 9 | **App Purpose** | **`Clients`** — this is what makes the app a Tech Provider (Meta's next screen words the same choice **"Independent Tech Provider"**; do NOT pick the "my own business" option) | App Dashboard → Use cases → Customize → WhatsApp → Tech Provider onboarding | dashboard-only |
 | 10 | **Tech Provider ToS** | accept it **before any client onboards** | App Dashboard → WhatsApp → Tech Provider | dashboard-only |
-| 11 | **Embedded Signup config** | confirm `1089451087291012` is the **v5 / coexistence** configuration | App Dashboard → WhatsApp → Embedded Signup | dashboard-only |
+| 11 | **Embedded Signup config** | confirm `1089451087291012` is the **v5 / coexistence** configuration — use **"Check a launch config"** in the Embedded Signup Builder to see what version our `extras` really resolve to | App Dashboard → Use cases → Customize → WhatsApp → **Embedded Signup Builder** | dashboard-only |
 | 12 | **App mode** | stays **Development** until the review is approved; flip to **Live** after | App Dashboard → App Settings | dashboard-only |
 | 13 | **≥1 successful API call per requested permission in the last 30 days** | the request button stays **greyed out** until the app has logged a successful call for that permission (our own app or Graph API Explorer). Our bot has been sending on the platform token since 2026-11-30, and templates were created/read on the same token on 2026-12-03/07 — both inside the window. **Re-verify before submitting**; if stale, make one call per permission through Graph API Explorer with the app's access token | App Dashboard → App Review → Permissions and Features | dashboard-only |
 
@@ -266,42 +266,186 @@ fails — product UI footage is the version reviewers approve fastest.
 
 ---
 
-## 9. Owner click list (in this order)
+## 9. Owner click list (in this order) — detailed, with links
 
-1. **Settings → Basic** — upload the icon, set category **Business**, contact email, app
-   domains, and paste the two URLs. **The checker names the two real blockers as
-   UNSET fields on the app record: `terms_of_service_url` and `category`.**
-   - Terms of Service: `https://foodhubbie.in/terms`
-   - User Data Deletion: `https://foodhubbie.in/data-deletion`
-   - Privacy Policy: `https://foodhubbie.in/privacy` (already set)
-   - Icon file: `website/assets/foodhubbie-app-icon-1024.png`
-   - Description: 2–3 lines (recommended)
-   https://developers.facebook.com/apps/1894358871543574/settings/basic/
-   Re-run `node tools/check-app-review-gates.cjs` after saving — both FAILs must turn
-   PASS before you submit.
-2. **Use cases → Customize → WhatsApp → Tech Provider onboarding** — set the App Purpose
-   to **`Clients`** and accept the Tech Provider terms. **Before any client onboards.**
-3. **WhatsApp → Embedded Signup** — confirm config `1089451087291012` is the **v5 /
-   coexistence** configuration. The repo ships `ES_VERSION='v5'`
-   (`shared/whatsapp-config.js`); a v4 config would return fields the v5 parser does not
-   expect.
-4. **App Review → Permissions and Features** — request **Advanced Access** for
-   `whatsapp_business_messaging` **first**, upload Screencast A + the §3 description;
-   then request `whatsapp_business_management`, upload Screencast B + the §4 description;
-   paste the §8 instructions. **If the request button is greyed out, you have not made a
-   successful API call for that permission in the last 30 days** — make one through Graph
-   API Explorer with the app's access token and try again.
-5. **Submit.** Then record the outcome (approved / rejected + the reason) in
-   `PROJECT_LEDGER.md`.
-6. **After approval** — flip **App mode → Live**, then send one real message to a
-   number outside the allowlist to prove the allowlist limit is gone.
-7. **Then onboard the first restaurant** — Embedded Signup v5 with coexistence, per
+### 9.0 Which console is which (the #1 place people get stuck)
+
+| Console | Link | What lives there |
+|---|---|---|
+| **App dashboard** | https://developers.facebook.com/apps/ → open **Foodhubbie** | app settings, use cases, App Review, permissions, Embedded Signup Builder |
+| **Business portfolio** | https://business.facebook.com/settings/ | business verification (Security Center), WhatsApp accounts, system users |
+| **WhatsApp Manager** | https://business.facebook.com/wa/manage/home/?waba_id=2633598573747371 | the customer-facing view of the WABA — message templates, number settings |
+| **Graph API Explorer** | https://developers.facebook.com/tools/explorer/ | making the one API call per permission that un-greys the request button |
+
+Our app id is **1894358871543574**. Our business portfolio id is **1544720177433286**
+("Foodhubbie", already **verified**). Our WABA is **2633598573747371**.
+
+**Two link rules that save time:**
+
+1. **Never deep-link *inside* a use case.** Meta bounces any
+   `…/use_cases/customize/…` address back to the default use case and the WhatsApp
+   panel never appears. Every step below that lives under a use case must be reached by
+   clicking the pencil → **Customize** button on the *Connect with customers through
+   WhatsApp* row, then using that panel's own left-hand menu.
+2. **If a deep link bounces, use the menu path.** Meta moves dashboard structure
+   regularly. The click path is always correct; the URL is a shortcut.
+
+---
+
+### 9.1 Settings → Basic — the two hard FAILs
+
+**Direct link:** https://developers.facebook.com/apps/1894358871543574/settings/basic/
+**Menu path:** App dashboard → **App settings** → **Basic**
+
+The checker reads the live app record and names exactly two unset fields:
+`terms_of_service_url` and `category`. Both are on this one page.
+
+| Field | What to enter | State |
+|---|---|---|
+| **Terms of Service URL** | `https://foodhubbie.in/terms` | **UNSET — paste this** |
+| **User Data Deletion URL** | `https://foodhubbie.in/data-deletion` | paste (the page is live, 200) |
+| **Privacy Policy URL** | `https://foodhubbie.in/privacy` | already set and live |
+| **Category** | **Business** | **UNSET — set this** |
+| **App Domains** | `foodhubbie.in`<br>`app.foodhubbie.in`<br>`menu.foodhubbie.in`<br>`foodhubbie-admins.web.app`<br>`foodhubbie-supremeadmin.web.app` | paste one per line, **no** `https://` and **no** trailing slash |
+| **Contact Email** | a **monitored** mailbox — reviewers may use it. `nileshshah84870@gmail.com` | paste |
+| **App icon** | upload `website/assets/foodhubbie-app-icon-1024.png` (1024×1024, square, no transparency) | `icon_url` is already on the record — confirm it is this file |
+| **App Description** | 2–3 lines, e.g. *"Foodhubbie is restaurant management software for independent restaurants in India: QR ordering, customer app, kitchen display, WhatsApp ordering and a loyalty programme."* | recommended, not a gate |
+
+Press **Save Changes** at the bottom. Then verify from the repo:
+
+```
+node tools/check-app-review-gates.cjs
+```
+
+Both FAILs must turn PASS (**21 pass · 2 fail · 10 dashboard-only** becomes
+**23 pass · 0 fail · 10 dashboard-only**) before you submit. The other 10 rows are
+dashboard-only by design — Graph cannot read App Purpose, Contact Email, App Domains,
+the ToS state, the ES config version, Development/Live mode, the Advanced Access state
+or the 30-day API-call history.
+
+---
+
+### 9.2 Tech Provider onboarding — this is what makes the app a Tech Provider
+
+**Direct link:** https://developers.facebook.com/apps/1894358871543574/use_cases/
+(then follow §9.0 rule 1 — do **not** deep-link deeper than this)
+
+**Menu path:** App dashboard → **Use cases** (the pencil icon) → find the row
+**Connect with customers through WhatsApp** → press its **Customize** button → in the
+panel's **left-hand menu** choose **Tech Provider onboarding**.
+
+> An equivalent route exists: **WhatsApp → Quickstart → "Scale your business" → the
+> "Become a Tech Provider" card → Start onboarding**. Both reach the same page.
+
+On that page:
+
+1. **Step 1 — Verify your business.** It should already read **complete**:
+   portfolio `1544720177433286` is `verification_status: verified`. If it does not,
+   go to https://business.facebook.com/settings/security → **Security Center** →
+   **Start verification**.
+2. **Step 2 — App Review.** This is where the two videos get submitted (§9.4).
+3. **Accept the Tech Provider terms** and choose the purpose that matches our model:
+   **serve clients** — Meta words this **"Clients"** on the onboarding page and
+   **"Independent Tech Provider"** on the next screen. **Do not pick the
+   "my own business" option** — that is the Direct Developer path and it does not let
+   us onboard restaurants.
+   **Do this BEFORE any client onboards** — Meta's own rule for coexistence.
+4. **Access Verification is gone.** Meta retired it for Tech Provider apps on
+   **2026-10-09** ("Access Verification will no longer be required in the Tech Provider
+   onboarding flow"). If a banner still offers it, ignore it. Business Verification and
+   App Review are still required.
+
+---
+
+### 9.3 Embedded Signup — confirm the configuration is v5 / coexistence
+
+**Menu path:** App dashboard → **Use cases** (pencil) → **Connect with customers through
+WhatsApp** → **Customize** → left-hand menu → **Embedded Signup Builder**
+(the docs call this the *Embedded Signup Integration Helper*).
+
+1. Find the configuration whose id is **`1089451087291012`** (this is the
+   `META_CONFIG_ID` the repo ships). Confirm it exists and that it is the
+   **v5 / coexistence** configuration. The repo sends `extras: { version: 'v5', setup: {} }`
+   (`shared/whatsapp-config.js`), and **v5 turns WhatsApp Business App onboarding
+   (coexistence) on by default** — a v4 config would return fields the v5 parser does
+   not expect (`messaging_account_ids` instead of `waba_id`, plus `is_on_biz_app`).
+2. Use **"Check a launch config"** in that same panel: paste our `extras` and Meta
+   tells you which version, products and session-info version the launch really
+   resolves to. That is the fastest way to settle this without reading code.
+3. Inside the configuration, the selected assets/permissions should be WhatsApp only —
+   Cloud API, WhatsApp Business Accounts + WhatsApp phone numbers, a Business
+   Integration System User token, and **exactly** the two permissions
+   `whatsapp_business_management` + `whatsapp_business_messaging`. Every extra scope
+   adds a consent screen and is a rejection risk.
+
+If the dashboard id differs from `1089451087291012`, that is the **only** repo edit
+this step can require (`META_CONFIG_ID`).
+
+---
+
+### 9.4 App Review — request Advanced Access
+
+**Direct link:** https://developers.facebook.com/apps/1894358871543574/app-review/
+then **Permissions and Features** in the left rail
+(the deeper `…/app-review/permissions/` address also works)
+
+**Menu path:** App dashboard → **App Review** → **Permissions and Features**
+
+1. Search for **`whatsapp_business_messaging`** → **Request Advanced Access** →
+   **Continue the Request**. Paste the §3 description, upload **Screencast A**, tick the
+   allowed-usage agreement → **Save**.
+2. Repeat for **`whatsapp_business_management`** → paste the §4 description, upload
+   **Screencast B**, tick the agreement → **Save**.
+   (`whatsapp_business_messaging` depends on `whatsapp_business_management` — request
+   them in one submission, or the messaging one first; either way both must be present.)
+3. **If "Request Advanced Access" is greyed out**, Meta has not seen a successful API
+   call for that permission in the last 30 days. Make one per permission in
+   https://developers.facebook.com/tools/explorer/ (app access token, the app selected at
+   the top right) — then wait up to ~2 days for Meta to log it, and retry.
+4. Open **App Review → Requests** → each permission's **Edit** → the **Complete App
+   Settings** panel (this is where the icon/category/URLs get re-checked) → the
+   **How this app uses…** panel (description + screencast) → **Submit for Review** in
+   the lower right. **Draft submissions are not reviewed — press Submit.**
+5. Paste the §8 reviewer instructions into the app-testing-instructions field. The
+   reviewer gets https://app.foodhubbie.in/demo — **a URL that works with no
+   credentials** — never a personal Meta login.
+
+### 9.5 After approval
+
+1. Flip **App mode → Live** (top of the app dashboard). Then send one real message to
+   a number outside the allowlist to prove the allowlist limit is gone.
+2. Record the outcome (approved / rejected + the reason) in `PROJECT_LEDGER.md`.
+3. **Then onboard the first restaurant** — Embedded Signup v5 with coexistence, per
    `docs/PLAN-WHATSAPP-SELF-CONNECT.md`.
-8. **Separately** — send the 10-question enquiry to **Wap2b** and **Gupshup**
-   (`docs/PLAN-BSP-FUNDING.md` §5) and pick the D5 pilot restaurant. Do not block the
-   App Review on it, and **build no BSP-specific code until a vendor answers in
-   writing** — the answer to Q6 (our own per-tenant token vs their proxy) decides how
-   much of the existing per-tenant token work survives unchanged.
+
+### 9.6 Separately — do not block the App Review on this
+
+Send the 10-question enquiry to **Wap2b** and **Gupshup**
+(`docs/PLAN-BSP-FUNDING.md` §5, paste-ready copy in §5.1) and pick the D5 pilot
+restaurant. **Build no BSP-specific code until a vendor answers in writing** — the
+answer to Q6 (our own per-tenant token vs their proxy) decides how much of the existing
+per-tenant token work survives unchanged.
+
+---
+
+### 9.7 Quick link table
+
+| What | Link |
+|---|---|
+| App list | https://developers.facebook.com/apps/ |
+| **Settings → Basic** (the 2 FAILs) | https://developers.facebook.com/apps/1894358871543574/settings/basic/ |
+| Use cases (pencil) | https://developers.facebook.com/apps/1894358871543574/use_cases/ |
+| App Review | https://developers.facebook.com/apps/1894358871543574/app-review/ |
+| Permissions and Features | https://developers.facebook.com/apps/1894358871543574/app-review/permissions/ |
+| Graph API Explorer | https://developers.facebook.com/tools/explorer/ |
+| Business verification (Security Center) | https://business.facebook.com/settings/security |
+| WhatsApp Manager (our WABA) | https://business.facebook.com/wa/manage/home/?waba_id=2633598573747371 |
+| Reviewer sandbox (no login) | https://app.foodhubbie.in/demo |
+| Our Terms | https://foodhubbie.in/terms |
+| Our Privacy | https://foodhubbie.in/privacy |
+| Our Data deletion | https://foodhubbie.in/data-deletion |
+| Our contact page | https://foodhubbie.in/contact |
+| Restaurant page (KYC evidence) | https://foodhubbie.in/roshani-pizza · https://foodhubbie.in/apex-anjani |
 
 ---
 

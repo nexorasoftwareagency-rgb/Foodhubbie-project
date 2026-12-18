@@ -2722,3 +2722,31 @@ LEDGER CLOSE - 2026-12-17-template-panel-empty-in-production (the screencast sho
 **Verification.** `wa-template-create` browser 10 -> **11/11**; `supreme-ui` browser **28/28**; `supreme-actions` 7/7 (+ self-test 4/4); `wa-template-rules` 37/37; `wa-graph-create-template` 10/10; `functions-source` 215/215; encoding ok.
 
 **Still owner-side (unchanged).** The two App Review FAILs are dashboard-only: paste `https://foodhubbie.in/terms` and set category **Business** in Settings -> Basic (`node tools/check-app-review-gates.cjs` reads 21 pass / 2 fail / 10 manual). The Embedded Signup config id `1089451087291012` still needs a dashboard glance to confirm it is the **v5/coexistence** config.
+
+---
+
+LEDGER CLOSE - 2026-12-18-app-review-settings-steps-with-links
+
+**What changed.** `docs/WHATSAPP-APP-REVIEW-SUBMISSION.md` §9 was rewritten from an 8-bullet click list into a **detailed, link-bearing runbook** (new sub-sections §9.0-§9.7), because the owner's next action is a wall of dashboard clicking and the previous version named destinations without links or field-level values.
+
+**Links were researched, not guessed.** agent-reach has no web/search backend on this machine (doctor returns only `rss` + `youtube`), so the URL paths were verified against Meta's own documentation plus independent integration guides:
+- `…/settings/basic/` — Settings -> Basic (documented by Meta + StackOverflow).
+- `…/use_cases/` — the use-case list; **`…/use_cases/customize/…` deep links BOUNCE** back to the default use case and the WhatsApp panel never appears, so every use-case step is documented as a click path (pencil -> Customize on the WhatsApp row -> the panel's own left-hand menu). This is Meta's documented behaviour, confirmed by an independent integration guide.
+- `…/app-review/` and `…/app-review/permissions/` — App Review -> Permissions and Features.
+- `https://developers.facebook.com/tools/explorer/` — the Graph API Explorer needed to un-grey the Advanced Access button.
+- `https://business.facebook.com/settings/security` — Security Center (business verification).
+- `https://business.facebook.com/wa/manage/home/?waba_id=2633598573747371` — WhatsApp Manager, the closing proof frame of Screencast B.
+
+A direct HTTP probe of every path returned 404 for **all** of them (Facebook's unauthenticated edge answers 404, not a login redirect), so the probe could not distinguish a live route from a dead one and was **not** used as evidence.
+
+**New specifics the runbook now carries.**
+- **App Domains**: one per line, **no** `https://`, **no** trailing slash — five domains listed.
+- **App Purpose = "Clients"**: Meta words the same choice **"Independent Tech Provider"** on the next screen. The runbook names both and states explicitly that the "my own business" option is the Direct Developer path, which cannot onboard restaurants.
+- **Access Verification is retired** (Meta blog 2026-10-09) — so a banner offering it must be ignored; Business Verification + App Review are still required. This matches the plan's gate order.
+- **"Check a launch config"** in the **Embedded Signup Builder** is the documented way to see which Embedded Signup version our `extras` actually resolve to — that settles the open question about config `1089451087291012` without reading code.
+- The Embedded Signup configuration itself must select **only** Cloud API + WhatsApp assets + a Business Integration System User token + the two WhatsApp permissions; every extra scope is a rejection risk.
+- An equivalent Tech Provider route is documented: **WhatsApp -> Quickstart -> "Scale your business" -> "Become a Tech Provider"**.
+
+**Every URL the owner pastes was re-checked live:** terms 200/12,965 B, privacy 200/11,505 B, data-deletion 200/13,232 B, contact 200/11,555 B, the reviewer sandbox `app.foodhubbie.in/demo` 200/407,002 B, and both restaurant pages (`/roshani-pizza` 200/29,215 B, `/apex-anjani` 200/19,547 B). Encoding guard clean.
+
+**Still owner-side and unchanged.** The two App Review FAILs (`terms_of_service_url`, `category`) are app-record fields only the dashboard can write; `node tools/check-app-review-gates.cjs` must go from **21 pass / 2 fail / 10 manual** to **23 pass / 0 fail / 10 manual** after saving.
