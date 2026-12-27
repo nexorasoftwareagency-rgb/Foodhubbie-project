@@ -1,0 +1,26 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "billingRateCards": {
+      ".read": false,
+      ".write": false
+    },
+    "billingV2Ledger": {
+      ".read": false,
+      ".write": false
+    },
+    "billingV2Statements": {
+      ".read": false,
+      ".write": false
+    },
+    "billingV2Audit": {
+      ".read": false,
+      ".write": false
+    },
+    "__foodhubbie_shadow_billing_v2": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}

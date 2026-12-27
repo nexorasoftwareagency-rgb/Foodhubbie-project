@@ -25,13 +25,13 @@
       </div>
 
       <div id="dashboard-switcher">
-        <button class="dash-tab dash-restaurant" data-action="switch-dashboard" data-dashboard="restaurant">
+        <button class="dash-tab dash-restaurant" data-action="switch-dashboard" data-dashboard="restaurant" aria-label="Restaurant Management">
           <svg data-lucide="utensils"></svg> <span class="dash-tab-label">Restaurant Management</span>
         </button>
-        <button class="dash-tab dash-agent" data-action="switch-dashboard" data-dashboard="agent">
+        <button class="dash-tab dash-agent" data-action="switch-dashboard" data-dashboard="agent" aria-label="WhatsApp Agents">
           <svg data-lucide="message-circle"></svg> <span class="dash-tab-label">WhatsApp Agents</span>
         </button>
-        <button class="dash-tab dash-payment" data-action="switch-dashboard" data-dashboard="payment">
+        <button class="dash-tab dash-payment" data-action="switch-dashboard" data-dashboard="payment" aria-label="Payment Management">
           <svg data-lucide="credit-card"></svg> <span class="dash-tab-label">Payment Management</span>
         </button>
       </div>
@@ -59,6 +59,7 @@
       </div>
       <div class="subnav-group" data-group="payment">
         <a href="#payments" class="nav-link" data-route="payments"><svg data-lucide="credit-card"></svg> Usage &amp; Payments</a>
+        <a href="#billing-preview" class="nav-link" data-route="billing-preview"><svg data-lucide="flask-conical"></svg> Billing Preview</a>
       </div>
     </nav>
 
