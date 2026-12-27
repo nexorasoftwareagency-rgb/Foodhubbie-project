@@ -1,0 +1,51 @@
+/* Queue styles isolated from the Admin-wide layout and mobile overrides. */
+.kds-view-controls { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:0 0 12px; }
+.kds-view-controls button { appearance:none; min-width:0; min-height:44px; display:flex; align-items:center; justify-content:center; gap:5px; background:var(--surface-color,#fff); color:var(--text-primary,#162033); border:1px solid var(--border-color,#bac4d0); border-radius:10px; padding:5px; font-size:13px; font-weight:700; }
+.kds-view-controls button[aria-pressed="true"] { background:#174284; border-color:#174284; color:#fff; }
+.kds-view-controls button[aria-pressed="true"] .kds-count { background:#fff; color:#174284; }
+.kds-view-label { overflow-wrap:anywhere; }
+.kds-column[data-kds-stage][hidden] { display:none !important; }
+.kds-columns.kds-filtered { grid-template-columns:minmax(0,1fr); }
+.kds-column-title { margin:0; font-size:inherit; font-weight:inherit; }
+[data-kds-col] .kitchen-btn { min-height:44px; padding-inline:8px; line-height:1.22; font-size:13px; }
+[data-kds-col] .kitchen-btn-confirm { background:#18733c; }
+[data-kds-col] .kitchen-btn-confirm:hover { background:#115c2e; }
+[data-kds-col] .kitchen-btn-preparing { background:#955004; }
+[data-kds-col] .kitchen-btn-preparing:hover { background:#7f4000; }
+[data-kds-col] .kitchen-btn-ready { background:#205bb8; }
+[data-kds-col] .kitchen-btn-ready:hover { background:#19488f; }
+.kitchen-btn-details { background:var(--surface-color,#fff); color:var(--text-primary,#162033); border:1px solid var(--border-color,#bac4d0); }
+.kitchen-btn-details:hover { border-color:#205bb8; }
+[data-theme="dark"] .kitchen-btn-details, [data-theme="dark"] .kds-view-controls button:not([aria-pressed="true"]) { background:#17233a; color:#f3f6fe; border-color:#71829a; }
+.kitchen-card [data-lucide] { flex:none; }
+.kitchen-card-header { gap:6px; flex-wrap:wrap; }
+.kitchen-card-footer { gap:6px; flex-wrap:wrap; }
+.kitchen-card .source-badge { overflow-wrap:anywhere; }
+.kitchen-card .source-pickup { color:#5b2c91; background:#f0e7fd; }
+.kitchen-card .source-counter { color:#4c3521; background:#f5eadb; }
+.kitchen-elapsed-label { font-size:11px; color:var(--text-secondary,#445268); }
+.kitchen-card:focus-within { border-color:#205bb8; }
+.kds-view-controls button:focus-visible, [data-kds-col] .kitchen-btn:focus-visible { outline:2px solid #205bb8; outline-offset:2px; }
+[data-theme="dark"] .kds-view-controls button:focus-visible, [data-theme="dark"] [data-kds-col] .kitchen-btn:focus-visible { outline-color:#a9c8ff; }
+[data-kds-col] .kitchen-btn:disabled { opacity:.6; cursor:wait; }
+.kitchen-card-urgent .kitchen-card-footer { animation:none; }
+@media (max-width:900px) {
+  #tab-live .kds-column-body { overflow-y:visible; max-height:none; min-height:48px; }
+  #tab-live .kds-column-header { font-size:13px; padding:9px 12px; }
+  #tab-live .kds-column .kitchen-card { min-height:0; }
+  #tab-live .kitchen-card-items { min-height:0; }
+  #tab-live .kds-empty { padding:7px 5px; }
+}
+@media (max-width:420px) {
+  .kds-view-controls button { flex-direction:column; gap:0; font-size:12px; line-height:1.16; }
+  .kds-view-controls button .kds-count { font-size:10px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  [data-kds-col] .kitchen-card, [data-kds-col] .kitchen-btn { transition:none; }
+  [data-kds-col] .kitchen-btn:active { transform:none; }
+}
+
+/* In two-button cards make the primary action easy to reach without covering Details. */
+.kitchen-card-action { gap:6px; }
+.kitchen-card-action .kitchen-btn-details:not(:first-child) { width:auto; flex:none; }
+.kds-ready-hint { color:var(--text-secondary,#445268); font-size:13px; align-self:center; }

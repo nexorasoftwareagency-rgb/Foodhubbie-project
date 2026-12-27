@@ -32,7 +32,7 @@ import { state } from '../state.js';
 import { showToast, showConfirm, showDeleteConfirm } from '../ui-utils.js';
 import { printOrderReceipt } from './printing.js';
 import { haptic, escapeHtml, playNotificationSound, logAudit, formatOrderId, gateManualDiscountPin, gateManagerPin } from '../utils.js';
-import { loadLucide } from '../ui.js';
+import { loadLucide, canAccessTab } from '../ui.js';
 import { evaluateDiscount, recordDiscountUsage, getAllDiscounts, getEligibleOffersForDisplay } from './discount-evaluator.js';
 import { qrDataUri as _qrDataUri } from '../utils/qr.js';
 
@@ -397,61 +397,82 @@ function _kdsItemLines(o) {
     }).join('');
 }
 
-/** Source badge for the kitchen card — table number for Dine-in orders,
- *  "Delivery" for WhatsApp / webview / delivery orders (no table). */
+/** Label fulfilment, not payment or the legacy source enum. */
 function _sourceBadge(o) {
     const t = _tables[o.tableId];
-    const tNum = t ? escapeHtml(t.number) : null;
-    if (tNum) return `<span class="source-badge source-dinein">TABLE ${tNum}</span>`;
-    return `<span class="source-badge source-delivery">Delivery</span>`;
+    const tableNo = t?.number || o.tableNo || o.table;
+    const pickup = o.type === 'Pickup' || o.orderMode === 'pickup';
+    if (pickup) return '<span class="source-badge source-pickup">Pickup</span>';
+    if (tableNo) return `<span class="source-badge source-dinein">Table ${escapeHtml(tableNo)}</span>`;
+    if (o.type === 'Dine-in') return '<span class="source-badge source-dinein">Dine-in</span>';
+    if (o.type === 'Walk-in' || o.source === 'POS') return '<span class="source-badge source-counter">Counter</span>';
+    return (o.type === 'Online' || o.orderMode === 'delivery' || o.source === 'WA' || o.source === 'webview_delivery')
+        ? '<span class="source-badge source-delivery">Delivery</span>'
+        : '<span class="source-badge source-counter">Order</span>';
 }
 
-/** Kitchen card for an order — rectangular box with items + one-click action */
+/** One primary next step; payment and dispatch remain in the existing order drawer. */
 function _kitchenCard(o) {
     const st = o.status || 'Placed';
+    const id = escapeHtml(o.id);
     const orderId = escapeHtml(formatOrderId(o.orderId || o.id));
     const elapsed = _elapsedLabel(o.createdAt);
     const timeStr = new Date(o.createdAt || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-    const itemsHtml = _kdsItemLines(o);
-    const sourceHtml = _sourceBadge(o);
+    const pickup = o.type === 'Pickup' || o.orderMode === 'pickup';
+    const tableOrder = o.type === 'Dine-in' && !pickup;
+    const tableDrawer = tableOrder && o.tableId && _tables[o.tableId];
+    const details = tableDrawer
+        ? `data-action="openTableDrawerByOrder" data-order-id="${id}"`
+        : (canAccessTab('orders') ? `data-action="openOrderDrawer" data-id="${id}"` : '');
+    const advance = (next, label, style) => `<button type="button" class="kitchen-btn ${style}" data-kds-focus="advance" data-action="advanceTableOrder" data-id="${id}" data-next="${next}" aria-label="${label} for order ${orderId}">${label}</button>`;
+    const detailsButton = (label) => `<button type="button" class="kitchen-btn kitchen-btn-details" data-kds-focus="details" ${details} aria-label="${label} for order ${orderId}">${label}</button>`;
 
-    // Determine action button based on current status
     let actionBtn = '';
-    if (st === 'Placed') {
-        actionBtn = `<button class="kitchen-btn kitchen-btn-confirm" data-action="advanceTableOrder" data-id="${escapeHtml(o.id)}" data-next="Confirmed">
-            <i data-lucide="check" class="icon-14"></i> MARK CONFIRM
-        </button>`;
-    } else if (st === 'Confirmed') {
-        actionBtn = `<button class="kitchen-btn kitchen-btn-preparing" data-action="advanceTableOrder" data-id="${escapeHtml(o.id)}" data-next="Ready">
-            <i data-lucide="chef-hat" class="icon-14"></i> MARK READY
-        </button>`;
-    } else if (st === 'Ready') {
-        actionBtn = `<button class="kitchen-btn kitchen-btn-ready" data-action="advanceTableOrder" data-id="${escapeHtml(o.id)}" data-next="Served">
-            <i data-lucide="check-check" class="icon-14"></i> MARK SERVED
-        </button>`;
+    if (st === 'Placed') actionBtn = advance('Confirmed', 'Confirm order', 'kitchen-btn-confirm');
+    else if (st === 'Confirmed') actionBtn = advance('Ready', 'Mark ready', 'kitchen-btn-preparing');
+    else if (st === 'Ready' && tableOrder) actionBtn = advance('Served', 'Mark served', 'kitchen-btn-ready');
+    else if (st === 'Ready') {
+        const counter = o.type === 'Walk-in' || o.source === 'POS';
+        const delivery = o.type === 'Online' || o.orderMode === 'delivery' || o.source === 'WA' || o.source === 'webview_delivery';
+        const label = pickup ? 'Open pickup order' : counter ? 'Open counter order' : delivery ? 'Open delivery order' : 'Open order';
+        actionBtn = details ? detailsButton(label) : '<span class="kds-ready-hint">Ready for the front counter or dispatch team</span>';
     }
+    if (details && !(st === 'Ready' && !tableOrder)) actionBtn += detailsButton('View details');
 
-    // Urgency classes based on elapsed time
     const mins = Math.floor((Date.now() - _ms(o.createdAt)) / 60000);
     const urgentCls = mins >= 15 ? 'kitchen-card-urgent' : (mins >= 8 ? 'kitchen-card-warn' : '');
 
-    // Card body opens the table drawer (details + cancel path). The advance
-    // button inside carries its own data-action, so closest() resolves it
-    // first; clicking anywhere else routes to openTableDrawerByOrder —
-    // handled by tables.js inside #tab-tables and by main.js elsewhere.
     return `
-    <div class="kitchen-card ${urgentCls}" data-action="openTableDrawerByOrder" data-order-id="${escapeHtml(o.id)}" data-status="${st}" title="Open table details">
+    <article class="kitchen-card ${urgentCls}" ${details} data-kds-order="${id}" data-status="${escapeHtml(st)}">
         <div class="kitchen-card-header">
             <span class="kitchen-order-id">#${orderId}</span>
-            ${sourceHtml}
+            ${_sourceBadge(o)}
         </div>
-        <div class="kitchen-card-items">${itemsHtml}</div>
+        <div class="kitchen-card-items">${_kdsItemLines(o) || '<span class="kitchen-item-line">No item details</span>'}</div>
         <div class="kitchen-card-footer">
-            <span class="kitchen-elapsed" data-created-at="${_ms(o.createdAt)}">${elapsed}</span>
+            <span class="kitchen-elapsed-label">Elapsed <span class="kitchen-elapsed" data-created-at="${_ms(o.createdAt)}">${elapsed}</span></span>
             <span class="kitchen-time">${timeStr}</span>
         </div>
         <div class="kitchen-card-action">${actionBtn}</div>
-    </div>`;
+    </article>`;
+}
+
+function _wireKitchenViews() {
+    const controls = document.querySelector('#tab-live .kds-view-controls');
+    const grid = document.querySelector('#tab-live .kds-columns');
+    if (!controls || !grid || controls.dataset.wired === 'true') return;
+    controls.dataset.wired = 'true';
+    // Native buttons keep keyboard interaction and stage selection out of the order action dispatcher.
+    controls.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-kds-view]');
+        if (!button || !controls.contains(button)) return;
+        const view = button.dataset.kdsView;
+        controls.querySelectorAll('button[data-kds-view]').forEach(item =>
+            item.setAttribute('aria-pressed', String(item === button)));
+        grid.classList.toggle('kds-filtered', view !== 'all');
+        grid.querySelectorAll('[data-kds-stage]').forEach(col =>
+            { col.hidden = view !== 'all' && col.dataset.kdsStage !== view; });
+    });
 }
 
 /** Render all three columns as responsive grids (3 cards per row).
@@ -462,6 +483,12 @@ function _renderKDS() {
     const prepCols = document.querySelectorAll('[data-kds-col="preparing"]');
     const readyCols = document.querySelectorAll('[data-kds-col="ready"]');
     if (!newCols.length) return;
+    _wireKitchenViews();
+    const focused = document.activeElement;
+    const focusOrder = focused?.closest('[data-kds-order]');
+    const focusRoot = focusOrder?.closest('.tab-content');
+    const focusId = focusOrder?.dataset.kdsOrder;
+    const focusAction = focused?.dataset.kdsFocus;
 
     // Get all active kitchen orders, newest first (newest at the top of the
     // column). `_kitchenOrders` covers every channel (Dine-in + WhatsApp /
@@ -490,6 +517,15 @@ function _renderKDS() {
     setCount('new', groups.New.length);
     setCount('preparing', groups.Confirmed.length);
     setCount('ready', groups.Ready.length);
+    setCount('all', allOrders.length);
+    if (focusRoot && focusAction) {
+        const nextCard = [...focusRoot.querySelectorAll('[data-kds-order]')]
+            .find(card => card.dataset.kdsOrder === focusId && !card.closest('[hidden]'));
+        const nextButton = nextCard?.querySelector(`[data-kds-focus="${focusAction}"]`)
+            || nextCard?.querySelector('[data-kds-focus]')
+            || focusRoot.querySelector('.kds-view-controls button[aria-pressed="true"]');
+        nextButton?.focus({ preventScroll: true });
+    }
 }
 
 // Statuses the sweep may expire. `billing` (bill requested, never paid) used to

@@ -180,6 +180,8 @@
     <link rel="stylesheet" href="style.css?v=5.4.20" fetchpriority="high">
 
     <link rel="stylesheet" href="mobile-overrides.css?v=5.4.30" fetchpriority="high">
+    <link rel="stylesheet" href="kitchen-queue.css?v=1">
+    <link rel="stylesheet" href="pos-checkout-mobile.css?v=1">
 
     <link rel="stylesheet" href="chat.css?v=5.3.36" fetchpriority="high">
 
@@ -1260,19 +1262,25 @@
                 <!-- KITCHEN DISPLAY (KDS) -->
                 <div class="glass-card mt-20">
                     <h4 class="section-card-heading"><i data-lucide="chef-hat" class="icon-14"></i> Kitchen Display (KDS)</h4>
+                    <div class="kds-view-controls" role="group" aria-label="Filter kitchen orders">
+                        <button type="button" data-kds-view="all" aria-pressed="true"><span class="kds-view-label">All</span><span class="kds-count" data-kds-count="all">0</span></button>
+                        <button type="button" data-kds-view="new" aria-pressed="false"><span class="kds-view-label">New</span><span class="kds-count" data-kds-count="new">0</span></button>
+                        <button type="button" data-kds-view="preparing" aria-pressed="false"><span class="kds-view-label">Preparing</span><span class="kds-count" data-kds-count="preparing">0</span></button>
+                        <button type="button" data-kds-view="ready" aria-pressed="false"><span class="kds-view-label">Ready</span><span class="kds-count" data-kds-count="ready">0</span></button>
+                    </div>
                     <div class="kds-columns">
-                        <div class="kds-column">
-                            <div class="kds-column-header kds-header-new"><span>Confirm</span> <span data-kds-count="new" class="kds-count">0</span></div>
+                        <section class="kds-column" data-kds-stage="new" aria-labelledby="kds-new-label">
+                            <div class="kds-column-header kds-header-new"><h5 class="kds-column-title" id="kds-new-label">New</h5><span data-kds-count="new" class="kds-count">0</span></div>
                             <div data-kds-col="new" class="kds-column-body"></div>
-                        </div>
-                        <div class="kds-column">
-                            <div class="kds-column-header kds-header-preparing"><span>Preparing</span> <span data-kds-count="preparing" class="kds-count">0</span></div>
+                        </section>
+                        <section class="kds-column" data-kds-stage="preparing" aria-labelledby="kds-preparing-label">
+                            <div class="kds-column-header kds-header-preparing"><h5 class="kds-column-title" id="kds-preparing-label">Preparing</h5><span data-kds-count="preparing" class="kds-count">0</span></div>
                             <div data-kds-col="preparing" class="kds-column-body"></div>
-                        </div>
-                        <div class="kds-column">
-                            <div class="kds-column-header kds-header-ready"><span>Ready</span> <span data-kds-count="ready" class="kds-count">0</span></div>
+                        </section>
+                        <section class="kds-column" data-kds-stage="ready" aria-labelledby="kds-ready-label">
+                            <div class="kds-column-header kds-header-ready"><h5 class="kds-column-title" id="kds-ready-label">Ready</h5><span data-kds-count="ready" class="kds-count">0</span></div>
                             <div data-kds-col="ready" class="kds-column-body"></div>
-                        </div>
+                        </section>
                     </div>
                 </div>
 
@@ -6004,7 +6012,7 @@
                         <h4 class="section-card-heading"><i data-lucide="chef-hat" class="icon-14"></i> Kitchen Display (KDS)</h4>
                         <div class="kds-columns">
                             <div class="kds-column">
-                                <div class="kds-column-header kds-header-new"><span>Confirm</span> <span data-kds-count="new" class="kds-count">0</span></div>
+                                <div class="kds-column-header kds-header-new"><span>New</span> <span data-kds-count="new" class="kds-count">0</span></div>
                                 <div data-kds-col="new" class="kds-column-body"></div>
                             </div>
                             <div class="kds-column">
