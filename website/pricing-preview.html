@@ -56,12 +56,12 @@ section[aria-label="Published channel rates"] .card h2{font-size:clamp(1.04rem,2
 <article class="card"><h2>QR ordering</h2><p class="price">1%</p><p>Orders guests start by scanning your QR menu.</p></article>
 <article class="card"><h2>Customer App</h2><p class="price">1%</p><p>Orders customers start in the FoodHubbie Customer App.</p></article>
 <article class="card"><h2>WhatsApp</h2><p class="price">2.5%</p><p>Orders customers start with the WhatsApp ordering bot. <a href="/whatsapp-ordering">See how ordering and delivery work.</a></p></article></section>
-<section class="panel" aria-labelledby="estimate"><h2 id="estimate" tabindex="-1">Enter your monthly order values</h2><p id="estimate-help" class="hint">Illustration only. Enter monthly order value for each channel, not the number of orders. The values you enter are used as the fee base for this estimate only.</p><form id="calc" aria-describedby="estimate-help"><div class="grid">
+<section class="panel" aria-labelledby="estimate"><h2 id="estimate" tabindex="-1">Enter your monthly order values</h2><p id="estimate-help" class="hint">Enter the monthly total of item subtotals after discounts for each channel. Use values before taxes and delivery fees.</p><form id="calc" aria-describedby="estimate-help"><div class="grid">
 <label>QR order value (&#8377;)<input id="qr" type="number" min="0" max="1000000000" step="0.01" value="10000" inputmode="decimal"></label>
 <label>Customer App order value (&#8377;)<input id="app" type="number" min="0" max="1000000000" step="0.01" value="10000" inputmode="decimal"></label>
 <label>WhatsApp order value (&#8377;)<input id="wa" type="number" min="0" max="1000000000" step="0.01" value="10000" inputmode="decimal"></label>
 </div><label><input id="pos" type="checkbox"> Add the &#8377;300/month POS fee for this estimate</label><p class="hint">Include POS when estimating a month of staff-created counter sales.</p><output id="total" for="qr app wa pos" aria-live="polite">Indicative total: &#8377;450.00</output><p id="parts">QR &#8377;100.00 &middot; Customer App &#8377;100.00 &middot; WhatsApp &#8377;250.00 &middot; POS &#8377;0.00</p><noscript><p>Enable JavaScript for a live estimate, or use the published channel rates above.</p></noscript></form></section>
-<section class="panel"><h2>What is not in this estimate?</h2><p>Tax, wallet and payment terms, marketing messages, rider compensation, and the treatment of discounts, refunds and delivery charges are not included or being set by this preview. The calculator is not an invoice.</p></section>
+<section class="panel"><h2>Estimate assumptions</h2><p>The calculator applies each channel rate to a monthly subtotal. Billing calculates each eligible order separately and handles refunds, wallet activity and additional charges separately.</p></section>
 <script>
 (() => {
  const form=document.getElementById('calc'), get=id=>document.getElementById(id);
