@@ -20,6 +20,7 @@ import { showToast, getISTDateString } from '../utils.js';
 import { roleLevel } from '../ui.js';
 import { REPORT_CATALOG, REPORT_GROUPS, getReport, runReport } from '../../shared/report-catalog.js';
 import { renderReport } from './report-export.js';
+import { renderEmpty } from './customers-view.js';
 
 let _bound = false;
 let _autoRan = false;
@@ -186,7 +187,11 @@ function _renderResult(report, result, from, to) {
 
     const body = _el('rrTableBody');
     if (!rows.length) {
-        body.innerHTML = `<tr><td colspan="${columns.length}" style="text-align:center;padding:24px;color:var(--text-secondary,#64748b);">No data for this range</td></tr>`;
+        body.innerHTML = renderEmpty('no-data', {
+            colspan: columns.length,
+            title: 'No data for this range',
+            sub: 'Try widening the date range or choose a different report.',
+        });
     } else {
         body.innerHTML = rows.map(r => '<tr>' + r.map((v, i) => {
             const t = colTypes[i] || 'text';

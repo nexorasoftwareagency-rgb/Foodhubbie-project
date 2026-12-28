@@ -420,8 +420,8 @@ ok((relay.match(/if \(!\(await relayEnabled\(\)\)\) return;/g) || []).length ===
 // The demo reseed writes ~353 orders/night and the admin filter matches every
 // isSuper, so a missing skip would page the owner's real device 353 times.
 ok(/DEMO_BUSINESS_ID = 'foodhubbie-demo'/.test(relay)
-    && (relay.match(/bid === DEMO_BUSINESS_ID/g) || []).length === 3,
-    'the demo tenant is hard-skipped in all three triggers');
+    && (relay.match(/bid === DEMO_BUSINESS_ID/g) || []).length === 4,
+    'the demo tenant is hard-skipped in all four push functions');
 
 // 1. admin alert parity
 ok(/child\('_fcmSent'\)/.test(relay) && /\.transaction\(/.test(relay),

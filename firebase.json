@@ -643,12 +643,18 @@
     {
       "target": "website",
       "public": "website",
-      "predeploy": ["node tools/stamp-version.cjs website", "node tools/build-outlet-sites.cjs --deploy"],
+      "predeploy": ["node tools/stamp-version.cjs website"],
       "domains": [
         "foodhubbie.in"
       ],
       "cleanUrls": true,
       "redirects": [
+        { "source": "/roshani-pizza", "destination": "/restaurant/roshani-pizza", "type": 302 },
+        { "source": "/roshanipizza", "destination": "/restaurant/roshani-pizza", "type": 302 },
+        { "source": "/roshani-pizza.html", "destination": "/restaurant/roshani-pizza", "type": 302 },
+        { "source": "/roshanipizza.html", "destination": "/restaurant/roshani-pizza", "type": 302 },
+        { "source": "/roshani-pizza/", "destination": "/restaurant/roshani-pizza", "type": 302 },
+        { "source": "/roshanipizza/", "destination": "/restaurant/roshani-pizza", "type": 302 },
         {
           "source": "/demo",
           "destination": "https://app.foodhubbie.in/demo",
@@ -664,6 +670,9 @@
           "destination": "https://app.foodhubbie.in/demo",
           "type": 302
         }
+      ],
+      "rewrites": [
+        { "source": "/restaurant/**", "function": { "functionId": "outletSite", "region": "us-central1" } }
       ],
       "headers": [
         {
@@ -746,7 +755,8 @@
               "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://foodhubbie-assets.web.app https://firebasestorage.googleapis.com https://*.firebasestorage.googleapis.com https://*.firebasestorage.app https://*.google-analytics.com https://www.googletagmanager.com; connect-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebase.googleapis.com https://firebaseinstallations.googleapis.com https://*.google-analytics.com https://www.google-analytics.com https://www.googletagmanager.com; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
             }
           ]
-        }
+        },
+        { "source": "/restaurant/**", "headers": [{ "key": "Cache-Control", "value": "no-store, max-age=0" }] }
       ]
     }
   ]

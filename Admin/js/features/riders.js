@@ -72,7 +72,7 @@ export function isRidersSubscribed() {
 
 function _riderProfileImg(r) {
     const url = r.photoUrl || r.profilePhoto || '';
-    if (url) return `<img src="${escapeHtml(url)}" class="rider-table-avatar" alt="" onerror="this.style.display='none'">`;
+    if (url) return `<img src="${escapeHtml(url)}" class="rider-table-avatar" alt="" loading="lazy" width="32" height="32" onerror="this.style.display='none'">`;
     const initial = (r.name || '?').charAt(0).toUpperCase();
     return `<span class="rider-table-initial">${escapeHtml(initial)}</span>`;
 }
@@ -237,7 +237,7 @@ export async function renderRiders(searchTerm = "") {
             if (state.showAllRiders && displayStatus === "Offline") card.classList.add('greyed-out');
             card.innerHTML = `
                 <div class="identity-chip-v4 mb-15">
-                    <img src="${escapeHtml(profileImg)}" class="identity-avatar-v4" alt="${escapeHtml(r.name || 'Rider')}">
+                    <img src="${escapeHtml(profileImg)}" class="identity-avatar-v4" alt="${escapeHtml(r.name || 'Rider')}" loading="lazy" width="48" height="48">
                     <div class="identity-info-v4">
                         <span class="name">${escapeHtml(r.name || 'Rider')}</span>
                         <div class="rider-status-pill-v4 ${displayStatus.toLowerCase().replace(/\s+/g, '-')}">

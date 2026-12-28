@@ -243,7 +243,7 @@ function _renderComboOffers() {
         return `
             <div class="combo-card" data-combo-id="${esc(c.id)}">
                 <div class="combo-card-img">
-                    <div class="combo-img-frame">${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}">` : `<div class="combo-placeholder">🏷️</div>`}</div>
+                    <div class="combo-img-frame">${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" width="200" height="200">` : `<div class="combo-placeholder">🏷️</div>`}</div>
                     <div class="combo-img-scrim"></div>
                     <span class="${_comboVegMark(c)}" aria-label="${_comboVegMark(c) === 'combo-veg' ? 'Veg' : 'Non-Veg'}"></span>
                 </div>

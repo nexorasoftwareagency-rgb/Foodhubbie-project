@@ -180,6 +180,8 @@
     <link rel="stylesheet" href="style.css?v=5.4.20" fetchpriority="high">
 
     <link rel="stylesheet" href="mobile-overrides.css?v=5.4.30" fetchpriority="high">
+    <link rel="stylesheet" href="kitchen-queue.css?v=1">
+    <link rel="stylesheet" href="pos-checkout-mobile.css?v=1">
 
     <link rel="stylesheet" href="chat.css?v=5.3.36" fetchpriority="high">
 
@@ -1260,19 +1262,25 @@
                 <!-- KITCHEN DISPLAY (KDS) -->
                 <div class="glass-card mt-20">
                     <h4 class="section-card-heading"><i data-lucide="chef-hat" class="icon-14"></i> Kitchen Display (KDS)</h4>
+                    <div class="kds-view-controls" role="group" aria-label="Filter kitchen orders">
+                        <button type="button" data-kds-view="all" aria-pressed="true"><span class="kds-view-label">All</span><span class="kds-count" data-kds-count="all">0</span></button>
+                        <button type="button" data-kds-view="new" aria-pressed="false"><span class="kds-view-label">New</span><span class="kds-count" data-kds-count="new">0</span></button>
+                        <button type="button" data-kds-view="preparing" aria-pressed="false"><span class="kds-view-label">Preparing</span><span class="kds-count" data-kds-count="preparing">0</span></button>
+                        <button type="button" data-kds-view="ready" aria-pressed="false"><span class="kds-view-label">Ready</span><span class="kds-count" data-kds-count="ready">0</span></button>
+                    </div>
                     <div class="kds-columns">
-                        <div class="kds-column">
-                            <div class="kds-column-header kds-header-new"><span>Confirm</span> <span data-kds-count="new" class="kds-count">0</span></div>
+                        <section class="kds-column" data-kds-stage="new" aria-labelledby="kds-new-label">
+                            <div class="kds-column-header kds-header-new"><h5 class="kds-column-title" id="kds-new-label">New</h5><span data-kds-count="new" class="kds-count">0</span></div>
                             <div data-kds-col="new" class="kds-column-body"></div>
-                        </div>
-                        <div class="kds-column">
-                            <div class="kds-column-header kds-header-preparing"><span>Preparing</span> <span data-kds-count="preparing" class="kds-count">0</span></div>
+                        </section>
+                        <section class="kds-column" data-kds-stage="preparing" aria-labelledby="kds-preparing-label">
+                            <div class="kds-column-header kds-header-preparing"><h5 class="kds-column-title" id="kds-preparing-label">Preparing</h5><span data-kds-count="preparing" class="kds-count">0</span></div>
                             <div data-kds-col="preparing" class="kds-column-body"></div>
-                        </div>
-                        <div class="kds-column">
-                            <div class="kds-column-header kds-header-ready"><span>Ready</span> <span data-kds-count="ready" class="kds-count">0</span></div>
+                        </section>
+                        <section class="kds-column" data-kds-stage="ready" aria-labelledby="kds-ready-label">
+                            <div class="kds-column-header kds-header-ready"><h5 class="kds-column-title" id="kds-ready-label">Ready</h5><span data-kds-count="ready" class="kds-count">0</span></div>
                             <div data-kds-col="ready" class="kds-column-body"></div>
-                        </div>
+                        </section>
                     </div>
                 </div>
 
@@ -1737,6 +1745,7 @@
                         <button class="settings-subtab active" data-subtab="general">General</button>
                         <button class="settings-subtab" data-subtab="tax-services">Tax & Services</button>
                         <button class="settings-subtab" data-subtab="whatsapp-bot">WhatsApp Bot & Promos</button>
+                        <button type="button" class="settings-subtab" data-subtab="website">Website</button>
                         <button class="settings-subtab" data-subtab="marketing">Marketing</button>
                         <button class="settings-subtab" data-subtab="delivery-fee">Delivery Fee</button>
                         <button class="settings-subtab" data-subtab="receipt-dev">Receipt & Dev</button>
@@ -1747,6 +1756,58 @@
                     </div>
 
                     <div class="settings-grid">
+
+                        <section class="glass-card p-20 grid-full" data-settings-section="website" aria-labelledby="restaurantWebsiteTitle" style="display:none">
+                            <h4 id="restaurantWebsiteTitle">Restaurant website</h4>
+                            <p>Save Settings to keep your changes. Saved details appear on an active website. Supreme Admin manages activation and the public address.</p>
+                            <h5>Restaurant details</h5>
+                            <p>These details are shared with Store Settings. Set map coordinates in General and edit dishes in Menu.</p>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label-small" for="website-settingStoreName">Restaurant name</label>
+                                    <input id="website-settingStoreName" data-website-source="settingStoreName" class="form-input" disabled type="text">
+                                </div>
+                                <div>
+                                    <label class="form-label-small" for="website-settingTagline">Tagline</label>
+                                    <input id="website-settingTagline" data-website-source="settingTagline" class="form-input" disabled type="text">
+                                </div>
+                                <div>
+                                    <label class="form-label-small" for="website-settingStoreAddress">Street address</label>
+                                    <textarea id="website-settingStoreAddress" data-website-source="settingStoreAddress" class="form-input" disabled rows="2"></textarea>
+                                </div>
+                                <div>
+                                    <label class="form-label-small" for="website-settingOpenTime">Opening time</label>
+                                    <input id="website-settingOpenTime" data-website-source="settingOpenTime" class="form-input" disabled type="time">
+                                </div>
+                                <div>
+                                    <label class="form-label-small" for="website-settingCloseTime">Closing time</label>
+                                    <input id="website-settingCloseTime" data-website-source="settingCloseTime" class="form-input" disabled type="time">
+                                </div>
+                                <div>
+                                    <label class="form-label-small" for="website-settingWhatsappNumber">Public WhatsApp number</label>
+                                    <input id="website-settingWhatsappNumber" data-website-source="settingWhatsappNumber" class="form-input" disabled type="tel">
+                                </div>
+                                <div>
+                                    <label class="form-label-small" for="website-settingInstagram">Instagram</label>
+                                    <input id="website-settingInstagram" data-website-source="settingInstagram" class="form-input" disabled type="text">
+                                </div>
+                                <div>
+                                    <label class="form-label-small" for="website-settingFacebook">Facebook page URL</label>
+                                    <input id="website-settingFacebook" data-website-source="settingFacebook" class="form-input" disabled type="text">
+                                </div>
+                                <div>
+                                    <label class="form-label-small" for="website-settingGoogleReviewLink">Google review link</label>
+                                    <input id="website-settingGoogleReviewLink" data-website-source="settingGoogleReviewLink" class="form-input" disabled type="text">
+                                </div>
+                            </div>
+                            <h5>Website content</h5>
+                            <label class="form-label-small" for="settingWebsiteAbout">About your restaurant</label>
+                            <textarea id="settingWebsiteAbout" class="form-input" maxlength="800" rows="4" disabled></textarea>
+                            <p><label><input type="checkbox" id="settingWebsiteShowMenu" checked disabled> Show the menu on the website</label></p>
+                            <button type="button" id="restaurantWebsitePreview" class="btn-secondary" disabled>Private website preview</button>
+                            <p id="restaurantWebsiteState" role="status"></p>
+                            <iframe id="restaurantWebsiteFrame" sandbox referrerpolicy="no-referrer" title="Private restaurant website preview" hidden style="width:100%;height:60vh;border:1px solid currentColor"></iframe>
+                        </section>
 
                         <!-- Receipt & Store Information -->
 
@@ -6004,7 +6065,7 @@
                         <h4 class="section-card-heading"><i data-lucide="chef-hat" class="icon-14"></i> Kitchen Display (KDS)</h4>
                         <div class="kds-columns">
                             <div class="kds-column">
-                                <div class="kds-column-header kds-header-new"><span>Confirm</span> <span data-kds-count="new" class="kds-count">0</span></div>
+                                <div class="kds-column-header kds-header-new"><span>New</span> <span data-kds-count="new" class="kds-count">0</span></div>
                                 <div data-kds-col="new" class="kds-column-body"></div>
                             </div>
                             <div class="kds-column">

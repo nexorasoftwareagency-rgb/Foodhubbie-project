@@ -109,7 +109,7 @@ function _renderCategorySidebar() {
         div.setAttribute('tabindex', '0');
         div.setAttribute('aria-pressed', _selectedCat === cat.name ? 'true' : 'false');
         div.innerHTML = `
-            <img src="${escapeHtml(cat.image || 'https://placehold.co/100/orange/white?text=C')}" class="cat-thumb">
+            <img src="${escapeHtml(cat.image || 'https://placehold.co/100/orange/white?text=C')}" class="cat-thumb" loading="lazy" width="100" height="100">
             <div class="cat-info">
                 <div class="cat-name" title="${escapeHtml(cat.name)}">${escapeHtml(cat.name)}</div>
                 <div class="cat-count">${dishCount} item${dishCount !== 1 ? 's' : ''}</div>
@@ -168,7 +168,7 @@ function _renderDishes() {
         card.setAttribute('data-dish-id', d.id);
         card.innerHTML = `
             <div class="browser-dish-img">
-                <img src="${escapeHtml(d.image || 'https://placehold.co/200/orange/white?text=Dish')}" alt="${escapeHtml(d.name)}">
+                <img src="${escapeHtml(d.image || 'https://placehold.co/200/orange/white?text=Dish')}" alt="${escapeHtml(d.name)}" loading="lazy" width="200" height="200">
                 <div class="browser-dish-stock ${d.stock ? 'available' : 'out'}">${d.stock ? 'Available' : 'Out of Stock'}</div>
             </div>
             <div class="browser-dish-info">

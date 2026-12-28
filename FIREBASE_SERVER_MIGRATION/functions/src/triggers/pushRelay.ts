@@ -47,6 +47,7 @@
 
 import * as path from 'path';
 import { onValueCreated, onValueWritten } from 'firebase-functions/v2/database';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions/v2';
 import { initializeAdmin, getDB, getMessaging } from '../shared/firebase/admin';
 import { checkAndConsumeCap, isDeadPushCode } from '../shared/notify/caps';
@@ -70,6 +71,66 @@ const BASE_OPTS = {
   timeoutSeconds: 60,
   secrets: ['FIREBASE_DATABASE_URL'],
 };
+
+// ---------------------------------------------------------------------------
+// Retry queue for transient FCM failures (batch 23e port).
+//
+// A transient failure (network, 5xx, rate limit) writes an entry under
+// `businesses/{bid}/outlets/{oid}/bot/pushRetry/{key}` with a backoff.
+// `processPushRetry` runs every 2 minutes, drains due entries across every
+// outlet in `outletIndex`, and either removes the entry (success / dead token
+// / limit reached) or re-writes it with the next backoff. Only transient
+// codes are retried; dead tokens are pruned immediately and never retried.
+// This mirrors bot/push-retry.js but lives in the cloud so it runs whether or
+// not the EC2 socket host is up.
+// ---------------------------------------------------------------------------
+
+const RETRY_BACKOFF_MS = [60_000, 300_000, 1_800_000, 7_200_000, 21_600_000]; // 1m 5m 30m 2h 6h
+const MAX_RETRIES = RETRY_BACKOFF_MS.length; // 5 retries => 6 total send attempts
+const RETRY_MAX_AGE_MS = 24 * 60 * 60 * 1000; // abandon entries older than 24 h
+
+interface RetryEntry {
+  phone: string;
+  token: string;
+  payload: any;
+  errorCode: string;
+  retries: number;
+  enqueuedAt: number;
+  nextAt: number;
+  meta: any;
+  bid: string;
+  oid: string;
+}
+
+function retryPath(bid: string, oid: string, key: string): string {
+  return `businesses/${bid}/outlets/${oid}/bot/pushRetry/${key}`;
+}
+
+function sanitizeKey(token: string): string {
+  return String(token).replace(/[.#$\[\]/]/g, '_');
+}
+
+/** Write a failed send to the retry queue with the first backoff. */
+async function enqueuePushRetry(
+  db: any,
+  bid: string,
+  oid: string,
+  phone: string,
+  token: string,
+  payload: any,
+  code: string,
+  retries = 0,
+  meta: any = {},
+): Promise<void> {
+  const now = Date.now();
+  const key = `${phone}_${now}_${Math.random().toString(36).slice(2, 8)}`;
+  await db.ref(retryPath(bid, oid, key)).set({
+    phone, token, payload, errorCode: code, retries,
+    enqueuedAt: now,
+    nextAt: now + RETRY_BACKOFF_MS[Math.min(retries, MAX_RETRIES - 1)],
+    meta, bid, oid,
+  });
+}
 
 /** Only an explicit `true` turns the relay on. A read failure means "off". */
 async function relayEnabled(): Promise<boolean> {
@@ -243,15 +304,19 @@ export const onOrderPushAdmin = onValueCreated(
       /* image is optional */
     }
 
+    const adminPayload = {
+      data: { orderId, outlet, type: 'new_order', title, body, image },
+      android: { priority: 'high' },
+      webpush: { headers: { Urgency: 'high' } },
+    } as const;
+
     try {
       const results = await getMessaging().sendEachForMulticast({
         tokens: unique,
         // Data-only on purpose: Admin/sw.js runs onBackgroundMessage, and a
         // `notification` payload would make the SDK auto-display its own
         // untagged popup AND call our handler -> two stacked popups.
-        data: { orderId, outlet, type: 'new_order', title, body, image },
-        android: { priority: 'high' },
-        webpush: { headers: { Urgency: 'high' } },
+        ...adminPayload,
       });
 
       const failed = results.responses.filter((r) => !r.success).length;
@@ -274,6 +339,12 @@ export const onOrderPushAdmin = onValueCreated(
                   error: (cleanupErr as Error).message,
                 });
               }
+            } else {
+              // Transient failure — retry with backoff via the cloud queue.
+              await enqueuePushRetry(
+                getDB(), bid, oid, String(uid || ''), token, adminPayload, code, 0,
+                { type: 'admin_order', orderId: String(order.orderId || orderId), outlet: oid },
+              );
             }
           }),
         );
@@ -293,7 +364,17 @@ export const onOrderPushAdmin = onValueCreated(
         ),
       );
     } catch (e) {
-      logger.error('[PushRelay] sendFCMToAdmins error', { error: (e as Error).message });
+      const code = (e as any)?.code || 'unknown';
+      logger.error('[PushRelay] sendFCMToAdmins error', { error: code });
+      // Whole multicast threw: every token is a transient failure.
+      await Promise.all(
+        unique.map((token) =>
+          enqueuePushRetry(
+            getDB(), bid, oid, '', token, adminPayload, code, 0,
+            { type: 'admin_order', orderId: String(order.orderId || orderId), outlet: oid },
+          ),
+        ),
+      );
     }
   },
 );
@@ -358,6 +439,21 @@ export const onOrderPushCustomer = onValueWritten(
           )}&tab=notifications`;
     const title = `Order #${displayId} - ${copy.title}`;
 
+    const customerPayload = {
+      data: {
+        title,
+        body: copy.body,
+        type: 'order',
+        orderId: rawOrderId,
+        status: statusAfter,
+        url,
+        outlet: oid,
+        business: bid,
+      },
+      android: { priority: 'high' },
+      webpush: { headers: { Urgency: 'high' }, fcmOptions: { link: url } },
+    } as const;
+
     try {
       await inboxRef.set({
         title,
@@ -372,22 +468,37 @@ export const onOrderPushCustomer = onValueWritten(
 
       const response = await getMessaging().sendEachForMulticast({
         tokens: sendable.map((e) => e.token),
-        data: {
-          title,
-          body: copy.body,
-          type: 'order',
-          orderId: rawOrderId,
-          status: statusAfter,
-          url,
-          outlet: oid,
-          business: bid,
-        },
-        android: { priority: 'high' },
-        webpush: { headers: { Urgency: 'high' }, fcmOptions: { link: url } },
+        ...customerPayload,
       });
       await pruneDeadSubscriptions(bid, oid, sendable, response.responses);
+
+      // Transient failures (not a dead token) go into the retry queue so a
+      // brief outage does not silently drop an order-status push.
+      await Promise.all(
+        response.responses.map(async (r, i) => {
+          if (r.success) return;
+          const code = (r.error as any)?.code || 'unknown';
+          if (isDeadPushCode(code)) return; // already pruned above
+          const entry = sendable[i];
+          if (!entry) return;
+          await enqueuePushRetry(
+            getDB(), bid, oid, phone, entry.token, customerPayload, code, 0,
+            { type: 'order', orderId: rawOrderId, status: statusAfter, phone },
+          );
+        }),
+      );
     } catch (e) {
-      logger.error('[PushRelay] notifyCustomerApp error', { error: (e as Error).message });
+      const code = (e as any)?.code || 'unknown';
+      logger.error('[PushRelay] notifyCustomerApp error', { error: code });
+      // Whole multicast threw: every subscribed token is a transient failure.
+      await Promise.all(
+        sendable.map((entry) =>
+          enqueuePushRetry(
+            getDB(), bid, oid, phone, entry.token, customerPayload, code, 0,
+            { type: 'order', orderId: rawOrderId, status: statusAfter, phone },
+          ),
+        ),
+      );
     }
   },
 );
@@ -453,6 +564,12 @@ export const onLoyaltyTierUp = onValueWritten(
         ? `${MENU_ORIGIN}/?b=${bid}&o=${oid}&tab=loyalty`
         : `${MENU_ORIGIN}/${oid}/delivery.html?b=${bid}&o=${oid}&tab=account`;
 
+    const tierPayload = {
+      data: { title, body, type: 'loyalty', tier: newTier, url, outlet: oid, business: bid },
+      android: { priority: 'high' },
+      webpush: { headers: { Urgency: 'high' }, fcmOptions: { link: url } },
+    } as const;
+
     try {
       await inboxRef.set({
         title,
@@ -466,14 +583,114 @@ export const onLoyaltyTierUp = onValueWritten(
 
       const response = await getMessaging().sendEachForMulticast({
         tokens: entries.map((e) => e.token),
-        data: { title, body, type: 'loyalty', tier: newTier, url, outlet: oid, business: bid },
-        android: { priority: 'high' },
-        webpush: { headers: { Urgency: 'high' }, fcmOptions: { link: url } },
+        ...tierPayload,
       });
       await pruneDeadSubscriptions(bid, oid, entries, response.responses);
+
+      await Promise.all(
+        response.responses.map(async (r, i) => {
+          if (r.success) return;
+          const code = (r.error as any)?.code || 'unknown';
+          if (isDeadPushCode(code)) return; // already pruned above
+          const entry = entries[i];
+          if (!entry) return;
+          await enqueuePushRetry(
+            getDB(), bid, oid, phone, entry.token, tierPayload, code, 0,
+            { type: 'loyalty', tier: newTier, phone: phone },
+          );
+        }),
+      );
       logger.info(`[PushRelay] tier-up push ${oldTier} -> ${newTier}`, { oid, phone });
     } catch (e) {
-      logger.error('[PushRelay] notifyTierUp error', { error: (e as Error).message });
+      const code = (e as any)?.code || 'unknown';
+      logger.error('[PushRelay] notifyTierUp error', { error: code });
+      await Promise.all(
+        entries.map((entry) =>
+          enqueuePushRetry(
+            getDB(), bid, oid, phone, entry.token, tierPayload, code, 0,
+            { type: 'loyalty', tier: newTier, phone: phone },
+          ),
+        ),
+      );
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Retry processor — drains the cloud retry queue every 2 minutes.
+// ---------------------------------------------------------------------------
+
+export const processPushRetry = onSchedule(
+  { ...BASE_OPTS, schedule: '*/2 * * * *', timeZone: 'Asia/Kolkata', secrets: ['FIREBASE_DATABASE_URL'] },
+  async () => {
+    const db = getDB();
+    const indexSnap = await db.ref('outletIndex').once('value').catch(() => null);
+    const index = indexSnap && indexSnap.exists() ? indexSnap.val() : null;
+    if (!index || typeof index !== 'object') return;
+
+    const now = Date.now();
+    for (const [oid, meta] of Object.entries(index)) {
+      const bid = typeof meta === 'string' ? meta : (meta as any)?.bid;
+      if (!bid || bid === DEMO_BUSINESS_ID) continue;
+
+      const retryRef = db.ref(retryPath(bid, oid, ''));
+      const snap = await retryRef.once('value').catch(() => null);
+      const entries = snap && snap.exists() ? snap.val() : null;
+      if (!entries || typeof entries !== 'object') continue;
+
+      for (const [key, entry] of Object.entries(entries)) {
+        const e = entry as RetryEntry;
+        if (!e || typeof e !== 'object') continue;
+
+        const age = now - Number(e.enqueuedAt || 0);
+        if (age > RETRY_MAX_AGE_MS) {
+          await db.ref(retryPath(e.bid || bid, e.oid || oid, key)).remove().catch(() => {});
+          continue;
+        }
+        if (Number(e.nextAt || 0) > now) continue;
+
+        try {
+          await getMessaging().send({ token: e.token, ...e.payload });
+          await db.ref(retryPath(e.bid || bid, e.oid || oid, key)).remove().catch(() => {});
+          continue;
+        } catch (err) {
+          const code = (err as any)?.code || '';
+          const nextRetries = Number(e.retries || 0) + 1;
+
+          if (isDeadPushCode(code)) {
+            await db.ref(retryPath(e.bid || bid, e.oid || oid, key)).remove().catch(() => {});
+            try {
+              await db
+                .ref(
+                  `businesses/${e.bid || bid}/outlets/${e.oid || oid}/pushSubscriptions/${sanitizeKey(
+                    e.token,
+                  )}`,
+                )
+                .remove()
+                .catch(() => {});
+            } catch {
+              /* ignore */
+            }
+            continue;
+          }
+
+          if (nextRetries > MAX_RETRIES) {
+            await db.ref(retryPath(e.bid || bid, e.oid || oid, key)).remove().catch(() => {});
+            continue;
+          }
+
+          await db
+            .ref(retryPath(e.bid || bid, e.oid || oid, key))
+            .set({
+              ...e,
+              retries: nextRetries,
+              nextAt: now + RETRY_BACKOFF_MS[nextRetries - 1],
+              lastError: code,
+              lastAttemptAt: now,
+            })
+            .catch(() => {});
+        }
+      }
     }
   },
 );

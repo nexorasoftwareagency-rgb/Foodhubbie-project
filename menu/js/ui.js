@@ -497,7 +497,7 @@ export function renderCartList(lines, { onStep }) {
 
     list.innerHTML = entries.map(([id, l]) => `
         <div class="cart-item-row" data-line-id="${esc(id)}">
-            <img class="cart-item-img" src="${esc(l.img || '')}" alt="${esc(l.name || 'Cart item')}" onerror="this.style.visibility='hidden'">
+            <img class="cart-item-img" src="${esc(l.img || '')}" alt="${esc(l.name || 'Cart item')}" loading="lazy" width="56" height="56" onerror="this.style.visibility='hidden'">
             <div class="cart-item-info">
                 <div class="cart-item-name">${esc(l.name)}</div>
                 <div class="cart-item-variant">${esc(l.size)}${(l.addons || []).length ? ' · ' + esc((l.addons || []).join(', ')) : ''}</div>
@@ -1026,7 +1026,7 @@ export function showComboSheet({ name, discLabel, saving, price, rows, crossSell
         crossSellHtml = '<div class="cbw-sec-title" style="margin-top:14px;">Also add</div>';
         crossSellHtml += crossSell.map(c => `
             <div class="combo-cross-sell" data-cross-sell-id="${esc(c.id)}">
-                ${c.image ? `<img src="${esc(c.image)}" class="combo-cross-sell-img" alt="${esc(c.name)}">` : `<div class="cbw-img-empty" style="width:48px;height:48px;border-radius:8px;background:var(--neutral-200,#e2e8f0);display:flex;align-items:center;justify-content:center;color:var(--neutral-400,#94a3b8);">🍽</div>`}
+                ${c.image ? `<img src="${esc(c.image)}" class="combo-cross-sell-img" alt="${esc(c.name)}" loading="lazy" width="48" height="48">` : `<div class="cbw-img-empty" style="width:48px;height:48px;border-radius:8px;background:var(--neutral-200,#e2e8f0);display:flex;align-items:center;justify-content:center;color:var(--neutral-400,#94a3b8);">🍽</div>`}
                 <div class="combo-cross-sell-info">
                     <div class="combo-cross-sell-name">${esc(c.name)}</div>
                     <span class="combo-cross-sell-price">+${fmtMoney(c.price)}</span>

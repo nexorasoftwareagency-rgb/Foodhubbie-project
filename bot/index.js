@@ -43,6 +43,7 @@ const discountEngine = require('./discount-engine');
 const orderPricing = require('./order-pricing');
 const redeem = require('./redeem');
 const paymentSync = require('./payment-sync');
+const { info } = require('./logger.js');
 
 // Pure order-totals math shared with the menu checkout and Admin POS (same
 // repo checkout that ships to EC2, so a relative require reaches it).
@@ -1317,8 +1318,11 @@ async function notifyCustomerApp(orderId, order, status) {
         });
 
         await Promise.all(response.responses.map(async (r, i) => {
+            const [, sub] = entries[i] || [];
+            if (!sub) return;
             if (r.success) return;
-            if (isDeadPushCode(r.error?.code)) {
+            const code = r.error?.code || '';
+            if (isDeadPushCode(code)) {
                 await db.ref(resolvePath(`pushSubscriptions/${entries[i][0]}`, outlet)).remove().catch(() => {});
             }
         }));
@@ -1339,7 +1343,7 @@ async function notifyTierUp(phone, newTier, oldTier, outlet, bid) {
         if (!label || !/^[6-9]\d{9}$/.test(String(phone))) return;
         const subsSnap = await db.ref(resolvePath('pushSubscriptions', outlet)).once('value').catch(() => null);
         const subs = subsSnap ? (subsSnap.val() || {}) : {};
-        const entries = Object.entries(subs).filter(([, sub]) => sub && sub.token && String(sub.phone || '') === phone);
+        const entries = Object.entries(subs).filter(([, sub]) => sub && sub.token && String(sub.phone || '') === phone && (sub.prefs?.loyalty !== false));
         if (entries.length === 0) return;
 
         // Frequency cap: tier-up pushes are loyalty/marketing-adjacent.
@@ -1377,8 +1381,11 @@ async function notifyTierUp(phone, newTier, oldTier, outlet, bid) {
         });
         // Same dead-token hygiene as order pushes.
         await Promise.all(response.responses.map(async (r, i) => {
+            const [, sub] = entries[i] || [];
+            if (!sub) return;
             if (r.success) return;
-            if (isDeadPushCode(r.error?.code)) {
+            const code = r.error?.code || '';
+            if (isDeadPushCode(code)) {
                 await db.ref(resolvePath(`pushSubscriptions/${entries[i][0]}`, outlet)).remove().catch(() => {});
             }
         }));
@@ -2653,7 +2660,7 @@ async function sendDailyReportSafely(dateOverride = null) {
 
                 if (isAuthorized && text.startsWith('!')) {
                     const cmd = text.toLowerCase().slice(1);
-                    console.log(`[ADMIN] Command: ${cmd} from ${sender}`);
+                    info('admin_command', { cmd, from: sender });
 
                     if (cmd === 'report' || cmd === 'sales') {
                         await sock.sendMessage(sender, { text: "⏳ Generating latest sales report..." });

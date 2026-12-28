@@ -14,7 +14,7 @@
 // ============================================================================
 
 import { Outlet, get, remove, billingRef } from '../firebase.js';
-import { showToast } from '../utils.js';
+import { showToast, debounce } from '../utils.js';
 import { logger } from '../utils/logger.js';
 import { state } from '../state.js';
 import { loadJSPDF, reportHead, reportKpis, reportSection, reportContinued, reportFoot } from './printing.js';
@@ -39,6 +39,7 @@ let _thresholds = {};
 let _filteredData = [];
 let _sortField = 'ltv', _sortDir = 'desc';
 let _searchTerm = '';
+let _lastSearchTerm = ''; // guard: skip re-render when debounced term is unchanged
 let _segment = 'all';
 let _audiences = [];
 let _limit = PAGE_SIZE;
@@ -389,6 +390,9 @@ function _renderCustomerTable() {
 
 export function filterCustomers(searchTerm) {
     _searchTerm = (searchTerm || '').trim();
+    // Guard: don't re-render when the debounced term is unchanged.
+    if (_searchTerm === _lastSearchTerm) return;
+    _lastSearchTerm = _searchTerm;
     _limit = PAGE_SIZE;
     // Typing before the database arrived must not wipe the loading skeleton.
     if (!_loaded) return;
@@ -657,6 +661,14 @@ export function initCustomerDashboard() {
             if (l) l.textContent = _density ? 'Comfortable' : 'Compact';
             try { localStorage.setItem(DENSITY_KEY, _density ? 'dense' : 'roomy'); } catch (_) { /* private mode */ }
         });
+    }
+
+    // Customer search input — debounced + guarded. Wired once here so typing
+    // collapses to a single table re-render after the user pauses.
+    const searchEl = document.getElementById('customerSearch');
+    if (searchEl && !searchEl.dataset.wired) {
+        searchEl.dataset.wired = '1';
+        searchEl.addEventListener('input', debounce(() => filterCustomers(searchEl.value), 200));
     }
 }
 

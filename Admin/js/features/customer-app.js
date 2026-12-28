@@ -2315,7 +2315,7 @@ async function _renderQrCard() {
 /** The A4 card that goes on paper. Only ever shown while printing. */
 function _qrPrintCardHtml(f) {
     const theme = _safeHex(f.theme);
-    const logo = f.logo ? `<img class="qr-print-sheet__logo" src="${escapeHtml(f.logo)}" alt="">` : '';
+    const logo = f.logo ? `<img class="qr-print-sheet__logo" src="${escapeHtml(f.logo)}" alt="" loading="lazy">` : '';
     const rows = [
         ['Phone', f.phone],
         ['WhatsApp', f.whatsapp],
@@ -2333,7 +2333,7 @@ function _qrPrintCardHtml(f) {
             </div>
         </div>
         <div class="qr-print-sheet__body">
-            <img class="qr-print-sheet__qr" src="${escapeHtml(_qrDataUrl)}" alt="">
+            <img class="qr-print-sheet__qr" src="${escapeHtml(_qrDataUrl)}" alt="" loading="lazy">
             <p class="qr-print-sheet__cta">Scan to order</p>
             <dl class="qr-print-sheet__facts">${facts}</dl>
         </div>

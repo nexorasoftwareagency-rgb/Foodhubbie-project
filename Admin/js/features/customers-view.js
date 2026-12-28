@@ -565,22 +565,30 @@ export function renderSkeleton(rows = 6) {
     return out;
 }
 
-/** The empty states: an empty database and an empty filter result. */
+/** Icon used by the shared empty state (kept inline SVG so this pure module
+    never needs a DOM or lucide import). */
+const EMPTY_ICON_LIST = '<svg data-lucide="layout-list" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:.55"><line x1="8" y1="3" x2="21" y2="3"></line><line x1="8" y1="7.5" x2="21" y2="7.5"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="16.5" x2="21" y2="16.5"></line><line x1="8" y1="21" x2="21" y2="21"></line></svg>';
+
+/** The shared empty-state pattern: icon + one-line reason + optional next
+    action. Used by the Customers tab and any Admin list that can end up empty
+    (reports, history, …). `kind` selects the copy; `ctx` overrides title/sub
+    and supplies `colspan` (defaults to 10), an `icon` SVG string and an `action`
+    button HTML string.
+    Pure: returns HTML, touches no DOM, so node can exercise it directly. */
 export function renderEmpty(kind, ctx = {}) {
-    if (kind === 'empty-db') {
-        return `<tr><td colspan="10" class="cust-empty">
-            <p class="cust-empty-title">No customer records yet</p>
-            <p class="cust-empty-sub">A guest appears here as soon as they order through the QR menu, the customer app or WhatsApp. Share your Customer App link or print a table QR to get started.</p>
-        </td></tr>`;
-    }
-    const suggestion = ctx.suggestion
-        ? ` Try <strong>${esc(ctx.suggestion.label)}</strong> (${esc(num(ctx.suggestion.count))}) instead.`
-        : '';
-    const what = ctx.term ? ` matching “${esc(ctx.term)}”` : '';
-    return `<tr><td colspan="10" class="cust-empty">
-        <p class="cust-empty-title">No guest${esc(what)}</p>
-        <p class="cust-empty-sub">Nothing in the customer database matches this filter.${suggestion}</p>
-        <button type="button" class="cust-tool-btn" data-cust-clear="1">Clear filters</button>
+    const colspan = ctx.colspan || 10;
+    const isDb = kind === 'empty-db';
+    const title = ctx.title || (isDb ? 'No customer records yet' : 'No guest' + (ctx.term ? ` matching “${esc(ctx.term)}”` : ''));
+    const sub = ctx.sub || (isDb
+        ? 'A guest appears here as soon as they order through the QR menu, the customer app or WhatsApp. Share your Customer App link or print a table QR to get started.'
+        : 'Nothing in the customer database matches this filter.' + (ctx.suggestion ? ` Try <strong>${esc(ctx.suggestion.label)}</strong> (${esc(num(ctx.suggestion.count))}) instead.` : ''));
+    const icon = ctx.icon || EMPTY_ICON_LIST;
+    const action = ctx.action || (kind === 'no-match' ? '<button type="button" class="cust-tool-btn" data-cust-clear="1">Clear filters</button>' : '');
+    return `<tr><td colspan="${colspan}" class="cust-empty" style="text-align:center">
+        <div class="cust-empty-icon">${icon}</div>
+        <p class="cust-empty-title">${title}</p>
+        <p class="cust-empty-sub">${sub}</p>
+        ${action ? `<div class="cust-empty-action">${action}</div>` : ''}
     </td></tr>`;
 }
 
@@ -829,9 +837,11 @@ export const CUSTOMER_DASHBOARD_CSS = `
 #tab-customers .cust-batch-actions .btn-secondary { background: #fff; color: var(--mob-ink); }
 #tab-customers .cust-batch-actions .btn-primary { background: var(--mob-blue); color: #fff; }
 
-#tab-customers .cust-empty { text-align: center; padding: 34px 18px; white-space: normal; }
+#tab-customers .cust-empty { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; padding: 34px 18px; white-space: normal; }
+#tab-customers .cust-empty-icon { margin-bottom: 4px; }
 #tab-customers .cust-empty-title { font-size: 15px; font-weight: 800; color: var(--mob-ink); margin: 0 0 6px; }
 #tab-customers .cust-empty-sub { font-size: 13px; color: var(--mob-sub); margin: 0 0 12px; line-height: 1.5; }
+#tab-customers .cust-empty-action { margin-top: 10px; }
 
 #tab-customers .cust-skel { display: block; height: 10px; border-radius: 5px; background: #e8edf3; margin-bottom: 6px; animation: cust-skel-pulse 1.2s ease-in-out infinite; }
 #tab-customers .cust-skel-sm { height: 8px; width: 30%; }

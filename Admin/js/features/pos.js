@@ -5,7 +5,7 @@
 
 import { state } from '../state.js';
 import { db, auth, Outlet, tenantRef, serverTimestamp, get, set, runTransaction, ref, update, push, isConnected, onConnectionChange } from '../firebase.js';
-import { standardizeOrderData, haptic, escapeHtml, playSuccessSound, logAudit, gateManualDiscountPin, clearCounterStaffSession, getCounterStaffUid } from '../utils.js';
+import { standardizeOrderData, haptic, escapeHtml, playSuccessSound, logAudit, gateManualDiscountPin, clearCounterStaffSession, getCounterStaffUid, debounce } from '../utils.js';
 import { autoDeductStock } from './inventory.js';
 import { ui, loadLucide, canAccessTab, switchTab } from '../ui.js';
 import { printOrderReceipt } from './printing.js';
@@ -19,6 +19,7 @@ import { computeOrderTotals } from '../../shared/money-math.js';
 let _connUnsub = null;
 let _dineinSettings = {};
 let _tablesByNumber = {}; // table number -> { id, number, status, capacity }
+let _lastWalkinSearch = ''; // guard: skip re-render when debounced dish-search term is unchanged
 
 /**
  * D4 wallet gate validation for POS
@@ -220,6 +221,21 @@ export async function loadWalkinMenu() {
 
         renderWalkinCategoryTabs();
         applyWalkinFilters();
+
+        // Debounced + guarded dish search: typing collapses to one grid
+        // re-render after the user pauses. Category-tab clicks still call
+        // applyWalkinFilters() directly (immediate, not debounced).
+        const dishSearch = document.getElementById('walkinDishSearch');
+        if (dishSearch && !dishSearch.dataset.wired) {
+            dishSearch.dataset.wired = '1';
+            dishSearch.addEventListener('input', debounce(() => {
+                const term = dishSearch.value;
+                if (term === _lastWalkinSearch) return;
+                _lastWalkinSearch = term;
+                applyWalkinFilters();
+            }, 200));
+        }
+
         logger.success('POS', 'Walkin menu loaded');
 
         // Wire table number input validation + status badge

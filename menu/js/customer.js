@@ -11,7 +11,7 @@
  * the outlet's pushSubscriptions record (see pwa-install.js).
  */
 import { outletRef, get, set, push, update, onValue, ensureAnonAuth, OUTLET, BUSINESS_ID } from './firebase.js';
-import { query, orderByChild, limitToLast } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
+import { query, orderByChild, limitToLast, equalTo } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
 import * as UI from './ui.js';
 import { esc, buildInstagramUrl, buildWhatsappUrl } from './ui.js';
 import { couponStatus, discountAllowsChannel } from '../shared/discount-rules.js';
@@ -25,9 +25,15 @@ import {
 const PROFILE_KEY = 'fh_customer_profile';
 const PREFS_KEY = 'fh_notif_prefs_v1';
 const ONBOARDED_KEY = 'fh_onboarded_v1';
+const LOYALTY_LAST_POINTS_KEY = 'fh_loyalty_last_points';
 const CONSENT_VERSION = 1;
 
-const DEFAULT_PREFS = { offers: false, orderUpdates: true };
+const DEFAULT_PREFS = {
+    offers: false,
+    orderUpdates: true,
+    loyalty: true,
+    system: true,
+};
 
 let _mode = 'dine-in';
 let _profile = null;
@@ -50,6 +56,9 @@ let _ratingPending = { orderId: null, rating: null };
 let _loyaltyConfig = null;   // { earnRatePaisePerPoint, tiers, rewards }
 let _loyalty = null;         // { lifetimePoints, totalSpent, orderCount, tier, ... }
 let _customerRank = null;    // customer's rank in outlet leaderboard
+let _loyaltyHistory = null;  // { accruals: [...], clawbacks: [...] } — points history
+let _claimedCoupons = null;  // { [couponId]: true } — coupons claimed by this customer
+let _needsReEnable = false;  // notifications were enabled but subscription removed (dead token)
 let _initialized = false;
 
 function readJSON(key) {
@@ -76,7 +85,13 @@ function validName(raw) {
 }
 
 function defaultConsent(prefs = DEFAULT_PREFS) {
-    return { offers: prefs.offers === true, orderUpdates: prefs.orderUpdates !== false, version: CONSENT_VERSION };
+    return {
+        offers: prefs.offers === true,
+        orderUpdates: prefs.orderUpdates !== false,
+        loyalty: prefs.loyalty !== false,
+        system: prefs.system !== false,
+        version: CONSENT_VERSION,
+    };
 }
 
 function readPrefs() {
@@ -84,7 +99,9 @@ function readPrefs() {
     if (!stored || typeof stored !== 'object') return { ...DEFAULT_PREFS };
     return {
         offers: stored.offers === true,
-        orderUpdates: stored.orderUpdates !== false
+        orderUpdates: stored.orderUpdates !== false,
+        loyalty: stored.loyalty !== false,
+        system: stored.system !== false,
     };
 }
 
@@ -682,8 +699,18 @@ function markInboxSeen() {
 function updateUnreadDot() {
     let seen = 0;
     try { seen = Number(localStorage.getItem(seenKey())) || 0; } catch (e) { /* ignore */ }
-    const unread = _inbox.some(item => Number(item.sentAt) > seen);
-    document.getElementById('promoTabDot')?.classList.toggle('hidden', !unread);
+    const unreadCount = _inbox.filter(item => !item.readAt).length;
+    const dot = document.getElementById('promoTabDot');
+    if (!dot) return;
+    if (unreadCount > 0) {
+        dot.classList.remove('hidden');
+        dot.textContent = String(unreadCount);
+        dot.setAttribute('aria-label', unreadCount + ' unread notifications');
+    } else {
+        dot.classList.add('hidden');
+        dot.textContent = '';
+        dot.removeAttribute('aria-label');
+    }
 }
 
 function notificationIcon(type) {
@@ -1028,6 +1055,26 @@ async function loadInbox() {
     renderInboxes();
 }
 
+/** Check if notifications were previously enabled but the FCM subscription
+ * was removed (dead token). If so, flag for re-enable prompt in the UI. */
+async function checkNotificationReEnable() {
+    if (!_profile?.phone) return;
+    const prefs = readPrefs();
+    if (!prefs.orderUpdates && !prefs.offers) return; // notifications not enabled
+    try {
+        const subsSnap = await get(outletRef('pushSubscriptions'));
+        const subs = subsSnap && subsSnap.exists() ? subsSnap.val() : null;
+        if (!subs || typeof subs !== 'object') {
+            _needsReEnable = true;
+            return;
+        }
+        const hasActiveSub = Object.entries(subs).some(([, sub]) =>
+            sub && sub.token && String(sub.phone || '') === _profile.phone
+        );
+        _needsReEnable = !hasActiveSub;
+    } catch (e) { /* ignore — will retry on next load */ }
+}
+
 /** Mark specific inbox items as read in RTDB (best-effort, never blocks UI). */
 async function markInboxRead(ids) {
     const updates = {};
@@ -1223,10 +1270,25 @@ function renderAccount() {
                 <input type="checkbox" id="acctUpdates" ${_prefs.orderUpdates && permission === 'granted' ? 'checked' : ''} ${permission === 'denied' ? 'disabled' : ''}>
             </label>
             <label class="account-toggle">
+                <span><strong>Loyalty &amp; rewards</strong><small>Tier-ups, points earned, reward redemptions.</small></span>
+                <input type="checkbox" id="acctLoyalty" ${_prefs.loyalty !== false && permission === 'granted' ? 'checked' : ''} ${permission === 'denied' ? 'disabled' : ''}>
+            </label>
+            <label class="account-toggle">
                 <span><strong>Offers &amp; new menu</strong><small>Occasional deals and new dishes.</small></span>
                 <input type="checkbox" id="acctOffers" ${_prefs.offers ? 'checked' : ''}>
             </label>
-            <div class="account-status">${permission === 'granted' ? 'Notifications are on for this device.' : permission === 'denied' ? 'Notifications are blocked in browser settings.' : 'Notifications are off for this device.'}</div>
+            <label class="account-toggle">
+                <span><strong>System announcements</strong><small>Outlet closures, maintenance, important notices.</small></span>
+                <input type="checkbox" id="acctSystem" ${_prefs.system !== false && permission === 'granted' ? 'checked' : ''} ${permission === 'denied' ? 'disabled' : ''}>
+            </label>
+            <div class="account-status">
+                ${_needsReEnable
+                    ? `<span style="color:#b91c1c;">Notification link expired — <button type="button" id="btnReEnable" style="background:none;border:none;color:var(--primary,#E84908);cursor:pointer;font-weight:700;padding:0;">re-enable</button></span>`
+                    : permission === 'granted' ? 'Notifications are on for this device.'
+                    : permission === 'denied' ? 'Notifications are blocked in browser settings.'
+                    : 'Notifications are off for this device.'
+                }
+            </div>
         </div>
         ${installAvailable ? `<button type="button" class="account-install" id="btnAcctInstall">${isIOS() ? 'How to install this app' : 'Install this app'}</button>` : ''}
         <button type="button" class="account-clear" id="btnAcctClear">Forget me on this device</button>
@@ -1341,6 +1403,16 @@ function renderAccount() {
         UI.showToast(e.target.checked ? 'Offers turned on.' : 'Offers turned off.', 'success');
     });
 
+    document.getElementById('acctLoyalty')?.addEventListener('change', (e) => {
+        setPrefs({ loyalty: e.target.checked });
+        UI.showToast(e.target.checked ? 'Loyalty notifications turned on.' : 'Loyalty notifications turned off.', 'success');
+    });
+
+    document.getElementById('acctSystem')?.addEventListener('change', (e) => {
+        setPrefs({ system: e.target.checked });
+        UI.showToast(e.target.checked ? 'System announcements turned on.' : 'System announcements turned off.', 'success');
+    });
+
     document.getElementById('acctUpdates')?.addEventListener('change', async (e) => {
         const cb = e.target;
         if (!cb.checked) {
@@ -1411,6 +1483,35 @@ function renderAccount() {
         renderPwaCards();
         UI.showToast('This device has been forgotten.', 'success');
     });
+    document.getElementById('btnReEnable')?.addEventListener('click', async () => {
+        if (!_profile?.phone) return;
+        const btn = document.getElementById('btnReEnable');
+        btn.disabled = true;
+        btn.textContent = 'Enabling…';
+        try {
+            const result = await subscribeToNotifications({
+                name: _profile.name,
+                phone: _profile.phone,
+                prefs: { ..._prefs, orderUpdates: true, offers: _prefs.offers },
+                appMode: _mode,
+            });
+            btn.disabled = false;
+            btn.textContent = 're-enable';
+            if (result.ok) {
+                _needsReEnable = false;
+                setPrefs({ orderUpdates: true });
+                UI.showToast('Notifications re-enabled.', 'success');
+                renderAccount();
+                renderPwaCards();
+            } else {
+                UI.showToast(result.error || 'Could not re-enable notifications.', 'error');
+            }
+        } catch (e) {
+            btn.disabled = false;
+            btn.textContent = 're-enable';
+            UI.showToast('Could not re-enable notifications.', 'error');
+        }
+    });
 }
 
 // ---------------------------------------------------------------
@@ -1435,6 +1536,7 @@ export function initCustomer({ mode = 'dine-in' } = {}) {
         });
         hydrateProfile();
         if (_profile?.name) UI.updateGreeting(_profile.name);
+        checkNotificationReEnable().catch(() => {});
     }
     return getProfile();
 }
@@ -1462,6 +1564,8 @@ async function loadCustomerData() {
         _ratings = {};
         _loyalty = null;
         _customerRank = null;
+        _loyaltyHistory = null;
+        _claimedCoupons = null;
         renderAccount();
         return;
     }
@@ -1479,6 +1583,8 @@ async function loadCustomerData() {
         await loadLoyaltyConfig();
         await loadCustomerLoyalty();
         await computeCustomerRank();
+        await loadLoyaltyHistory();
+        await loadClaimedCoupons();
         const [oSnap, rSnap] = await Promise.all([
             get(outletRef(`customers/${_profile.phone}/orders`)),
             get(outletRef(`customers/${_profile.phone}/ratings`))
@@ -1540,6 +1646,141 @@ async function loadCustomerLoyalty() {
         _loyalty = snap && snap.exists() ? snap.val() : null;
     } catch (e) {
         _loyalty = null;
+    }
+    // Points-earned toast: compare current lifetime points with the last
+    // stored value. If they increased, the customer just earned points on a
+    // delivered/served order. Toast once per increase.
+    if (_loyalty && _profile?.phone) {
+        const lifetime = Number(_loyalty.lifetimePoints || 0);
+        const lastKey = LOYALTY_LAST_POINTS_KEY + '_' + _profile.phone;
+        try {
+            const last = Number(localStorage.getItem(lastKey) || 0);
+            if (lifetime > last) {
+                UI.showToast(`You earned ${lifetime - last} points! 🎁`, 'success');
+            }
+            localStorage.setItem(lastKey, String(lifetime));
+        } catch (e) { /* storage unavailable — skip toast tracking */ }
+    }
+}
+
+// Load points history (accruals + clawbacks) for the loyalty history panel.
+// Reads the outlet-level accruals/clawbacks (keyed by orderId, written by the
+// bot and the cloud order finalizer) filtered to this customer's phone with a
+// device-bound query: rules require customers/{phone}/devices/{auth.uid} to
+// exist, so a stranger's phone sees nothing and an unregistered device gets
+// an empty panel.
+async function loadLoyaltyHistory() {
+    if (!hasIdentity()) { _loyaltyHistory = null; return; }
+    try {
+        const phone = _profile.phone;
+        const [aSnap, cSnap] = await Promise.all([
+            get(query(outletRef('loyalty/accruals'), orderByChild('phone'), equalTo(phone))),
+            get(query(outletRef('loyalty/clawbacks'), orderByChild('phone'), equalTo(phone))),
+        ]);
+        const accrualsRaw = aSnap.val() || {};
+        const clawbacksRaw = cSnap.val() || {};
+        _loyaltyHistory = {
+            accruals: Object.entries(accrualsRaw)
+                .map(([id, a]) => (a ? { id, ...a, type: 'earn' } : null))
+                .filter(Boolean)
+                .sort((a, b) => (Number(b.earnedAt || 0) || 0) - (Number(a.earnedAt || 0) || 0)),
+            clawbacks: Object.entries(clawbacksRaw)
+                .map(([id, c]) => (c ? { id, ...c, type: 'clawback' } : null))
+                .filter(Boolean)
+                .sort((a, b) => (Number(b.clawedAt || 0) || 0) - (Number(a.clawedAt || 0) || 0))
+        };
+    } catch (e) {
+        _loyaltyHistory = { accruals: [], clawbacks: [] };
+    }
+}
+
+// Load claimed coupons for this customer. Device-bound read.
+// Returns a Set of coupon IDs this customer has already claimed.
+async function loadClaimedCoupons() {
+    if (!hasIdentity()) { _claimedCoupons = null; return; }
+    try {
+        const snap = await get(outletRef(`customers/${_profile.phone}/claimedCoupons`));
+        const data = snap && snap.exists() && snap.val() || {};
+        _claimedCoupons = Object.keys(data).filter(k => data[k] === true);
+    } catch (e) {
+        _claimedCoupons = null;
+    }
+}
+
+// Claim a coupon: write to customers/{phone}/claimedCoupons/{id} with claimedAt.
+// Enforces per-customer limit (discounts/{id}/perCustomerLimit) by reading
+// the current usage count from customers/{phone}/discountUsage/{id}.
+export async function claimCoupon(couponId) {
+    if (!hasIdentity()) return { ok: false, error: 'Please save your mobile number first.' };
+    if (!_claimedCoupons) await loadClaimedCoupons();
+    if (_claimedCoupons && _claimedCoupons.includes(couponId)) {
+        return { ok: false, error: 'You already claimed this coupon.' };
+    }
+    try {
+        // Read the discount to check per-customer limit
+        const dSnap = await get(outletRef(`discounts/${couponId}`));
+        const d = dSnap && dSnap.exists() ? dSnap.val() : null;
+        if (!d || d.enabled === false || d.type !== 'coupon') {
+            return { ok: false, error: 'Coupon not found.' };
+        }
+        if (couponStatus(d, Date.now()) !== 'valid') {
+            return { ok: false, error: 'Coupon is not available right now.' };
+        }
+        // Per-customer limit check
+        const perCustomerLimit = Number(d.perCustomerLimit || 0);
+        if (perCustomerLimit > 0) {
+            const uSnap = await get(outletRef(`customers/${_profile.phone}/discountUsage/${couponId}`));
+            const used = Number(uSnap && uSnap.exists() ? uSnap.val() : 0);
+            if (used >= perCustomerLimit) {
+                return { ok: false, error: 'You have already claimed this coupon the maximum number of times.' };
+            }
+        }
+        // Write the claim
+        await set(outletRef(`customers/${_profile.phone}/claimedCoupons/${couponId}`), {
+            claimedAt: Date.now(),
+            outlet: OUTLET,
+            business: BUSINESS_ID
+        });
+        // Refresh claimed state
+        if (_claimedCoupons) _claimedCoupons.push(couponId);
+        return { ok: true };
+    } catch (e) {
+        return { ok: false, error: 'Could not claim coupon. Try again.' };
+    }
+}
+
+// Check if a coupon is already claimed by this customer.
+export function isCouponClaimed(couponId) {
+    if (!_claimedCoupons) return false;
+    return _claimedCoupons.includes(couponId);
+}
+
+// Load claimed coupons with their full discount details for checkout.
+// Reads claimedCoupons/{id} then fetches each discount from discounts/{id}.
+export async function loadClaimedCouponsWithDetails(phone) {
+    const p = normalizePhone(phone);
+    if (!p || !_claimedCoupons || _claimedCoupons.length === 0) return [];
+    try {
+        const claimedIds = _claimedCoupons;
+        const details = [];
+        for (const id of claimedIds) {
+            const dSnap = await get(outletRef(`discounts/${id}`));
+            const d = dSnap && dSnap.exists() ? dSnap.val() : null;
+            if (d && d.type === 'coupon' && d.couponCode) {
+                details.push({
+                    id,
+                    couponCode: d.couponCode,
+                    name: d.name || d.couponCode,
+                    amount: Number(d.value || 0),
+                    mode: d.mode,
+                    maxCap: d.maxCap || null,
+                    discountId: d.id
+                });
+            }
+        }
+        return details;
+    } catch (e) {
+        return [];
     }
 }
 
@@ -1889,6 +2130,9 @@ function renderLoyaltyStrip() {
     const disp = tierDisplay(tier);
     const next = pointsToNextTier();
     const hasIdentity = !!_profile?.phone;
+    const lifetime = _loyalty ? Number(_loyalty.lifetimePoints || 0) : 0;
+    const spent = _loyalty ? Number(_loyalty.pointsSpent || 0) : 0;
+    const spendable = stats.points; // lifetime - spent, lapsed-aware
 
     return `
     <div class="loyalty-strip">
@@ -1896,7 +2140,8 @@ function renderLoyaltyStrip() {
             <span class="tier-badge" style="color:${disp.color};border-color:${disp.color}">
                 ${disp.icon} ${disp.label}
             </span>
-            <span class="tier-points">${stats.points} points</span>
+            <span class="tier-points"><span class="pts-spendable">${spendable}</span> <span class="pts-label">spendable</span><span class="pts-separator">·</span><span class="pts-lifetime">${lifetime}</span> <span class="pts-label">lifetime</span></span>
+            ${spent > 0 ? `<span class="pts-spent" title="Points redeemed on past orders">−${spent} redeemed</span>` : ''}
         </div>
         <div class="loyalty-progress">
             <div class="progress-label">${disp.label}${next.reached ? ' — Max tier' : ' → ' + tierDisplay(next.reached ? tier : nextTierName(tier)).label}</div>
@@ -1951,6 +2196,35 @@ function renderRewards() {
     <div class="account-section">
         <div class="account-section-head">Rewards</div>
         <div class="rewards-grid">${cards}</div>
+    </div>`;
+}
+
+// Points history panel: earn rows (accruals) and clawback rows.
+function renderLoyaltyHistoryPanel() {
+    if (!hasIdentity()) return '';
+    const h = _loyaltyHistory || { accruals: [], clawbacks: [] };
+    const all = [...h.accruals, ...h.clawbacks]
+        .sort((a, b) => (Number(b.earnedAt || b.clawedAt || 0) || 0) - (Number(a.earnedAt || a.clawedAt || 0) || 0));
+    if (all.length === 0) return '';
+    const rows = all.map(item => {
+        const when = item.earnedAt || item.clawedAt;
+        const isEarn = item.type === 'earn';
+        const cls = isEarn ? 'history-earn' : 'history-clawback';
+        const sign = isEarn ? '+' : '−';
+        const label = isEarn
+            ? `Points earned — Order ${esc(item.orderId || '')}`
+            : `Points reversed — ${esc(item.reason || 'order cancelled')}`;
+        return `
+        <div class="history-row ${cls}">
+            <span class="history-when">${whenText(when)}</span>
+            <span class="history-label">${esc(label)}</span>
+            <span class="history-pts ${isEarn ? 'history-pts-earn' : 'history-pts-clawback'}">${sign}${Number(item.pointsEarned || item.pointsRemoved || 0)} pts</span>
+        </div>`;
+    }).join('');
+    return `
+    <div class="account-section">
+        <div class="account-section-head">Points History</div>
+        <div class="history-list">${rows}</div>
     </div>`;
 }
 
@@ -2013,7 +2287,7 @@ function renderLoyaltyPanel() {
     if (!hasIdentity()) {
         return `<div class="account-empty">Save your mobile number to see order history, loyalty points and ratings for this kitchen.</div>`;
     }
-    return renderLoyaltyStrip() + renderRankings() + renderRewards() + `
+    return renderLoyaltyStrip() + renderRankings() + renderRewards() + renderLoyaltyHistoryPanel() + `
     <div class="account-stats">
         <div class="stat"><div class="stat-value">${UI.fmtMoney(stats.totalSpent)}</div><div class="stat-label">Total spent</div></div>
         <div class="stat"><div class="stat-value">${stats.orders}</div><div class="stat-label">Orders</div></div>
@@ -2235,39 +2509,50 @@ async function renderActiveOffers() {
 
     const cards = offers.map(o => {
         const isApplied = o.couponCode === appliedCode;
+        const isClaimed = _claimedCoupons && _claimedCoupons.includes(o.id);
         const codeEsc = esc(o.couponCode);
         const titleEsc = esc(o.name || o.couponCode);
         const subtitleEsc = esc(o.subtitle || '');
         const descEsc = esc(o.description || o.desc || '');
         const validEsc = esc(o.valid || '');
 
+        // Per-customer limit info
+        const perCustomerLimit = Number(o.perCustomerLimit || 0);
+        const usageSnap = null; // read lazily on claim attempt
+        let limitText = '';
+        if (perCustomerLimit > 0) {
+            limitText = `Limit ${perCustomerLimit} per customer`;
+        }
+
         let actionsHtml;
         if (isApplied) {
             actionsHtml = `<button type="button" class="promo-btn-remove" data-code="${codeEsc}" aria-label="Remove ${codeEsc}">Remove</button>`;
+        } else if (isClaimed) {
+            actionsHtml = `<button type="button" class="promo-btn-claimed" disabled>Claimed</button>`;
         } else {
-            actionsHtml = `<button type="button" class="promo-btn-copy" data-code="${codeEsc}">Copy Code</button><button type="button" class="promo-btn-apply" data-code="${codeEsc}">Apply</button>`;
+            actionsHtml = `<button type="button" class="promo-btn-copy" data-code="${codeEsc}">Copy Code</button><button type="button" class="promo-btn-claim" data-id="${esc(o.id)}" data-code="${codeEsc}">Claim</button>`;
         }
 
         const badgeHtml = isApplied
             ? `<span class="promo-card-badge applied">${codeEsc}</span><span class="promo-card-badge applied">Applied</span>`
+            : isClaimed
+            ? `<span class="promo-card-badge claimed">${codeEsc}</span><span class="promo-card-badge claimed">Claimed</span>`
             : `<span class="promo-card-badge promo-card-badge-${o.variant || 'generic'}">${codeEsc}</span>`;
         const urgencyHtml = o.daysLeft && o.daysLeft <= 7
             ? `<span class="promo-card-urgency">${o.daysLeft} days left</span>`
             : '';
 
-        // Value in rupees: points * redeemValuePaisePerPoint / 100. Sample offers
-        // carry no cost, and a printed "₹0.00" reads as a broken price — so the
-        // amount renders only when there really is one.
+        // Value in rupees: points * redeemValuePaisePerPoint / 100.
         const redeemValuePaise = redeemValuePaisePerPoint();
         const valueRs = o.cost ? (o.cost * redeemValuePaise / 100).toFixed(2) : '';
 
-        return `<div class="promo-card ${isApplied ? 'promo-card--applied' : ''}" role="button" tabindex="0" aria-label="${titleEsc}, ${descEsc}">
+        return `<div class="promo-card ${isApplied ? 'promo-card--applied' : ''} ${isClaimed ? 'promo-card--claimed' : ''}" role="button" tabindex="0" aria-label="${titleEsc}, ${descEsc}">
             <span class="promo-card-icon">${esc(o.emoji || '🎁')}</span>
             <div class="promo-card-body">
                 <div class="promo-card-top">${badgeHtml}</div>
                 <div class="promo-card-title">${titleEsc}</div>
                 <div class="promo-card-sub">${subtitleEsc}${valueRs ? ` <span class="promo-card-value">₹${valueRs}</span>` : ''}</div>
-                <div class="promo-card-terms">${descEsc} · ${validEsc}${urgencyHtml}</div>
+                <div class="promo-card-terms">${descEsc} · ${validEsc}${urgencyHtml}${limitText ? ` · ${limitText}` : ''}</div>
             </div>
             <div class="promo-card-actions">${actionsHtml}</div>
         </div>`;
@@ -2351,6 +2636,32 @@ async function renderActiveOffers() {
                 } catch { /* ignore */ }
                 UI.showToast(`Code "${code}" removed`, 'success');
                 renderActiveOffers();
+            } finally {
+                btn.classList.remove('loading');
+                btn.disabled = false;
+            }
+        });
+    });
+
+    grid.querySelectorAll('.promo-btn-claim').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const couponId = btn.dataset.id;
+            const code = btn.dataset.code;
+            btn.classList.add('loading');
+            btn.disabled = true;
+            try {
+                const res = await claimCoupon(couponId);
+                if (!res.ok) {
+                    UI.showToast(res.error, 'error');
+                    return;
+                }
+                // Refresh the offers list to show claimed state
+                _offersCache = null; // force refetch
+                UI.showToast(`Coupon "${code}" claimed. Use it at checkout.`, 'success');
+                renderActiveOffers();
+            } catch (err) {
+                UI.showToast('Could not claim coupon. Try again.', 'error');
             } finally {
                 btn.classList.remove('loading');
                 btn.disabled = false;

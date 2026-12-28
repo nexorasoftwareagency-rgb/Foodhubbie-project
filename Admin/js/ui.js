@@ -468,9 +468,17 @@ export const switchTab = async (tabId, skipHistory = false) => {
     });
 
     const target = document.getElementById(`tab-${tabId}`);
+    const wasAlreadyVisible = !!(target && !target.classList.contains('hidden'));
     console.log(`[SWITCH] target=${!!target}, id=tab-${tabId}`);
     if (target) {
         target.classList.remove('hidden');
+        // Prompt 13: fade the newly revealed pane in (skip when re-selecting the
+        // already-visible tab, and when the user wants reduced motion — the
+        // CSS has no animation then, so this is just a class add/remove).
+        if (!wasAlreadyVisible) {
+            target.classList.add('fade-in');
+            setTimeout(() => target.classList.remove('fade-in'), 150);
+        }
         const _targetDisplay = getComputedStyle(target).display;
         const _targetHeight = target.offsetHeight;
         console.log(`[SWITCH] removed hidden, classes="${target.className}", display=${_targetDisplay}, height=${_targetHeight}`);

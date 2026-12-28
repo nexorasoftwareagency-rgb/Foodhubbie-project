@@ -24,7 +24,7 @@
  */
 
 import { Outlet, query, orderByChild, limitToLast, onValue, get, update, push, set, serverTimestamp } from '../firebase.js';
-import { escapeHtml } from '../utils.js';
+import { debounce, escapeHtml } from '../utils.js';
 import { showToast, showConfirm } from '../ui-utils.js';
 import { loadLucide } from '../ui.js';
 import { blockedContacts, chatLabels, chatState, normalizePhone, ensureSubscriptions } from '../chat-contacts.js';
@@ -40,6 +40,7 @@ let _chatData = {};              // customerId -> { meta, messages: {id: msg} } 
 let _selectedCustomerId = null;
 let _renderedThreadId = null;
 let _searchTerm = '';
+let _lastSearchTerm = ''; // guard: don't re-render when the debounced term is unchanged
 let _filter = 'all';             // 'all' | 'unread' | 'archived'
 let _labelFilter = null;         // label id, or null for no label filter
 let _wired = false;
@@ -632,10 +633,16 @@ function _wire() {
 
     const searchEl = document.getElementById('chatSearch');
     if (searchEl) {
-        searchEl.addEventListener('input', () => {
-            _searchTerm = searchEl.value;
+        // Debounced + guarded: rapid keystrokes collapse to one render, and a
+        // debounced fire that didn't change the term is a no-op.
+        const onSearch = debounce(() => {
+            const term = searchEl.value;
+            if (term === _lastSearchTerm) return;
+            _searchTerm = term;
+            _lastSearchTerm = term;
             _renderThreadList();
-        });
+        }, 200);
+        searchEl.addEventListener('input', onSearch);
     }
 
     // Filter tabs (All / Unread / Archived)
@@ -863,7 +870,7 @@ function _renderQR(pair) {
     const statusEl = document.getElementById('wa-pair-status');
     if (!container) return;
     if (pair?.qr) {
-        container.innerHTML = `<img src="${pair.qr}" alt="WhatsApp QR Code" style="width:200px;height:200px;border-radius:12px" />`;
+        container.innerHTML = `<img src="${pair.qr}" alt="WhatsApp QR Code" loading="lazy" style="width:200px;height:200px;border-radius:12px" />`;
         if (statusEl) statusEl.textContent = 'Scan this QR code with your phone';
     } else {
         container.innerHTML = `<div style="width:200px;height:200px;background:#fff;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#666;font-size:13px">Waiting for QR…</div>`;

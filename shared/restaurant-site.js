@@ -296,6 +296,37 @@ footer a{color:var(--muted)}
 }
 `;
 
+export const RESTAURANT_WEBSITE_CSS = `
+
+/* The dynamic outlet website is a restaurant-first storefront. */
+.restaurant-website{--ink:#163629;--muted:#456154;--surface:#f3f7ef;--line:#cddad1;--accent:#a33b13;--accent-strong:#9c3610;--bg:#fffefa}
+.restaurant-website .head{position:static;background:#fffefa;border-bottom:1px solid var(--line)}
+.restaurant-website .head .wrap{min-height:58px}
+.restaurant-website .wordmark{font-weight:800;overflow-wrap:anywhere}
+.restaurant-website .hero{background:#173e32;color:#fffdf5;padding:clamp(1.35rem,4vw,3.5rem) 0}
+.restaurant-website .hero-grid{display:block}
+.restaurant-about{white-space:pre-line;overflow-wrap:anywhere}
+.restaurant-website .hero h1{font-size:clamp(2.4rem,7vw,4.75rem);max-width:20ch;overflow-wrap:anywhere}
+.restaurant-website .hero .lead,.restaurant-website .hero-outlet{color:#e1eddf}
+.restaurant-website .hero-ctas{gap:8px;margin-top:19px}
+.restaurant-website .hero-ctas .btn{min-height:44px;padding:9px 14px}
+.restaurant-website .hero-ctas .btn:not(.ghost){background:#a83d16}
+.restaurant-website .hero-ctas .btn:not(.ghost):hover{background:#8b2f0d}
+.restaurant-website .hero-ctas .btn.ghost{color:#fffefa;box-shadow:inset 0 0 0 1px #b6c8b9}
+.restaurant-website .hero-ctas a:focus-visible{outline-color:#ffb992}
+.restaurant-website .hero-facts{margin-top:16px;color:#deecde}
+.restaurant-website .hero-facts b{color:#fffefa}
+.restaurant-website .dish{border:1px solid var(--line)}
+.restaurant-website .order{background:#173e32}
+.restaurant-website .section{padding:clamp(1.7rem,4vw,3.5rem) 0}
+.restaurant-website .menu-group{margin-top:22px}
+.restaurant-website .facts{margin-top:20px}
+@media(max-width:430px){
+  .restaurant-website .hero-ctas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .restaurant-website .hero-ctas .btn{font-size:.92rem}
+}
+`;
+
 /* ----------------------------------------------------------------- render */
 
 /**
@@ -336,7 +367,7 @@ function dishCard(d) {
  * @param {Array}  menu   buildMenu() output
  * @param {string} canonicalSlug the canonical path segment
  */
-export function renderPage(entry, store, menu, canonicalSlug) {
+export function renderPage(entry, store, catalog, canonicalSlug, options = {}) {
     const s = store || {};
     const storeName = String(s.storeName || '').trim() || entry.name;
     const entityName = String(s.entityName || '').trim();
@@ -352,10 +383,17 @@ export function renderPage(entry, store, menu, canonicalSlug) {
     const facebook = safeUrl(s.facebook);
     const instagram = safeUrl(s.instagram);
     const reviewUrl = safeUrl(s.googleReviewLink) || safeUrl(s.reviewUrl);
-    const wa = waDigits(s.whatsappNumber);
-    const canonical = `${SITE_ORIGIN}/${canonicalSlug}`;
+    const website = options.restaurantWebsite === true;
+    const about = website && typeof s.websiteAbout === 'string' ? s.websiteAbout.trim().slice(0, 800) : '';
+    const showMenu = !website || s.websiteShowMenu !== false;
+    const menu = showMenu ? catalog : [];
+    const contact = waDigits(s.whatsappNumber);
+    const wa = !website || /^\d{10,15}$/.test(contact) ? contact : '';
+    const canonical = options.canonicalUrl || `${SITE_ORIGIN}/${canonicalSlug}`;
     const orderApp = appLink(entry.bid, entry.oid);
-    const mapsUrl = lat && lng ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}` : '';
+    const mapQuery = (lat && lng && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) &&
+        Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180) ? `${lat},${lng}` : website ? address : '';
+    const mapsUrl = mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : '';
     const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${storeName}, I would like to place an order.`)}` : '';
 
     const heroImage = menu.flatMap((g) => g.dishes).find((d) => d.image)?.image || '';
@@ -418,6 +456,7 @@ export function renderPage(entry, store, menu, canonicalSlug) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="fh:generated" content="outlet-site">
+${options.privatePreview ? '<meta name="robots" content="noindex,nofollow">' : ''}
 <title>${esc(storeName)} — ${esc(entry.name)} | Menu, Hours & Order on WhatsApp</title>
 <meta name="description" content="${esc(description || `${storeName} menu, hours and ordering on WhatsApp.`)}">
 <link rel="canonical" href="${esc(canonical)}">
@@ -431,18 +470,18 @@ ${heroImage ? `<meta property="og:image" content="${esc(heroImage)}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style>${PAGE_CSS}</style>
+<style>${PAGE_CSS}${website ? RESTAURANT_WEBSITE_CSS : ''}</style>
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 </head>
-<body>
+<body${website ? ' class="restaurant-website"' : ''}>
 
 <header class="head">
   <div class="wrap">
     <a class="wordmark" href="${esc(canonical)}">${esc(storeName)}</a>
     <nav aria-label="Page">
-      <a class="head-link" href="#menu">Menu</a>
+      ${showMenu ? '<a class="head-link" href="#menu">Menu</a>' : ''}
       <a class="head-link" href="#visit">Visit us</a>
-      ${waUrl ? `<a class="btn" href="${esc(waUrl)}" target="_blank" rel="noopener">Order on WhatsApp</a>` : ''}
+      ${!website && waUrl ? `<a class="btn" href="${esc(waUrl)}" target="_blank" rel="noopener">Order on WhatsApp</a>` : ''}
     </nav>
   </div>
 </header>
@@ -454,10 +493,15 @@ ${heroImage ? `<meta property="og:image" content="${esc(heroImage)}">` : ''}
         <div>
           <h1>${esc(storeName)}</h1>
           ${entry.name && entry.name !== storeName ? `<p class="hero-outlet">${esc(entry.name)}</p>` : ''}
-          <p class="lead">${esc(tagline || (cuisines.length ? `Fresh ${cuisines.join(', ').toLowerCase()} served daily.` : 'Order your favourite dishes on WhatsApp.'))}</p>
+          <p class="lead">${esc(tagline || (website ? 'Explore our menu or plan your visit.' : (cuisines.length ? `Fresh ${cuisines.join(', ').toLowerCase()} served daily.` : 'Order your favourite dishes on WhatsApp.')))}</p>
           <div class="hero-ctas">
-            ${waUrl ? `<a class="btn" href="${esc(waUrl)}" target="_blank" rel="noopener">Order on WhatsApp</a>` : ''}
-            ${orderApp ? `<a class="btn ghost" href="${esc(orderApp)}">Open the ordering app</a>` : ''}
+            ${website ? `
+              ${orderApp ? `<a class="btn" href="${esc(orderApp)}">Order online</a>` : ''}
+              ${mapsUrl ? `<a class="btn ghost" href="${esc(mapsUrl)}" target="_blank" rel="noopener">Directions</a>` : ''}
+              ${wa ? `<a class="btn ghost" href="tel:+${esc(wa)}">Call</a>` : ''}
+              ${waUrl ? `<a class="btn ghost" href="${esc(waUrl)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}` : `
+              ${waUrl ? `<a class="btn" href="${esc(waUrl)}" target="_blank" rel="noopener">Order on WhatsApp</a>` : ''}
+              ${orderApp ? `<a class="btn ghost" href="${esc(orderApp)}">Open the ordering app</a>` : ''}`}
           </div>
           <div class="hero-facts">
             ${address ? `<span><b>Where:</b> ${esc(address)}</span>` : ''}
@@ -465,7 +509,7 @@ ${heroImage ? `<meta property="og:image" content="${esc(heroImage)}">` : ''}
             ${wa ? `<span><b>Call:</b> +${esc(wa)}</span>` : ''}
           </div>
         </div>
-        ${heroImage ? `<div class="hero-media media" role="img" aria-label="${esc(storeName)}">${mediaLayer(heroImage, storeName)}</div>` : ''}
+        ${!website && heroImage ? `<div class="hero-media media" role="img" aria-label="${esc(storeName)}">${mediaLayer(heroImage, storeName)}</div>` : ''}
       </div>
     </div>
   </section>
@@ -473,27 +517,29 @@ ${heroImage ? `<meta property="og:image" content="${esc(heroImage)}">` : ''}
   <section class="section surface" id="visit">
     <div class="wrap">
       <h2>Visit ${esc(storeName)}</h2>
-      <p class="section-lead">${esc(entityName ? `Run by ${entityName}. ` : '')}${esc(address || 'Call us for the exact location.')}</p>
+      <p class="section-lead">${esc(entityName ? `Run by ${entityName}. ` : '')}${esc(address || (website ? 'Address not yet listed.' : 'Call us for the exact location.'))}</p>
       ${facts.length ? `<dl class="facts">${facts.join('')}</dl>` : ''}
       ${socialLinks.length ? `<div class="links">${socialLinks.join('')}</div>` : ''}
     </div>
   </section>
 
-  <section class="section" id="menu">
+  ${about ? '<section class="section"><div class="wrap"><h2>About us</h2><p class="restaurant-about">' + esc(about) + '</p></div></section>' : ''}
+
+  ${showMenu ? `<section class="section" id="menu">
     <div class="wrap">
       <h2>Our menu</h2>
-      <p class="section-lead">Prices include the sizes we offer. Order on WhatsApp or through the app and we will confirm the bill before delivery.</p>
-      ${menuHtml}
+      <p class="section-lead">${website ? 'Browse the dishes currently on our menu.' : 'Prices include the sizes we offer. Order on WhatsApp or through the app and we will confirm the bill before delivery.'}</p>
+      ${website && !menu.length ? '<p>The menu is being updated.</p>' : menuHtml}
     </div>
-  </section>
+  </section>` : ''}
 
   <section class="section order">
     <div class="wrap">
-      <h2>Order ${esc(storeName)} on WhatsApp</h2>
-      <p>Send us your order on WhatsApp and the kitchen will start on it. Prefer the app? The ordering app shows live prices and lets you track the order.</p>
+      <h2>${website ? 'Order online' : `Order ${esc(storeName)} on WhatsApp`}</h2>
+      <p>${website ? 'Open our ordering menu to see the available options.' : 'Send us your order on WhatsApp and the kitchen will start on it. Prefer the app? The ordering app shows live prices and lets you track the order.'}</p>
       <div class="ctas">
         ${waUrl ? `<a class="btn" href="${esc(waUrl)}" target="_blank" rel="noopener">Order on WhatsApp</a>` : ''}
-        ${orderApp ? `<a class="btn ghost" href="${esc(orderApp)}">Open the ordering app</a>` : ''}
+        ${orderApp ? `<a class="btn ghost" href="${esc(orderApp)}">${website ? 'Open ordering menu' : 'Open the ordering app'}</a>` : ''}
       </div>
     </div>
   </section>

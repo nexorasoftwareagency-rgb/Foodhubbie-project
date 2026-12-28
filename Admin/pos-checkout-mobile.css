@@ -1,0 +1,44 @@
+/* Mobile POS checkout only. The existing method + submit actions stay intact. */
+@media (max-width: 1024px) {
+    #tab-walkin .walkin-cart .walkin-pay-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    #tab-walkin .walkin-cart .walkin-pay-row > .walkin-pay-btn {
+        min-width: 0 !important;
+        min-height: 48px !important;
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    #tab-walkin .walkin-cart .flex-row:has(> #walkinCustName) {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+    }
+
+    #tab-walkin .walkin-cart #walkinCustName,
+    #tab-walkin .walkin-cart #walkinTableNo,
+    #tab-walkin .walkin-cart #btnAssignNextTable {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 44px !important;
+        margin: 0 !important;
+    }
+
+    #tab-walkin .walkin-cart #walkinCustName,
+    #tab-walkin .walkin-cart #tableNoBadge {
+        grid-column: 1 / -1;
+    }
+
+    #tab-walkin .walkin-cart #tableNoBadge {
+        margin: 0 !important;
+        overflow-wrap: anywhere;
+    }
+
+    #tab-walkin .walkin-cart #tableNoBadge:empty {
+        display: none;
+    }
+}

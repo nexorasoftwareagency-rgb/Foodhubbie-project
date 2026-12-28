@@ -879,7 +879,7 @@ function _renderComboOffers() {
         return `
         <div class="combo-card" data-combo-id="${c.id}" tabindex="0" role="button" aria-label="${esc(c.name)} - ${d.disc} - ${UI.fmtMoney(d.comboPrice)}">
             <div class="combo-card-img">
-                <div class="combo-img-frame">${c.image && /^(https?:|data:image\/)/.test(c.image) ? `<img src="${esc(c.image)}" alt="${esc(c.name)}">` : `<div class="combo-placeholder">🏷️</div>`}</div>
+                <div class="combo-img-frame">${c.image && /^(https?:|data:image\/)/.test(c.image) ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" width="92" height="92">` : `<div class="combo-placeholder">🏷️</div>`}</div>
                 <div class="combo-img-scrim"></div>
                 <span class="${_comboVegMark(c)}" aria-label="${_comboVegMark(c) === 'combo-veg' ? 'Veg' : 'Non-Veg'}"></span>
                 <button class="combo-fab" data-action="addCombo" data-id="${c.id}" aria-label="Add ${esc(c.name)} to cart">ADD</button>

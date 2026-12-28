@@ -1082,7 +1082,7 @@ export function loadCombos() {
             <div class="browser-dish-card combo-card" data-combo-id="${c.id}">
                 <div class="browser-dish-select"><input type="checkbox" class="combo-row-select" data-id="${c.id}"></div>
                 <div class="browser-dish-img">
-                    <img src="${escapeHtml(c.image || 'https://placehold.co/200/orange/white?text=Combo')}" alt="${escapeHtml(c.name || 'Combo')}">
+                    <img src="${escapeHtml(c.image || 'https://placehold.co/200/orange/white?text=Combo')}" alt="${escapeHtml(c.name || 'Combo')}" loading="lazy" width="200" height="200">
                     <div class="browser-dish-stock ${statusClass}">${statusLabel}</div>
                     ${disc ? `<div class="combo-disc-chip">${escapeHtml(disc)}</div>` : ''}
                 </div>

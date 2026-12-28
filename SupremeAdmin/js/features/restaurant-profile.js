@@ -178,6 +178,7 @@ function renderProfile(bid, oid, biz, outlet) {
         <strong style="display:block"><svg data-lucide="store" style="width:14px;height:14px;vertical-align:-2px"></svg> Business &amp; store details</strong>
         ${readOnly ? '' : `<button class="btn btn-ghost btn-sm" data-action="${detailEdit ? 'cancel-detail-edit' : 'edit-detail'}">${detailEdit ? 'Cancel' : 'Edit'}</button>`}
       </div>
+      <p><a href="#restaurant-site/${encodeURIComponent(bid)}/${encodeURIComponent(oid)}" class="btn btn-ghost btn-sm">Restaurant website</a></p>
       ${detailEdit ? renderDetailForm(detailEdit) : renderDetailView(bid, oid, biz, outlet)}
     </div>
 

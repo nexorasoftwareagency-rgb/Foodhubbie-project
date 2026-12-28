@@ -1,5 +1,5 @@
 import { Outlet, db, ref, get, push, set } from '../firebase.js';
-import { showToast, escapeHtml } from '../utils.js';
+import { showToast, escapeHtml, debounce } from '../utils.js';
 import { showConfirm } from '../ui-utils.js';
 import { slugify } from '../../shared/menu-bank.js';
 
@@ -8,6 +8,7 @@ const BANK = (path) => ref(db, `menuBank/${path}`);
 let _categories = [];
 let _dishes = [];
 let _cart = new Map(); // bank dish key -> bank dish
+let _lastMenuBankSearch = ''; // guard: skip re-render when debounced term is unchanged
 
 export function openMenuBankBrowser() {
     const overlay = document.createElement('div');
@@ -51,7 +52,7 @@ export function openMenuBankBrowser() {
             const price = d.sizes ? Math.min(...Object.values(d.sizes)) : d.price;
             return `
                 <div class="menubank-card">
-                    <img src="${escapeHtml(d.image || 'https://placehold.co/100')}" alt="">
+                    <img src="${escapeHtml(d.image || 'https://placehold.co/100')}" alt="" loading="lazy" width="100" height="100">
                     <div class="menubank-card-body">
                         <div class="menubank-card-name">${escapeHtml(d.name)}</div>
                         <div class="menubank-card-sub">${escapeHtml(d.category || 'Other')}${sizeHints ? ' · ' + escapeHtml(sizeHints) : ''}</div>
@@ -103,7 +104,12 @@ export function openMenuBankBrowser() {
         refresh();
     });
 
-    searchEl.addEventListener('input', refresh);
+    searchEl.addEventListener('input', debounce(() => {
+        const term = searchEl.value.trim().toLowerCase();
+        if (term === _lastMenuBankSearch) return;
+        _lastMenuBankSearch = term;
+        refresh();
+    }, 200));
 
     overlay.querySelector('.btn-cancel').onclick = () => close();
     overlay.querySelector('.btn-close-bank').onclick = () => close();
@@ -140,7 +146,7 @@ function showCart(overlay) {
     }
     list.innerHTML = [..._cart.values()].map(d => `
         <div class="menubank-card">
-            <img src="${escapeHtml(d.image || 'https://placehold.co/100')}" alt="">
+            <img src="${escapeHtml(d.image || 'https://placehold.co/100')}" alt="" loading="lazy" width="52" height="52">
             <div class="menubank-card-body">
                 <div class="menubank-card-name">${escapeHtml(d.name)}</div>
                 <div class="menubank-card-sub">${escapeHtml(d.category || 'Other')}</div>

@@ -99,6 +99,7 @@ const FILES = [
     // Batch 23t: the restaurant site page renderer — pure, so it can be
     // node-tested without a build and can never drift from the source of truth.
     'shared/restaurant-site.js',
+    'shared/restaurant-publication.js',
 ];
 
 // Module-type markers. `functions/package.json` has no "type", so a .js file is

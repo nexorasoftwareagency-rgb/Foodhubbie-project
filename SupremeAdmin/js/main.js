@@ -33,6 +33,10 @@ async function mod(path) {
 const routes = [
   { test: (h) => h === '' || h === 'restaurants', dashboard: 'restaurant', load: () => mod('/js/features/restaurant-list.js').then((m) => m.render()) },
   { test: (h) => h === 'restaurants/onboard', dashboard: 'restaurant', load: () => mod('/js/features/restaurant-onboarding.js').then((m) => m.render()) },
+  { test: (h) => h.startsWith('restaurant-site/'), dashboard: 'restaurant', load: (h) => {
+      const [, bid, oid] = h.split('/');
+      return mod('/js/features/restaurant-website.js').then((m) => m.render(bid, oid));
+    } },
   { test: (h) => h.startsWith('profile/'), dashboard: 'restaurant', load: (h) => {
       const [, bid, oid, tab] = h.split('/');
       return mod('/js/features/restaurant-profile.js').then((m) => m.render(bid, oid, tab));
@@ -46,6 +50,7 @@ const routes = [
   { test: (h) => h === 'notifications', dashboard: 'restaurant', load: () => mod('/js/features/notifications.js').then((m) => m.render()) },
   { test: (h) => h === 'onboarding', dashboard: 'restaurant', load: () => mod('/js/features/onboarding-requests.js').then((m) => m.render()) },
   { test: (h) => h === 'payments', dashboard: 'payment', load: () => mod('/js/features/payment-overview.js').then((m) => m.render()) },
+  { test: (h) => h === 'billing-preview', dashboard: 'payment', load: () => mod('/js/features/billing-preview.js').then((m) => m.render()) },
   { test: (h) => h.startsWith('payments/'), dashboard: 'payment', load: (h) => {
       const [, bid, oid] = h.split('/');
       return mod('/js/features/payment-record.js').then((m) => m.render(bid, oid));
@@ -133,7 +138,10 @@ function setActiveDashboard(dashboard) {
 
 function updateActiveNav(topLevel) {
   document.querySelectorAll('#app-subnav .nav-link').forEach((a) => {
-    a.classList.toggle('active', a.dataset.route === topLevel);
+    const active = a.dataset.route === topLevel;
+    a.classList.toggle('active', active);
+    if (active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
 }
 

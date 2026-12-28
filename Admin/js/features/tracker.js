@@ -98,7 +98,7 @@ function buildPopup(r) {
     return `
         <div class="tracker-popup">
             <div class="tracker-popup-head">
-                <img src="${profileImg}" class="tracker-popup-avatar" alt="" onerror="this.style.display='none'">
+                <img src="${profileImg}" class="tracker-popup-avatar" alt="" loading="lazy" width="40" height="40" onerror="this.style.display='none'">
                 <div class="tracker-popup-id">
                     <span class="tracker-popup-name">${escapeHtml(r.name || 'Rider')}</span>
                     <span class="rider-status-pill-v4 ${cls}"><span class="rider-dot-v4"></span>${label}</span>
@@ -127,7 +127,7 @@ function buildSidebarCard(r, id) {
     return `
         <div class="tracker-card tracker-card-${cls}" data-rider-id="${id}" ${r.location ? 'role="button" tabindex="0"' : ''} data-action="locate-rider">
             <div class="tracker-card-avatar">
-                <img src="${profileImg}" alt="" onerror="this.style.display='none'">
+                <img src="${profileImg}" alt="" loading="lazy" width="40" height="40" onerror="this.style.display='none'">
                 <span class="tracker-card-dot tracker-card-dot-${cls}"></span>
             </div>
             <div class="tracker-card-body">

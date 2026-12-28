@@ -76,11 +76,15 @@
     "test:whatsapp-connect": "node tests/whatsapp-self-connect.check.cjs",
     "test:egress-guard": "node tests/egress-guard.check.cjs",
     "test:outlet-site": "node tests/outlet-site.check.cjs",
-    "test:ec2-retirement": "npm run test:webhook-inbox && npm run test:order-status-alert && npm run test:daily-reports && npm run test:bot-commands && npm run test:egress-guard"
+    "test:ec2-retirement": "npm run test:webhook-inbox && npm run test:order-status-alert && npm run test:daily-reports && npm run test:bot-commands && npm run test:egress-guard",
+    "test:rbac-tabs": "node tests/rbac-tabs-sync.check.cjs",
+    "test:bot-logger": "node tests/bot-logger.check.cjs"
   },
   "dependencies": {
     "chart.js": "^4.4.1",
+    "edge-tts": "^1.0.1",
     "firebase-admin": "^14.5.1",
+    "hyperframes": "^0.10.56",
     "playwright": "^1.61.0"
   },
   "devDependencies": {

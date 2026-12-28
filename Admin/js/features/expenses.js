@@ -1,5 +1,5 @@
 import { Outlet, get, query, orderByChild, push, set, update, remove } from '../firebase.js';
-import { escapeHtml, showToast, formatDate, getISTDateString } from '../utils.js';
+import { escapeHtml, showToast, formatDate, getISTDateString, debounce } from '../utils.js';
 import { loadJSPDF, reportHead, reportKpis, reportSection, reportContinued, reportFoot } from './printing.js';
 import { logger } from '../utils/logger.js';
 import { ensureXlsx } from '../xlsx.js';
@@ -12,6 +12,8 @@ const CATEGORY_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 let _currentSubTab = 'today';
 let _historyFilters = { from: '', to: '', category: '', status: '', search: '' };
 let _catSearch = ''; // Categories sub-tab search — survives list re-renders
+let _lastHistorySearch = ''; // guard: skip re-render when debounced term is unchanged
+let _lastCatSearch = ''; // guard: skip re-render when debounced term is unchanged
 let _chartInstances = {};
 let _currency = 'Rs.';
 let _modalsWired = false;   // static elements — wire listeners exactly once
@@ -107,11 +109,30 @@ export function initExpenseSubTabs() {
     if (toEl) toEl.addEventListener('change', () => { _historyFilters.to = toEl.value; _renderHistoryView(); });
     if (catEl) catEl.addEventListener('change', () => { _historyFilters.category = catEl.value; _renderHistoryView(); });
     if (statusEl) statusEl.addEventListener('change', () => { _historyFilters.status = statusEl.value; _renderHistoryView(); });
-    if (searchEl) searchEl.addEventListener('input', () => { _historyFilters.search = searchEl.value; _renderHistoryView(); });
+    if (searchEl) {
+        // Debounced + guarded history search.
+        const onHistorySearch = debounce(() => {
+            const term = searchEl.value;
+            if (term === _lastHistorySearch) return;
+            _historyFilters.search = term;
+            _lastHistorySearch = term;
+            _renderHistoryView();
+        }, 200);
+        searchEl.addEventListener('input', onHistorySearch);
+    }
 
     // Categories sub-tab search (static input — wire once)
     const catSearchEl = document.getElementById('ecatSearch');
-    if (catSearchEl) catSearchEl.addEventListener('input', () => { _catSearch = catSearchEl.value; renderExpenseCategoryList(); });
+    if (catSearchEl) {
+        const onCatSearch = debounce(() => {
+            const term = catSearchEl.value;
+            if (term === _lastCatSearch) return;
+            _catSearch = term;
+            _lastCatSearch = term;
+            renderExpenseCategoryList();
+        }, 200);
+        catSearchEl.addEventListener('input', onCatSearch);
+    }
 
     // Default range: current month in IST (getISTDateString = YYYY-MM-DD)
     const todayIST = getISTDateString();

@@ -1,0 +1,8 @@
+{
+  "database": { "rules": "database.outlet-qa.local.rules.json" },
+  "emulators": {
+    "database": { "host": "127.0.0.1", "port": 9481 },
+    "auth": { "host": "127.0.0.1", "port": 9484 },
+    "ui": { "enabled": false }
+  }
+}

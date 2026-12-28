@@ -5,6 +5,7 @@ import { loadLucide } from '../ui.js';
 import { completeSiteRefresh } from '../pwa.js';
 import { DEFAULT_ROLES } from '../ui.js';
 import { appLink } from '../../shared/app-link.js';
+import { loadRestaurantWebsiteFields, resetRestaurantWebsitePreview, restaurantWebsiteFields, syncRestaurantWebsiteFields } from './restaurant-website.js';
 import { blockedContacts, loadBlockedList } from '../chat-contacts.js';
 
 // Auto-create default roles when Staff Management feature is first enabled
@@ -244,7 +245,25 @@ const refreshIcons = (root) => loadLucide().then(() => window.lucide?.createIcon
 
 // --- CORE FUNCTIONS ---
 
+const wifiInputs = ['settingWifiName', 'settingWifiPass'];
+let wifiWriteScope = '';
+const privateStorePath = () => `storePrivate/${BUSINESS_ID()}/${Outlet.current}`;
+function showWifiInputs(values, editable) {
+    wifiInputs.forEach((id, i) => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.value = editable ? (values[i] || '') : '';
+        input.disabled = !editable;
+        input.title = editable ? 'Private to store owners and managers' : 'Available to store owners and managers';
+    });
+}
+
 export async function loadStoreSettings() {
+    const loadOutletPath = tenantPath(Outlet.current, SETTINGS_PATHS.STORE);
+    const wifiScope = privateStorePath();
+    wifiWriteScope = '';
+    showWifiInputs([], false);
+    resetRestaurantWebsitePreview();
     console.log("[Settings] Loading all store settings...");
 
     // Wire the Customer App card here, not only on DOMContentLoaded: this
@@ -256,15 +275,17 @@ export async function loadStoreSettings() {
     if (feeSlabsTbody) feeSlabsTbody.innerHTML = getSkeletonRows(3, 4);
 
     try {
-        const [storeSnap, delSnap, botSnap, dispSnap, secSnap, featSnap] = await Promise.all([
+        const [storeSnap, delSnap, botSnap, dispSnap, secSnap, featSnap, privateStoreSnap] = await Promise.all([
             get(Outlet.ref(SETTINGS_PATHS.STORE)),
             get(Outlet.ref(SETTINGS_PATHS.DELIVERY)),
             get(Outlet.ref(SETTINGS_PATHS.BOT)),
             get(Outlet.ref(SETTINGS_PATHS.DISPLAY)),
             get(Outlet.ref(SETTINGS_PATHS.SECURITY)),
-            get(Outlet.ref(SETTINGS_PATHS.FEATURES))
+            get(Outlet.ref(SETTINGS_PATHS.FEATURES)),
+            get(ref(db, wifiScope)).catch(() => null)
         ]);
 
+        if (loadOutletPath !== tenantPath(Outlet.current, SETTINGS_PATHS.STORE)) return;
         const store = storeSnap.val();
         const del = delSnap.val();
         const bot = botSnap.val();
@@ -283,8 +304,13 @@ export async function loadStoreSettings() {
         setVal('settingOpenTime', s.shopOpenTime || '10:00');
         setVal('settingCloseTime', s.shopCloseTime || '23:00');
         setVal('settingShopStatus', s.shopStatus || 'AUTO');
-        setVal('settingWifiName', s.wifiName || '');
-        setVal('settingWifiPass', s.wifiPass || '');
+        if (wifiScope === privateStorePath() && privateStoreSnap) {
+            const saved = privateStoreSnap.val();
+            wifiWriteScope = wifiScope;
+            // The fallback is for owners/managers while the existing values are migrated.
+            const wifi = saved || s;
+            showWifiInputs([wifi.wifiName, wifi.wifiPass], true);
+        }
         setVal('settingInstagram', s.instagram || '');
         setVal('settingFacebook', s.facebook || '');
         setVal('settingGoogleReviewLink', s.googleReviewLink || '');
@@ -295,6 +321,8 @@ export async function loadStoreSettings() {
         setVal('settingLng', s.lng || '85.026889');
         const coordsEl = document.getElementById('displayCoords');
         if (coordsEl) coordsEl.innerText = `${s.lat || '25.887444'}, ${s.lng || '85.026889'}`;
+
+        loadRestaurantWebsiteFields(s);
 
         // 1b. Customer app link — the installable PWA scoped to THIS outlet.
         populateAppLink();
@@ -414,6 +442,9 @@ export async function loadStoreSettings() {
 export async function saveStoreSettings() {
     console.log("[Settings] Preparing to save...");
     
+    const saveOutletPath = tenantPath(Outlet.current, SETTINGS_PATHS.STORE);
+    const websiteData = restaurantWebsiteFields();
+
     // 1. Validation
     const lat = val('settingLat');
     const lng = val('settingLng');
@@ -463,7 +494,9 @@ export async function saveStoreSettings() {
         // 2. Collect Data
         // An image may still be uploading; its <img src> is the value we save.
         if (_pendingUploads.size) await Promise.all([..._pendingUploads]);
+        if (saveOutletPath !== tenantPath(Outlet.current, SETTINGS_PATHS.STORE)) return;
         const storeData = {
+            ...websiteData,
             entityName: val('settingEntityName'),
             storeName: val('settingStoreName'),
             address: val('settingStoreAddress'),
@@ -474,8 +507,6 @@ export async function saveStoreSettings() {
             shopOpenTime: val('settingOpenTime'),
             shopCloseTime: val('settingCloseTime'),
             shopStatus: val('settingShopStatus'),
-            wifiName: val('settingWifiName'),
-            wifiPass: val('settingWifiPass'),
             instagram: val('settingInstagram'),
             facebook: val('settingFacebook'),
             googleReviewLink: val('settingGoogleReviewLink'),
@@ -529,7 +560,12 @@ export async function saveStoreSettings() {
 
         // 3. Atomic multi-path update
         const updates = {};
-        updates[tenantPath(Outlet.current, 'settings/Store')] = storeData;
+        Object.entries(storeData).forEach(([key, value]) => { updates[tenantPath(Outlet.current, 'settings/Store/' + key)] = value; });
+        if (wifiWriteScope && wifiWriteScope === privateStorePath()) {
+            const ssid = val('settingWifiName'), password = val('settingWifiPass');
+            if (ssid.length > 128 || password.length > 256) return showToast('Wi-Fi details are too long.', 'error');
+            updates[wifiWriteScope] = { wifiName: ssid, wifiPass: password };
+        }
         updates[tenantPath(Outlet.current, 'settings/Delivery')] = deliveryData;
         // The live block list wins over the stale copy inside botData — the
         // Chat tab may have blocked someone since this form was loaded.
@@ -820,6 +856,7 @@ document.addEventListener('click', (e) => {
                 m.initSecurityAuditTab();
             }).catch(e => console.error('[Settings] Security Audit load failed:', e));
         }
+        if (tab === 'website') syncRestaurantWebsiteFields();
         if (tab === 'receipt-dev') renderReceiptLivePreview();
     }
 });

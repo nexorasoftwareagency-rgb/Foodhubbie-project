@@ -1,4 +1,4 @@
-const CACHE_NAME = 'menu-shell-v73';
+const CACHE_NAME = 'menu-shell-v76';
 const ASSETS = [
   './index.html',
   './delivery.html',

@@ -237,3 +237,6 @@ bot/unit.test.js
 backup/
 
 
+
+# Use an authorized local export of deployed Firebase rules for regression tests.
+database.outlet-qa.local.rules.json

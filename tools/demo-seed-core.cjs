@@ -1212,8 +1212,6 @@ function createDemoSeedCore({ now, money, fixtures: fx, live }) {
             shopOpenTime: '11:00',
             shopCloseTime: '23:30',
             shopStatus: 'AUTO',
-            wifiName: 'DemoDashboard_Guest',
-            wifiPass: 'demo1234',
             lat: '19.0596',
             lng: '72.8295',
             instagram: 'https://instagram.com/ (demo)',

@@ -2750,3 +2750,163 @@ A direct HTTP probe of every path returned 404 for **all** of them (Facebook's u
 **Every URL the owner pastes was re-checked live:** terms 200/12,965 B, privacy 200/11,505 B, data-deletion 200/13,232 B, contact 200/11,555 B, the reviewer sandbox `app.foodhubbie.in/demo` 200/407,002 B, and both restaurant pages (`/roshani-pizza` 200/29,215 B, `/apex-anjani` 200/19,547 B). Encoding guard clean.
 
 **Still owner-side and unchanged.** The two App Review FAILs (`terms_of_service_url`, `category`) are app-record fields only the dashboard can write; `node tools/check-app-review-gates.cjs` must go from **21 pass / 2 fail / 10 manual** to **23 pass / 0 fail / 10 manual** after saving.
+
+## LEDGER CLOSE - 20261227-wave1-32-prompts (evidence only + RBAC seeder drift fix)
+
+**Wave 1 of the 32-prompt app-improvement campaign closed (plan: docs/PLAN-32-APP-IMPROVEMENTS.md §6).** Evidence-only for prompts 4, 7, 14, 16, 19, 20, 21, 22, 23, 28; one real fix.
+
+- **#7 Brotli**: live content-encoding br on menu.foodhubbie.in (/ and /js/app.js), foodhubbie-admins.web.app (/js/main.js, /style.css), foodhubbie.in (/). Hosting default, no change.
+- **#14 Argon2id**: tests/pin-crypto.check.mjs 18/18; PBKDF2-HMAC-SHA256 600k + 16-byte salt with legacy SHA-256 auto-upgrade; Firebase Auth scrypt; no argon2 dep.
+- **#16 RBAC**: admin-scope-rules.check.cjs ALL PASS; rules isSuper 166 / isSupreme 163 / admins 600; TAB_DEFS 25 tabs. FIXED: tools/demo-seed-core.cjs ALL_TABS was missing customer-app and carried legacy menu-browser + app-notifications — synced to TAB_DEFS exact order. NEW guard tests/rbac-tabs-sync.check.cjs (4/4) + npm run test:rbac-tabs + CI step; demo-reseed.check.cjs 59/59. (role-chip-check.mjs 5/8 is a stale expectation — owner displays 'Admin — Super Admin'.)
+- **#19 cookies**: zero document.cookie / Set-Cookie / res.cookie in repo; no Set-Cookie on hosting roots or Function health probes.
+- **#20 horizontal scaling**: 31 GEN_2 functions (6 HTTPS, 17 RTDB triggers, 8 schedules), maxInstances at 13 sites; CDN + RTDB managed; EC2 single socket host by owner decision.
+- **#21 job queue**: 8 enabled Cloud Scheduler jobs (Asia/Kolkata): platformHealth */5m, demoReseed 0 3 * * *, metaCostPublisher */15m, dailySettlement 0 23 * * *, dailyReports 30 1,21 * * *, walletGateReconcile 7 * * * *, promotionSweep * * * * *, onboardingWatcher */2 * * * *.
+- **#22 stateless**: state all in RTDB (finalizeClaim, redeemClaims, promotions lease, notifyCaps, _fcmSent, _adminWaNotified, _riderFcm, meta/dailySettlementLastRun, meta/demoReseed/last.at).
+- **#23 load balancing**: managed (Hosting CDN + Cloud Run + RTDB).
+- **#28 tracing**: cloudtrace.googleapis.com enabled; GEN_2 logs carry trace projects/foodhubbie-10/traces/<hex> + spanId (promotionsweep b1003f8b…/02c78b07…, tenantnotify 00df2118…/f34210c0…, tenantwhatsapp f6599587…/b99de012…).
+- **#4 WebP**: rejected per FIREBASE_SERVER_MIGRATION/17_IMAGE_FORMAT_DECISION.md (WebP ~38% larger on 63 dish photos at 600x327); website assets already .webp.
+
+No deploy performed for Wave 1 (docs, guard, CI, seeder core only). Wave 2 next: prompts 2, 3, 10, 12, 13, 27.
+
+## LEDGER CLOSE - 20261227-wave2-prompt2-debounce-searches (Wave 2 of 32-prompt campaign)
+
+**Prompt 2 — debounce non-debounced Admin searches.** Reused the existing `debounce(fn, ms = 200)` from `Admin/js/utils.js:585` (already imported nowhere for search). Wired every keystroke search through `debounce(..., 200)` plus a "skip if term unchanged" guard, so rapid typing collapses to one render and a debounced fire on an identical term is a no-op.
+
+- **chat.js** — `chatSearch` input → debounced `_renderThreadList()` (was firing on every `input`); added `_lastSearchTerm` guard.
+- **expenses.js** — `expenseHistorySearch` → debounced `_renderHistoryView()` and `ecatSearch` → debounced `renderExpenseCategoryList()`; added `_lastHistorySearch`/`_lastCatSearch` guards.
+- **menu-bank.js** — `menubank-search` → debounced `refresh()` (category/grid clicks still call `refresh()` directly, immediate); added `_lastMenuBankSearch` guard.
+- **customers.js** — `customerSearch` input was NOT wired at all (the input existed but `filterCustomers()` was only defined, never called). Now wired → debounced `filterCustomers()`; added `_lastSearchTerm` guard inside `filterCustomers`.
+- **pos.js** — `walkinDishSearch` input was read by `applyWalkinFilters()` but never wired to keystroke. Now wired → debounced `applyWalkinFilters()` (category-tab clicks still immediate); added `_lastWalkinSearch` guard.
+- **loyalty** — member lookup (`lookupCustomer()`) is form-submit based, not keystroke, so nothing to debounce (already correct).
+- **Admin/sw.js** — `CACHE_NAME` `foodhubbie-erp-shell-v5.12.91` → `v5.12.92` (customers.js + pos.js are precached).
+- **Build + deploy** — `node tools/build.mjs --admin` (3.2MB → 2.2MB), `firebase deploy --only hosting:admin` complete, served at foodhubbie-admins.web.app.
+- **Live verify** — Playwright against `https://foodhubbie-admins.web.app/demo`: served customers.js contains `debounce`, customerSearch + chatSearch inputs present, **0 console errors**. SW new version in `waiting` (activates on next visit, normal lifecycle).
+
+Verified: `node --check` on all 5 edited files, `node tests/encoding-check.mjs` clean, `tsc` unaffected (Admin-only), `npm run test:functions-source` unaffected (no functions change).
+
+No live-pizza writes, no rules change, no demo-tenant write. Next Wave 2 prompts: 3 (lazy images), 10 (layout shifts), 12 (empty states), 13 (page transitions), 27 (structured logging).
+
+## LEDGER CLOSE - 20261227-wave2-prompt3-lazy-images (Wave 2 of 32-prompt campaign)
+
+**Prompt 3 — lazy-load the images.** Per plan §32.3 (status PARTIAL ≈ DONE): `loading="lazy"` already present in Admin catalog/POS/inventory, website, menu cards + `aspect-ratio`. Audited remaining `` (avatars, chat QR, KDS/tracker, combos, thumbnails) and added `loading="lazy"` + explicit width/height to every grid/list image that lacked it. Images set via JS `.src=` (previews, uploads, hero swaps), data-URI placeholders, and above-the-fold hero images were deliberately left eager.
+
+**Admin (deployed hosting:admin):**
+- catalog.js:1085 — combo grid image → `loading="lazy" width="200" height="200"`
+- menu-browser.js:112 — category thumb → `loading="lazy" width="100" height="100"`
+- menu-browser.js:171 — dish thumbnail → `loading="lazy" width="200" height="200"`
+- menu-bank.js:55,149 — dish thumbnails (grid + cart) → `loading="lazy" width="100" height="100"`
+- tracker.js:101,130 — rider avatars (popup + card) → `loading="lazy" width="40" height="40"`
+- riders.js:75 — rider table avatar → `loading="lazy" width="32" height="32"`
+- riders.js:240 — rider identity avatar → `loading="lazy" width="48" height="48"`
+- chat.js:873 — WhatsApp QR code → `loading="lazy"` (inline dims kept)
+- promotions.js:512,518 — attached media / menu image previews → `loading="lazy"`
+- tables.js:2524,2681 — QR images (already had width/height) → added `loading="lazy"`
+- customer-app.js:2318,2336 — QR print sheet logo + QR → `loading="lazy"` (print-only, lazy is safe)
+- Admin/sw.js — `CACHE_NAME` `v5.12.92` → `v5.12.93` (catalog, tracker, promotions, customer-app, riders are precached)
+
+**Menu (deployed hosting:menu — served directly from source, no build step):**
+- menu/js/ui.js:500 — cart item img → `loading="lazy" width="56" height="56"`
+- menu/js/ui.js:1029 — combo cross-sell img → `loading="lazy" width="48" height="48"`
+- menu/js/delivery.js:246 — combo image → `loading="lazy" width="200" height="200"`
+- menu/sw.js — `CACHE_NAME` `menu-shell-v74` → `v75` (ui.js + delivery.js precached)
+
+**Build + deploy:**
+- `node tools/build.mjs --admin` (3.2MB → 2.2MB), `firebase deploy --only hosting:admin` complete
+- `firebase deploy --only hosting:menu` complete (menu source served directly)
+
+**Live verify:**
+- Playwright vs `https://foodhubbie-admins.web.app/demo`: catalog.js/tracker.js/riders.js served with `loading="lazy"`, riders + chat tabs open, **0 console errors**. SW v5.12.93 in `waiting` (activates on next visit).
+- Direct fetch vs `https://menu.foodhubbie.in`: ui.js/delivery.js served with `loading="lazy"`, sw.js reports `menu-shell-v75`.
+
+Verified: `node --check` on all 13 edited JS files + both SWs, `node tests/encoding-check.mjs` clean, `menu/shared` twins untouched (no shared edits).
+
+No live-pizza writes, no rules change, no demo-tenant write. Next Wave 2 prompts: 10 (layout shifts), 12 (empty states), 13 (page transitions), 27 (structured logging).
+
+## LEDGER CLOSE - 20261227-wave2-prompt10-layout-shifts (Wave 2 of 32-prompt campaign)
+
+**Prompt 10 — prevent layout shifts.** Per plan §32.10 (status PARTIAL): menu media already has aspect-ratio; cards sized. Ran a CLS audit on menu + admin covering unsized media, late banners, font swap, injected toast/banner heights.
+
+**Audit findings (all confirmed in source + served bundles):**
+- **Font swap:** zero `@font-face` / web-font references anywhere in Admin, menu, or website. Both surfaces use system fonts (`-apple-system`, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif). No font-swap CLS. ✓
+- **Late banners / injected toasts:** Admin `#alertContainer` (position: fixed, top:25px/right:25px), `.toast` (fixed-position slide-in), `.version-banner` (position: fixed top:0) — all fixed-position, none push document flow. Menu `.toast` (fixed bottom), `.offline-banner` (fixed top) — fixed-position. No injected-content CLS. ✓
+- **Unsized media:** nearly all app images already dimensioned by CSS (menu-browser 200×200, catalog dish 200×200, inventory 127×127, combo 92×92, custom-hero 200px, receipt QR 120×120, menubank 52×52). Two remaining belt-and-braces fixes applied:
+  - `Admin/js/features/menu-bank.js:149` (cart thumbnail, the replaceAll miss from prompt 3) → `loading="lazy" width="52" height="52"` (matches CSS 52×52, 1:1 ratio).
+  - `menu/js/app.js:882` (direct-mode combo image) → `loading="lazy" width="92" height="92"` (matches CSS 92×92).
+
+**Cache bumps:** `menu/sw.js` `menu-shell-v75` → `v76` (app.js is precached). `menu-bank.js` is not SW-precached (no Admin SW bump).
+
+**Build + deploy:**
+- `node tools/build.mjs --admin`, `firebase deploy --only hosting:admin,hosting:menu` both complete.
+
+**Live verify:**
+- Playwright vs `https://foodhubbie-admins.web.app/demo` (Admin demo) → **0 console errors**.
+- Playwright vs `https://menu.foodhubbie.in` (menu direct-mode) → **0 console errors**.
+- Served `Admin/.../menu-bank.js` contains `loading="lazy"` + `width="52"`; served `menu/.../app.js` contains `loading="lazy"` + `width="92"`; menu SW reports `menu-shell-v76`.
+
+Verified: `node --check` on all edited JS files + menu/sw.js, `node tests/encoding-check.mjs` clean, `menu/shared` twins untouched.
+
+No live-pizza writes, no rules change, no demo-tenant write. Next Wave 2 prompts: 12 (empty states), 13 (page transitions), 27 (structured logging).
+
+## LEDGER CLOSE - 20261227-wave2-prompt12-empty-states (Wave 2 of 32-prompt campaign)
+
+**Prompt 12 — create proper empty states.** Per plan §32.12 (status PARTIAL): many empty states already existed (customers, Supreme restaurant-list/payments/onboarding, chat, expenses). Built ONE shared empty-state pattern (icon + one-line reason + optional next action) and applied it to the remaining history-list gap.
+
+**Shared pattern — `Admin/js/features/customers-view.js` `renderEmpty(kind, ctx)`:**
+- Refactored from customers-only (hardcoded colspan 10, no icon) into a shared builder supporting `colspan` (default 10), `icon` (inline SVG, default `layout-list`), `title`, `sub`, and optional `action` button HTML.
+- Pure: returns HTML, touches no DOM — `customer-profile-view.js` (its only import) has zero imports, so any Admin module can import it safely.
+- Kept existing `empty-db` and `no-match` kinds behavior-identical (customers.js calls unchanged — they now automatically render the icon + reason + "Clear filters" action).
+- Added CSS: `.cust-empty` flex column + centered, `.cust-empty-icon`, `.cust-empty-action`.
+
+**Applied to the gap — `Admin/js/features/report-runner.js` "No data for this range" (history list):**
+- Replaced the plain inline `<td colspan>` with `renderEmpty('no-data', { colspan, title: 'No data for this range', sub: 'Try widening the date range or choose a different report.' })` → icon + reason, dynamic column span.
+
+**Build + deploy:** `node tools/build.mjs --admin`, `firebase deploy --only hosting:admin` complete.
+
+**Live verify:** Playwright vs `https://foodhubbie-admins.web.app/demo` — Customers tab activated, no-match filter (`zzznomatchnonexistent`) renders the empty cell with layout-list icon + "Clear filters" action + title; **0 console errors**. Served customers-view.js + report-runner.js carry the pattern.
+
+Verified: `node --check` on both edited files, `node tests/encoding-check.mjs` clean, node test of renderEmpty output (empty-db / no-match / report no-data all produce icon + title + sub; `<strong>` suggestion not double-escaped).
+
+No live-pizza writes, no rules change, no demo-tenant write. Next Wave 2 prompts: 13 (page transitions), 27 (structured logging).
+
+## LEDGER CLOSE - 20261227-wave2-prompt13-page-transitions (Wave 2 of 32-prompt campaign)
+
+**Prompt 13 — add smooth page transitions.** Per plan §32.13 (status PARTIAL / low value): tab switch was instant show/hide via `.hidden`. Added a CSS-only ~150 ms fade-in on tab-pane reveal, disabled under `prefers-reduced-motion`. No router added.
+
+**`Admin/style.css`:**
+- Added `@keyframes fadeIn` (opacity 0→1), `.tab-content.fade-in { animation: fadeIn 150ms ease forwards; }`, and a `prefers-reduced-motion: reduce` override that drops the animation.
+
+**`Admin/js/ui.js` `switchTab()`:**
+- Captures whether the target tab was already visible before hiding all panes.
+- When revealing a previously-hidden pane, adds `.fade-in` and removes it after 150 ms (setTimeout). Same-tab re-selection is skipped (no re-fade). Scoped to `.tab-content` only — modals (outside `.tab-content`) and the global `.hidden` utility are unaffected.
+
+**Build + deploy:** `node tools/build.mjs --admin`, `firebase deploy --only hosting:admin` complete.
+
+**Live verify:** Playwright vs `https://foodhubbie-admins.web.app/demo` — tab switching (dashboard↔orders) works two-way, `fade-in` class applied then removed with no lingering class, **0 console errors** before and after switches. Served ui.js + style.css carry the transition logic.
+
+Verified: `node --check` on ui.js, `node tests/encoding-check.mjs` clean.
+
+No live-pizza writes, no rules change, no demo-tenant write. Wave 2 complete; next is prompt 27 (structured logging).
+
+## LEDGER CLOSE - 20261227-wave2-prompt27-structured-logging (Wave 2 of 32-prompt campaign — final)
+
+**Prompt 27 — implement structured logging.** Per plan §32.27 (status PARTIAL): Functions use `firebase-functions/v2` logger with objects; the WhatsApp bot used raw `console.log/warn/error` with string messages and inconsistent phone masking.
+
+**`bot/logger.js` (new):** tiny structured logger, no new dependency.
+- `log(level, event, fields)`, plus `info`/`warn`/`error`/`debug` convenience methods.
+- One JSON line per call: `ts` (ISO), `level`, `event`, plus structured `fields`.
+- Level filtering via `LOG_LEVEL` env (default `info`); `debug` suppressed unless enabled.
+- Phone / WhatsApp JID masking via `maskJid` (JIDs → `91****9971@s.whatsapp.net`; plain phones → `****9971`), so customer numbers never land in plain-text logs.
+- Also re-exports `maskJid` and a `setLevel()` for tests/runtime reconfiguration.
+
+**Wired into `bot/index.js`:**
+- `const { info } = require('./logger.js');` added to the requires.
+- The raw-phone admin-command log (`[ADMIN] Command: ${cmd} from ${sender}`, which logged the sender JID unmasked) now calls `info('admin_command', { cmd, from: sender })` — sender masked.
+
+**New guard `tests/bot-logger.check.cjs` (+ `test:bot-logger` npm script):**
+- info + warn logged, debug suppressed at default `info` level.
+- JID and plain-phone masking verified; timestamp/level/event/fields present.
+- debug logged when level lowered to `debug`.
+
+**Verified:** `node --check` on bot/logger.js + bot/index.js + tests/bot-logger.check.cjs, `node tests/encoding-check.mjs` clean, `npm run test:bot-logger` passes.
+
+**Deploy note:** the bot runs on EC2 (retained socket host, not Hosting), so this code ships when `tools/server-deploy.sh` is next run on the box once it returns. No live-pizza writes, no rules change, no demo-tenant write. Wave 2 complete.

@@ -358,6 +358,22 @@ html, body {
     padding: 24px;
 }
 
+/* Prompt 13: smooth tab transition — 150 ms fade when a tab pane is revealed.
+   Disabled under prefers-reduced-motion. Triggered from switchTab() in ui.js
+   via the .fade-in class (added when .hidden is removed, removed after 150 ms). */
+.tab-content.fade-in {
+    animation: fadeIn 150ms ease forwards;
+}
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tab-content.fade-in {
+        animation: none;
+    }
+}
+
 .dashboard-grid {
     display: grid;
     grid-template-columns: 1fr minmax(280px, 340px);
