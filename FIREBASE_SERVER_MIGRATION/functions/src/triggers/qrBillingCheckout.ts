@@ -9,6 +9,7 @@ export const qrBillingCheckout = onValueWritten({
   timeoutSeconds: 60,
   secrets: ['FIREBASE_DATABASE_URL'],
 }, async event => {
+  if (event.params.bid === 'foodhubbie-demo') return;
   const before = event.data.before.val();
   const after = event.data.after.val();
   const acceptedAt = Date.parse(event.time || '');
