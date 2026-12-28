@@ -234,6 +234,9 @@ jobs:
       - name: FoodHubbie Instagram bio page responsiveness and navigation
         run: node tests/website-bio.browser.mjs
 
+      - name: FoodHubbie marketing pages and pricing calculator
+        run: node tests/website-marketing.check.cjs
+
       - name: Supreme dense UI guard (lists, tabs, phone layout, view-only)
         run: node tests/supreme-ui.browser.mjs
 
