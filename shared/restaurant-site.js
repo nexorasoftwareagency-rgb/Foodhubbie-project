@@ -296,28 +296,49 @@ footer a{color:var(--muted)}
 }
 `;
 
+export function restaurantWebsiteTheme(value) {
+    return value === 'navy' || value === 'burgundy' ? value : 'forest';
+}
+
 export const RESTAURANT_WEBSITE_CSS = `
 
 /* The dynamic outlet website is a restaurant-first storefront. */
-.restaurant-website{--ink:#163629;--muted:#456154;--surface:#f3f7ef;--line:#cddad1;--accent:#a33b13;--accent-strong:#9c3610;--bg:#fffefa}
-.restaurant-website .head{position:static;background:#fffefa;border-bottom:1px solid var(--line)}
+.restaurant-website{
+  --ink:#163629;--muted:#456154;--surface:#f3f7ef;--line:#cddad1;--bg:#fffefa;
+  --accent:#a33b13;--accent-strong:#9c3610;
+  --hero:#173e32;--hero-ink:#fffdf5;--hero-muted:#e1eddf;--hero-border:#b6c8b9;--hero-focus:#ffb992;
+  --hero-action:#a83d16;--hero-action-hover:#8b2f0d;--hero-action-ink:#ffffff;
+}
+.restaurant-website[data-website-theme="navy"]{
+  --ink:#172a45;--muted:#465771;--surface:#eef3fa;--line:#cbd5e4;--bg:#fffdf8;
+  --accent:#855200;--accent-strong:#784a00;
+  --hero:#132743;--hero-ink:#fff8e8;--hero-muted:#dce8fa;--hero-border:#a6b9d4;--hero-focus:#ffdf96;
+  --hero-action:#efc470;--hero-action-hover:#ffdb95;--hero-action-ink:#2a1b04;
+}
+.restaurant-website[data-website-theme="burgundy"]{
+  --ink:#432232;--muted:#704b5d;--surface:#faedf1;--line:#e5ccd5;--bg:#fffafa;
+  --accent:#94334f;--accent-strong:#892d49;
+  --hero:#511b31;--hero-ink:#fff5f8;--hero-muted:#f5dce5;--hero-border:#dfafc2;--hero-focus:#ffc1d4;
+  --hero-action:#f6b8ca;--hero-action-hover:#ffd2e0;--hero-action-ink:#42162a;
+}
+.restaurant-website .head{position:static;background:var(--bg);border-bottom:1px solid var(--line)}
 .restaurant-website .head .wrap{min-height:58px}
 .restaurant-website .wordmark{font-weight:800;overflow-wrap:anywhere}
-.restaurant-website .hero{background:#173e32;color:#fffdf5;padding:clamp(1.35rem,4vw,3.5rem) 0}
+.restaurant-website .hero{background:var(--hero);color:var(--hero-ink);padding:clamp(1.35rem,4vw,3.5rem) 0}
 .restaurant-website .hero-grid{display:block}
 .restaurant-about{white-space:pre-line;overflow-wrap:anywhere}
 .restaurant-website .hero h1{font-size:clamp(2.4rem,7vw,4.75rem);max-width:20ch;overflow-wrap:anywhere}
-.restaurant-website .hero .lead,.restaurant-website .hero-outlet{color:#e1eddf}
+.restaurant-website .hero .lead,.restaurant-website .hero-outlet{color:var(--hero-muted)}
 .restaurant-website .hero-ctas{gap:8px;margin-top:19px}
 .restaurant-website .hero-ctas .btn{min-height:44px;padding:9px 14px}
-.restaurant-website .hero-ctas .btn:not(.ghost){background:#a83d16}
-.restaurant-website .hero-ctas .btn:not(.ghost):hover{background:#8b2f0d}
-.restaurant-website .hero-ctas .btn.ghost{color:#fffefa;box-shadow:inset 0 0 0 1px #b6c8b9}
-.restaurant-website .hero-ctas a:focus-visible{outline-color:#ffb992}
-.restaurant-website .hero-facts{margin-top:16px;color:#deecde}
-.restaurant-website .hero-facts b{color:#fffefa}
+.restaurant-website .hero-ctas .btn:not(.ghost){background:var(--hero-action);color:var(--hero-action-ink)}
+.restaurant-website .hero-ctas .btn:not(.ghost):hover{background:var(--hero-action-hover)}
+.restaurant-website .hero-ctas .btn.ghost{color:var(--hero-ink);box-shadow:inset 0 0 0 1px var(--hero-border)}
+.restaurant-website .hero-ctas a:focus-visible{outline-color:var(--hero-focus)}
+.restaurant-website .hero-facts{margin-top:16px;color:var(--hero-muted)}
+.restaurant-website .hero-facts b{color:var(--hero-ink)}
 .restaurant-website .dish{border:1px solid var(--line)}
-.restaurant-website .order{background:#173e32}
+.restaurant-website .order{background:var(--hero)}
 .restaurant-website .section{padding:clamp(1.7rem,4vw,3.5rem) 0}
 .restaurant-website .menu-group{margin-top:22px}
 .restaurant-website .facts{margin-top:20px}
@@ -473,7 +494,7 @@ ${heroImage ? `<meta property="og:image" content="${esc(heroImage)}">` : ''}
 <style>${PAGE_CSS}${website ? RESTAURANT_WEBSITE_CSS : ''}</style>
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 </head>
-<body${website ? ' class="restaurant-website"' : ''}>
+<body${website ? ` class="restaurant-website" data-website-theme="${restaurantWebsiteTheme(s.websiteTheme)}"` : ''}>
 
 <header class="head">
   <div class="wrap">

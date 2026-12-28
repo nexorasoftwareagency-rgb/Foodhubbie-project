@@ -1,5 +1,5 @@
 /** Shared restaurant publication path resolver. No credentials, network or writes. */
-import { buildMenu, renderPage, renderNotFound } from './restaurant-site.js';
+import { buildMenu, restaurantWebsiteTheme, renderPage, renderNotFound } from './restaurant-site.js';
 
 export const PUBLICATION_ROOT = 'outletSitePublications';
 export const validPublicSlug = (s) => typeof s === 'string' && s.length >= 2 && s.length <= 60 &&
@@ -21,6 +21,7 @@ export function publicRestaurantStore(raw) {
         .map(k => [k, raw[k]]));
     if (typeof raw?.websiteAbout === 'string') store.websiteAbout = raw.websiteAbout.trim().slice(0, 800);
     if (typeof raw?.websiteShowMenu === 'boolean') store.websiteShowMenu = raw.websiteShowMenu;
+    store.websiteTheme = restaurantWebsiteTheme(raw?.websiteTheme);
     return store;
 }
 

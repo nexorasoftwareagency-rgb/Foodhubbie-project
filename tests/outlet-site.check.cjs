@@ -93,6 +93,14 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
     assert.match(html,/&lt;sample&gt;/);assert(!/Hidden Mock Dish|NO_UNAUTHORIZED_STORE_FIELDS|INTERNAL_QR_PROOF|PRIVATE_GST_FIXTURE|PRIVATE_FSSAI_FIXTURE/.test(html));
     assert(seen.every(x=>x.startsWith(scope+'/')||x.startsWith('outletSitePublications/')||x==='outletIndex/demo-outlet'));
     const store = seed.get(scope+'/settings/Store');
+    assert.match(html,/data-website-theme="forest"/);
+    for (const theme of ['forest','navy','burgundy']) {
+      store.websiteTheme = theme;
+      const themed = await (await req('/restaurant/venue-demo')).text();
+      assert(themed.includes('data-website-theme="' + theme + '"'));
+    }
+    store.websiteTheme = 'invalid-theme';
+    assert.match(await (await req('/restaurant/venue-demo')).text(),/data-website-theme="forest"/);
     store.websiteAbout = 'Our story <sample>';
     store.websiteShowMenu = false;
     const customized = await (await req('/restaurant/venue-demo')).text();

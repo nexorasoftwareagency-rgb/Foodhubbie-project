@@ -1,5 +1,5 @@
 import { BUSINESS_ID, Outlet, get } from '../firebase.js';
-import { buildMenu, renderPage, slugify } from '../../shared/restaurant-site.js';
+import { buildMenu, restaurantWebsiteTheme, renderPage, slugify } from '../../shared/restaurant-site.js';
 import { publicRestaurantStore, publicationUrl } from '../../shared/restaurant-publication.js';
 
 const fields = {
@@ -17,6 +17,7 @@ const currentScope = () => JSON.stringify([BUSINESS_ID(), Outlet.current]);
 const editorInputs = () => document.querySelectorAll('[data-website-source]');
 const aboutInput = () => document.getElementById('settingWebsiteAbout');
 const menuInput = () => document.getElementById('settingWebsiteShowMenu');
+const themeInput = () => document.getElementById('settingWebsiteTheme');
 
 export function syncRestaurantWebsiteFields() {
     editorInputs().forEach(input => {
@@ -30,6 +31,8 @@ export function loadRestaurantWebsiteFields(store) {
     loadedScope = currentScope();
     aboutInput().value = typeof store.websiteAbout === 'string' ? store.websiteAbout.slice(0, 800) : '';
     menuInput().checked = store.websiteShowMenu !== false;
+    themeInput().value = restaurantWebsiteTheme(store.websiteTheme);
+    themeInput().disabled = false;
     aboutInput().disabled = false;
     menuInput().disabled = false;
     document.getElementById('restaurantWebsitePreview').disabled = false;
@@ -38,7 +41,11 @@ export function loadRestaurantWebsiteFields(store) {
 
 export function restaurantWebsiteFields() {
     if (loadedScope !== currentScope()) return {};
-    return { websiteAbout: aboutInput().value.trim().slice(0, 800), websiteShowMenu: menuInput().checked };
+    return {
+        websiteAbout: aboutInput().value.trim().slice(0, 800),
+        websiteShowMenu: menuInput().checked,
+        websiteTheme: restaurantWebsiteTheme(themeInput().value),
+    };
 }
 
 export function resetRestaurantWebsitePreview() {
@@ -53,6 +60,7 @@ export function resetRestaurantWebsitePreview() {
     button.disabled = true;
     aboutInput().disabled = true;
     menuInput().disabled = true;
+    themeInput().disabled = true;
     syncRestaurantWebsiteFields();
     if (button.dataset.wired === '1') return;
     button.dataset.wired = '1';

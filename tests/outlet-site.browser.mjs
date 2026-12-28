@@ -70,14 +70,17 @@ try {
       const about = '<img src=x onerror=alert(1)> A restaurant story';
       await pp.getByLabel('About your restaurant').fill(about);
       await pp.getByLabel('Show the menu on the website').uncheck();
+      await pp.getByLabel('Colour combination').selectOption('navy');
       assert.deepEqual(await pp.evaluate(() => window.__websiteFields()), {
-        websiteAbout: about, websiteShowMenu: false,
+        websiteAbout: about, websiteShowMenu: false, websiteTheme: 'navy',
       });
       await pp.getByRole('button',{name:'Private website preview'}).click();
       await pp.frameLocator('#restaurantWebsiteFrame').getByRole('heading',{name:'New Owner Name',exact:true}).waitFor();
       const frame = pp.frameLocator('#restaurantWebsiteFrame');
       assert.equal(await frame.locator('.restaurant-about').innerText(),about);
       assert.equal(await frame.locator('#menu').count(),0);
+      assert.equal(await frame.locator('body').getAttribute('data-website-theme'),'navy');
+      assert.equal(await frame.locator('.hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(19, 39, 67)');
       assert.equal(await frame.getByRole('link',{name:'Order online',exact:true}).count(),1);
       const html=await pp.locator('#restaurantWebsiteFrame').getAttribute('srcdoc');
       assert.match(html,/noindex,nofollow/);
