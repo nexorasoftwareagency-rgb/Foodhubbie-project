@@ -47,6 +47,7 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
 
   const seen=[];
   const scope = 'businesses/demo-business/outlets/demo-outlet';
+  const planAccess = 'walletBilling/demo-business/demo-outlet/planAccess';
   const seed = new Map([
     ['outletSitePublications/venue-demo', {bid:'demo-business',oid:'demo-outlet',active:true}],
     ['outletIndex/demo-outlet',{bid:'demo-business',name:'Demo Cafe',disabled:false}],
@@ -96,7 +97,15 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
     assert.match(html,/restaurant\/venue-demo/);
     assert.match(html,/menu\.foodhubbie\.in\/\?b=demo-business&amp;o=demo-outlet/);
     assert.match(html,/&lt;sample&gt;/);assert(!/Hidden Mock Dish|NO_UNAUTHORIZED_STORE_FIELDS|INTERNAL_QR_PROOF|PRIVATE_GST_FIXTURE|PRIVATE_FSSAI_FIXTURE/.test(html));
-    assert(seen.every(x=>x.startsWith(scope+'/')||x.startsWith('outletSitePublications/')||x==='outletIndex/demo-outlet'));
+    assert(seen.every(x=>x.startsWith(scope+'/')||x.startsWith('outletSitePublications/')||x==='outletIndex/demo-outlet'||x===planAccess));
+    seen.length = 0;
+    seed.set(planAccess, {version:1,plan:'starter'});
+    assert.equal((await req('/restaurant/venue-demo')).status,404);
+    assert(!seen.some(key => key.endsWith('/settings/Store') || key.endsWith('/dishes')));
+    seed.set(planAccess, {version:2,plan:'growth'});
+    assert.equal((await req('/restaurant/venue-demo')).status,404);
+    seed.set(planAccess, {version:1,plan:'growth'});
+    assert.equal((await req('/restaurant/venue-demo')).status,200);
     const store = seed.get(scope+'/settings/Store');
     assert.match(html,/data-website-theme="forest"/);
     for (const theme of ['forest','navy','burgundy','tangerine','burnt-orange','brick-red']) {

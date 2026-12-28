@@ -4,6 +4,7 @@ import { showToast, showConfirm } from './ui-utils.js';
 import { state } from './state.js';
 import { BUSINESS_ID, Outlet } from './firebase.js';
 import { supportWaText } from './support-wa.js';
+import { checkGrowthSection, isGrowthSection, isKnownStarter, primePlanAccess, showGrowthComparison } from './plan-access.js';
 import { toggleNotificationSheet, updateNotificationUI, updateNotificationSettingsUI } from './features/notifications.js';
 
 const _modCache = {};
@@ -329,7 +330,9 @@ export async function loadTabData(tabId) {
     }
 }
 
+let navRequest = 0;
 export const switchTab = async (tabId, skipHistory = false) => {
+    const request = ++navRequest;
     if (!canAccessTab(tabId)) {
         // Boot with a blocked landing tab (e.g. hash/#dashboard for a waiter):
         // fall back to the first tab this role can open instead of a blank shell.
@@ -340,6 +343,20 @@ export const switchTab = async (tabId, skipHistory = false) => {
         window.__adminLogger?.warn?.('NAV', `Blocked by role: ${tabId}`);
         showToast(`You don't have access to that section`, 'warning');
         return;
+    }
+    if (isGrowthSection(tabId)) {
+        const access = await checkGrowthSection(tabId);
+        if (request !== navRequest || access === 'changed') return;
+        if (access !== 'allow') {
+            if (!state.currentActiveTab) {
+                const fallback = TAB_DEFS.find(([id]) => !isGrowthSection(id) && canAccessTab(id));
+                if (fallback) await switchTab(fallback[0], true);
+            }
+            closeSidebar();
+            if (access === 'upgrade') showGrowthComparison(tabId);
+            else showToast('Could not verify your plan. Try opening this tab again.', 'warning');
+            return;
+        }
     }
     if (state.locked && !SETUP_TABS.includes(tabId)) {
         if (!state.currentActiveTab) return switchTab('dashboard', true);
@@ -666,10 +683,11 @@ window.addEventListener('resize', applyDataLabels);
 // --- NAV VISIBILITY (role gates + expense feature flag) ---
 async function refreshNavVisibility() {
     const { state } = await import('./state.js');
+    primePlanAccess();
     const expenseOn = state.features?.expense === true;
     const loyaltyOn = state.features?.loyalty === true;
     TAB_DEFS.forEach(([tab]) => {
-        const show = canAccessTab(tab) && (tab !== 'expenses' || expenseOn) && (tab !== 'loyalty' || loyaltyOn);
+        const show = canAccessTab(tab) && (tab !== 'expenses' || expenseOn) && (tab !== 'loyalty' || loyaltyOn || isKnownStarter());
         if (MENU_GROUP.includes(tab)) return; // handled below: one shared entry
         const li = document.getElementById(`menu-${tab}`);
         if (li) li.style.display = show ? '' : 'none';
