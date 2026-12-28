@@ -268,6 +268,14 @@ async function placeOrder() {
             location: S.location, distanceKm, note, totals, discount: S.discount, reward: S.reward,
             appUid: user.uid, business: BUSINESS_ID, outlet: OUTLET,
         });
+        // Activated outlets require a server-issued billing intent before this write.
+        // Legacy checkout can proceed if the intent endpoint is unavailable.
+        await fetch('https://us-central1-foodhubbie-10.cloudfunctions.net/prepareAppCheckoutBilling', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken() },
+            body: JSON.stringify({ businessId: BUSINESS_ID, outletId: OUTLET, orderId }),
+            signal: AbortSignal.timeout(5000),
+        }).catch(() => null);
         await set(outletRef(`orders/${orderId}`), order);
         rememberIdentity(name, phone);
         // History entry for the Orders / Payments tabs (the bot keeps it in sync afterwards).

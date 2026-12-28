@@ -177,6 +177,22 @@ jobs:
       - name: Platform health decision table + push copy (compiled module)
         run: npm --prefix FIREBASE_SERVER_MIGRATION/functions run test:health
 
+      - name: Check billing v2 against the production rules in emulators
+        env:
+          FOODHUBBIE_PRODUCTION_RULES_TEST: '1'
+        run: >
+          npx -y firebase-tools emulators:exec --only database,auth --project demo-foodhubbie-rules
+          "node --test FIREBASE_SERVER_MIGRATION/functions/test/unit/billing-v2.app-rules.test.cjs"
+
+      - name: Check billing v2 ledger and subtotal calculations in a disposable database
+        env:
+          FOODHUBBIE_SHADOW_TEST_HOST: 127.0.0.1:19000
+          FOODHUBBIE_SHADOW_TEST_PROJECT: demo-foodhubbie-billing
+        run: >
+          npx -y firebase-tools emulators:exec --only database --config pricing-rollout/firebase.shadow.json
+          --project demo-foodhubbie-billing
+          "node --test FIREBASE_SERVER_MIGRATION/functions/test/unit/billing-v2.*.test.cjs"
+
       - name: Platform health guard (the verdict names its subject; the copy tells the truth)
         run: node tests/platform-health.check.cjs
 

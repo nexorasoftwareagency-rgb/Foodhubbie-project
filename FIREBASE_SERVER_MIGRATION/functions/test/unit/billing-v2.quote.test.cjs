@@ -100,3 +100,17 @@ test('POS has one stable outlet-month key across IST midnights/revisions, never 
   assert.equal(pos({ asOf: cutover - 1 }).reason, 'subscription_not_effective');
   assert.equal(pos({ posEnabled: false }).reason, 'pos_not_enabled');
 });
+
+test('POS prorates the first IST month including the activation day, then renews at full price', () => {
+  const enabledAt = Date.parse('2028-02-15T23:59:59+05:30');
+  const marchStart = Date.parse('2028-03-01T00:00:00+05:30');
+  const first = entry(pos({ enabledAt, asOf: enabledAt }));
+  assert.equal(first.month, '2028-02');
+  assert.equal(first.amountPaise, 15517); // 15 of 29 days, rounded once
+  assert.deepEqual(entry(pos({ enabledAt, asOf: marchStart - 1 })), first);
+  assert.equal(entry(pos({ enabledAt, asOf: marchStart })).amountPaise, 30000);
+
+  const lastDayCutover = Date.parse('2028-02-29T00:00:00+05:30');
+  const laterPolicy = createBillingPolicy('late-cutover', lastDayCutover);
+  assert.equal(entry(pos({ enabledAt, policy: laterPolicy, asOf: marchStart - 1 })).amountPaise, 1034);
+});

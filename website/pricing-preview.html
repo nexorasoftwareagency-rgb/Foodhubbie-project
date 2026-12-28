@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Monthly software fee calculator | FoodHubbie</title><style>
+:root{color-scheme:light;--ink:#132c29;--muted:#435b56;--line:#ccd9d3;--mist:#f0f7f3;--dark:#133e35}*{box-sizing:border-box}body{margin:0;background:var(--mist);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}header,main,footer{width:min(1080px,100% - 2rem);margin:auto}header,footer{padding:1rem 0}nav{display:flex;gap:.8rem 1.2rem;flex-wrap:wrap}a{color:#155c48;text-underline-offset:.2em}a:hover{text-decoration-thickness:2px}a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #207b56;outline-offset:4px}header{border-bottom:1px solid var(--line)}main{padding:1.5rem 0}h1{font-size:clamp(2rem,7vw,4rem);line-height:1.02;letter-spacing:-.045em}h2{font-size:clamp(1.35rem,4vw,2.1rem);line-height:1.15}h1,h2,h3,p{margin:.45em 0}p{max-width:73ch}.hero,.panel,.card,details{border-radius:1rem;padding:clamp(1rem,3vw,1.8rem)}.hero{padding:clamp(1rem,5vw,3rem);background:var(--dark);color:white}.hero a{color:#b8f3cf}.tag{display:inline-block;background:#e8cb72;color:#392500;border-radius:2rem;padding:.15rem .65rem;font-weight:700;font-size:.85rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15.5rem),1fr));gap:1rem;margin:1rem 0}.panel,.card,details{background:white;border:1px solid var(--line)}.panel{margin:1rem 0}.price{font-size:2.15rem;font-weight:800;line-height:1}.hint,footer{color:var(--muted)}label{display:block;font-weight:650}input[type=number]{display:block;margin-top:.35rem;width:100%;font:inherit;padding:.65rem;border:1px solid #6c817b;border-radius:.45rem}input[type=checkbox]{width:1.2rem;height:1.2rem;vertical-align:middle}.skip{position:absolute;left:.75rem;transform:translateY(-200%);background:white;padding:.65rem}.skip:focus{transform:none}details{margin:.65rem 0}summary{cursor:pointer;font-weight:700}output{display:block;font-size:1.65rem;font-weight:800}.flow{padding-left:1.6rem}.flow li{margin:.85rem 0;padding-left:.25rem}
+
+:root{--ink:#132c29;--muted:#435b56;--line:#ccd9d3;--mist:#f0f7f3;--dark:#133e35;--brand:#a43913}
+a{color:var(--brand)}
+a:focus-visible,input:focus-visible,summary:focus-visible{outline-color:#a43913}
+.skip{z-index:5}
+.site-header{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:64px;padding:.45rem 0}
+.brand{font-weight:850;letter-spacing:-.04em;font-size:1.27rem;text-decoration:none;color:var(--ink);white-space:nowrap;display:inline-flex;align-items:center;min-height:44px}
+.brand span{color:var(--brand)}
+.site-header nav{gap:4px;justify-content:flex-end}
+.nav-link{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:.5rem .75rem;border-radius:9px;text-decoration:none;color:var(--muted);font-size:.875rem;font-weight:650}
+.nav-link:hover,.nav-link.current{color:#174936;background:#e2efe7}
+.nav-link.nav-primary{background:var(--brand);color:#fff;margin-left:3px}
+.nav-link.nav-primary:hover{background:#822809}
+main{padding-top:1.1rem}
+.hero{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(220px,.85fr);align-items:end;gap:clamp(18px,5vw,60px);padding:clamp(20px,4vw,44px);border-radius:18px}
+.hero h1{font-size:clamp(2rem,4.2vw,3.65rem);line-height:1.05;letter-spacing:-.045em;text-wrap:balance;margin:.35em 0 .32em}
+.hero .tag{background:#ffd4a4;color:#55240e;letter-spacing:.025em}
+.hero-copy{color:#edf7ef;margin:0 0 15px;line-height:1.52}
+.hero .hero-action{display:inline-flex;align-items:center;gap:.55rem;min-height:44px;background:#ffcf9d;color:#49220d;font-weight:750;padding:.5rem .82rem;border-radius:9px;text-decoration:none}
+.hero .hero-action:hover{background:#ffdda9}
+.hero-note{background:#ffffff0a;border:1px solid #ffffff3a;border-radius:13px;padding:.85rem .95rem;color:#edf7ef;font-size:.875rem}
+.hero-note strong{color:#fff}
+.hero-note a{display:inline-block;color:#ffd0a8;padding:.25rem 0;font-weight:650}
+.hero a:focus-visible{outline-color:#ffcd9e}
+#estimate{scroll-margin-top:1.2rem}
+section[aria-label="Published channel rates"] .card h2{font-size:clamp(1.04rem,2vw,1.5rem)}
+@media(max-width:660px){.site-header{flex-wrap:wrap;gap:0;padding:.3rem 0}.brand{width:100%}.site-header nav{justify-content:flex-start}.nav-link{padding:.3rem .48rem;font-size:.82rem}.hero{grid-template-columns:1fr;gap:14px}.hero-note{padding:.65rem .8rem}}
+@media(max-width:360px){.site-header nav{column-gap:1px}.nav-link{padding:.3rem .38rem;font-size:.75rem}.nav-link.nav-primary{margin-left:1px}}
+</style></head><body><a class="skip" href="#content">Skip to content</a><header class="site-header">
+  <a class="brand" href="/" aria-label="FoodHubbie home">Food<span>Hubbie</span></a>
+  <nav aria-label="Pricing tools">
+    <a class="nav-link current" aria-current="page" href="/pricing-preview">Calculator</a>
+    <a class="nav-link" href="/whatsapp-ordering">WhatsApp &amp; delivery</a>
+    <a class="nav-link nav-primary" href="/pricing">View pricing <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main id="content" tabindex="-1">
+  <section class="hero" aria-labelledby="page-title">
+    <div>
+      <span class="tag">Pricing calculator</span>
+      <h1 id="page-title">Estimate your monthly software fees</h1>
+      <p class="hero-copy">Enter your monthly order value for QR, Customer App and WhatsApp. Add the fixed Counter POS fee if you use it.</p>
+      <a class="hero-action" href="#estimate">Calculate my estimate <span aria-hidden="true">↓</span></a>
+    </div>
+    <aside class="hero-note" aria-label="Estimate scope">
+      <strong>Estimate only</strong>
+      <p>Uses FoodHubbie’s published software rates. Taxes, wallet charges and rider pay are not included.</p>
+      <a href="/pricing">See rates and activation terms <span aria-hidden="true">→</span></a>
+    </aside>
+  </section>
+<section aria-label="Published channel rates" class="grid">
+<article class="card"><h2>Counter POS</h2><p class="price">&#8377;300<small style="font-size:1rem"> / month</small></p><p>No percentage fee on counter orders.</p></article>
+<article class="card"><h2>QR ordering</h2><p class="price">1%</p><p>Orders guests start by scanning your QR menu.</p></article>
+<article class="card"><h2>Customer App</h2><p class="price">1%</p><p>Orders customers start in the FoodHubbie Customer App.</p></article>
+<article class="card"><h2>WhatsApp</h2><p class="price">2.5%</p><p>Orders customers start with the WhatsApp ordering bot. <a href="/whatsapp-ordering">See how ordering and delivery work.</a></p></article></section>
+<section class="panel" aria-labelledby="estimate"><h2 id="estimate" tabindex="-1">Enter your monthly order values</h2><p id="estimate-help" class="hint">Illustration only. Enter monthly order value for each channel, not the number of orders. The values you enter are used as the fee base for this estimate only.</p><form id="calc" aria-describedby="estimate-help"><div class="grid">
+<label>QR order value (&#8377;)<input id="qr" type="number" min="0" max="1000000000" step="0.01" value="10000" inputmode="decimal"></label>
+<label>Customer App order value (&#8377;)<input id="app" type="number" min="0" max="1000000000" step="0.01" value="10000" inputmode="decimal"></label>
+<label>WhatsApp order value (&#8377;)<input id="wa" type="number" min="0" max="1000000000" step="0.01" value="10000" inputmode="decimal"></label>
+</div><label><input id="pos" type="checkbox"> Add the &#8377;300/month POS fee for this estimate</label><p class="hint">Include POS when estimating a month of staff-created counter sales.</p><output id="total" for="qr app wa pos" aria-live="polite">Indicative total: &#8377;450.00</output><p id="parts">QR &#8377;100.00 &middot; Customer App &#8377;100.00 &middot; WhatsApp &#8377;250.00 &middot; POS &#8377;0.00</p><noscript><p>Enable JavaScript for a live estimate, or use the published channel rates above.</p></noscript></form></section>
+<section class="panel"><h2>What is not in this estimate?</h2><p>Tax, wallet and payment terms, marketing messages, rider compensation, and the treatment of discounts, refunds and delivery charges are not included or being set by this preview. The calculator is not an invoice.</p></section>
+<script>
+(() => {
+ const form=document.getElementById('calc'), get=id=>document.getElementById(id);
+ const money=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
+ function calculate(){
+  const fields=['qr','app','wa'].map(get);
+  if(fields.some(field=>!field.validity.valid)){
+   get('total').textContent='Check your entries. Use non-negative rupee amounts with up to two decimal places.';
+   get('parts').textContent='';return;
+  }
+  const [qr,app,wa]=fields.map((field,i)=>Math.round((field.valueAsNumber||0)*100*[.01,.01,.025][i])/100);
+  const pos=get('pos').checked?300:0;
+  get('total').textContent='Indicative total: '+money.format(qr+app+wa+pos);
+  get('parts').textContent='QR '+money.format(qr)+' / Customer App '+money.format(app)+' / WhatsApp '+money.format(wa)+' / POS '+money.format(pos);
+ }
+ form.addEventListener('input',calculate);
+ form.addEventListener('submit',event=>{event.preventDefault();calculate();});
+ calculate();
+})();
+</script></main><footer>FoodHubbie &middot; Internal preview, not a live offer. <a href="/whatsapp-ordering">Explore WhatsApp and delivery</a></footer></body></html>

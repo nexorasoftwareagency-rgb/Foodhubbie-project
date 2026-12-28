@@ -13,7 +13,7 @@ const basis = 'net_eligible_items_excluding_tax_tip_delivery_packaging_gateway_v
 const rates = Object.freeze({ qr: 100, app: 100, whatsapp: 250, pos: 0 });
 const posMonthlyPaise = 30000;
 const verifierByChannel = { qr: 'table_session', app: 'app_checkout', whatsapp: 'bot_ingress', pos: 'staff_pos' } as const;
-const dateFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' });
+const dateFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 type Policy = Readonly<{
   mode: typeof mode; version: string; cutoverMillis: number; currency: 'INR';
@@ -76,12 +76,20 @@ function verifiedChannel(origin: Origin | undefined): Channel | undefined {
 // Nonnegative integer half-up; BigInt protects multiplication at the safe-number limit.
 const orderFee = (basePaise: number, bps: number) => Number((BigInt(basePaise) * BigInt(bps) + 5000n) / 10000n);
 
-export function previewOrderCharge(input: Readonly<{
+type OrderChargeInput = Readonly<{
   policy: Policy; acceptedPolicyVersion: string; acceptedAt: number; outlet: Outlet; orderId: string;
   origin?: Origin; fulfillment: unknown; payment?: Payment; eligibleItemsPaise: number;
-  environment: 'sandbox_fixture' | 'demo' | 'test';
-}>): Result<OrderFee> {
+}>;
+
+export function previewOrderCharge(
+  input: OrderChargeInput & Readonly<{ environment: 'sandbox_fixture' | 'demo' | 'test' }>,
+): Result<OrderFee> {
   if (input.environment !== 'sandbox_fixture') return skip('not_a_billable_fixture');
+  return quoteVerifiedOrderCharge(input);
+}
+
+/** Pure quote for server callers that verified the inputs independently. */
+export function quoteVerifiedOrderCharge(input: OrderChargeInput): Result<OrderFee> {
   if (!validOutlet(input.outlet) || !validToken(input.orderId) || !validTime(input.acceptedAt)) return quarantine('invalid_order_identity');
   if (!validPolicy(input.policy) || input.policy.version !== input.acceptedPolicyVersion) return quarantine('invalid_policy_snapshot');
   if (input.acceptedAt < input.policy.cutoverMillis) return skip('before_cutover');
@@ -163,12 +171,29 @@ export function previewPosMonth(input: Readonly<{
   if (!validOutlet(input.outlet) || !validTime(input.asOf) || !validPolicy(input.policy)) return quarantine('invalid_subscription_input');
   if (input.posEnabled !== true) return skip('pos_not_enabled');
   if (!validTime(input.enabledAt)) return quarantine('invalid_entitlement_date');
-  if (input.asOf < input.enabledAt || input.asOf < input.policy.cutoverMillis) return skip('subscription_not_effective');
-  const parts = dateFmt.formatToParts(input.asOf);
-  const month = parts.find(p => p.type === 'year')!.value + '-' + parts.find(p => p.type === 'month')!.value;
-  // Full-month fixture only. Proration/grace, scope and renewal require approval.
+  const startsAt = Math.max(input.enabledAt, input.policy.cutoverMillis);
+  if (input.asOf < startsAt) return skip('subscription_not_effective');
+
+  const [year, monthNumber] = istCalendarDate(input.asOf);
+  const month = String(year).padStart(4, '0') + '-' + String(monthNumber).padStart(2, '0');
+  const [startYear, startMonth, startDay] = istCalendarDate(startsAt);
+  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const billableDays = year === startYear && monthNumber === startMonth
+    ? daysInMonth - startDay + 1
+    : daysInMonth;
+  const amountPaise = Math.floor(
+    (2 * input.policy.posMonthlyPaise * billableDays + daysInMonth) / (2 * daysInMonth),
+  );
   return draft<PosMonth>({
     ...common(input.outlet, input.policy.version), kind: 'pos_month',
-    key: key(input.outlet, 'pos_month', month), month, amountPaise: input.policy.posMonthlyPaise,
+    key: key(input.outlet, 'pos_month', month), month, amountPaise,
   });
+}
+
+
+function istCalendarDate(timestamp: number): [number, number, number] {
+  const parts = dateFmt.formatToParts(timestamp);
+  const part = (type: 'year' | 'month' | 'day'): number =>
+    Number(parts.find(p => p.type === type)!.value);
+  return [part('year'), part('month'), part('day')];
 }
