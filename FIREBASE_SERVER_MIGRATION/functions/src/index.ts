@@ -76,6 +76,10 @@ export { demoReseed } from './scheduled/demoReseed';
 // job rebuilds every armed outlet's order-fee index exactly and sweeps gate +
 // summary for unarmed outlets; the triggers below keep it fresh between passes.
 export { walletGateReconcile } from './scheduled/walletGateReconcile';
+export { posBillingInvoices } from './scheduled/posBillingInvoices';
+export { qrBillingCheckout } from './triggers/qrBillingCheckout';
+export { onlineBillingCheckout, prepareAppCheckoutBilling } from './triggers/onlineBillingCheckout';
+export { confirmBillingSettlement, onVerifiedBillingSettlement } from './triggers/billingSettlement';
 // promoScheduler was DELETED in batch 23n (never deployed). It ported only the
 // "which campaigns are due" half of `bot/promotions.js` and handed every
 // recipient to the `sendOutboundMessage` task queue — which is the superseded

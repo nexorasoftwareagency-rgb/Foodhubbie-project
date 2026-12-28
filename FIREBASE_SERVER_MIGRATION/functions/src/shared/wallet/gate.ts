@@ -55,6 +55,8 @@
 import * as path from 'path';
 import { logger } from 'firebase-functions/v2';
 import { getDB } from '../firebase/admin';
+import type { CheckoutRecord } from '../billing-v2/checkout-record';
+import { ActivatedWalletBilling, projectActivatedWallet } from '../billing-v2/wallet-projection';
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const costMath = require(path.join(__dirname, '../../vendor/shared/cost-math.js'));
@@ -94,6 +96,27 @@ export async function readBilling(bid: string, oid: string): Promise<any> {
   return snap.exists() ? snap.val() : null;
 }
 
+/**
+ * Only a server-owned, committed cutover is allowed to replace the legacy index.
+ * The historical order fees and the new verified settlements are projected
+ * together so retries cannot add a second charge.
+ */
+async function readActivatedIndex(bid: string, oid: string): Promise<any> {
+  const stored = (await getDB().ref(`billingV2Wallet/${bid}/${oid}`).get()).val() as
+    (ActivatedWalletBilling & { legacyCapturedAt?: number }) | null;
+  if (!stored?.enrollment || stored.enrollment.effectiveAt > Date.now()) return null;
+  if (!Number.isSafeInteger(stored.legacyCapturedAt) || stored.legacyCapturedAt !== stored.enrollment.effectiveAt) {
+    throw new Error('Activated billing wallet has no completed legacy cutover');
+  }
+  const checkouts = (await getDB().ref(`billingCheckoutRecords/${bid}/${oid}`).get()).val() as Record<string, CheckoutRecord> | null;
+  return {
+    ...projectActivatedWallet({ businessId: bid, outletId: oid }, stored, checkouts || {}),
+    pricingKey: JSON.stringify(['activated', stored.enrollment.policyVersion, stored.enrollment.effectiveAt]),
+    at: Date.now(),
+    by: 'activated-ledger',
+  };
+}
+
 export async function readSummary(bid: string, oid: string): Promise<any> {
   const snap = await getDB().ref(summaryPath(bid, oid)).once('value');
   return snap.exists() ? snap.val() : null;
@@ -121,6 +144,11 @@ async function readCampaigns(bid: string, oid: string): Promise<any> {
  * hourly reconcile and a `pricingKey` change take this path.
  */
 export async function recomputeFeeIndex(bid: string, oid: string, billing: any): Promise<any> {
+  const activatedIndex = await readActivatedIndex(bid, oid);
+  if (activatedIndex) {
+    await getDB().ref(summaryPath(bid, oid)).update(activatedIndex);
+    return activatedIndex;
+  }
   const snap = await getDB().ref(`businesses/${bid}/outlets/${oid}/orders`).once('value');
   const idx = costMath.costIndexFor(billing || {}, snap.val() || {});
   const rec = {
@@ -193,7 +221,9 @@ export async function publishGate(
     return { gate: '', armed: false, balance: null };
   }
 
-  const index = opts.index || (await ensureFeeIndex(bid, oid, billing)).index;
+  const activatedIndex = await readActivatedIndex(bid, oid);
+  if (activatedIndex) await sumRef.update(activatedIndex);
+  const index = activatedIndex || opts.index || (await ensureFeeIndex(bid, oid, billing)).index;
   const campaigns = await readCampaigns(bid, oid);
   const wallet = costMath.computeWalletFromIndex({
     billing,
@@ -237,6 +267,8 @@ export async function applyOrderFeeDelta(
   if (bid === DEMO_BID) return { skipped: 'demo' };
   const billing = 'billing' in opts ? opts.billing : await readBilling(bid, oid);
   if (!isArmed(bid, billing)) return { skipped: 'unarmed' };
+
+  if (await readActivatedIndex(bid, oid)) return { skipped: 'activated-ledger-owned' };
 
   const delta = orderFeePaise(billing, after) - orderFeePaise(billing, before);
   const countDelta =
