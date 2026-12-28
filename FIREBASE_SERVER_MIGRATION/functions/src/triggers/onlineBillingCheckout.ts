@@ -2,6 +2,7 @@ import { onValueCreated } from 'firebase-functions/v2/database';
 import { onRequest } from 'firebase-functions/v2/https';
 import { getAuth, getDB, initializeAdmin } from '../shared/firebase/admin';
 import { isCheckoutId, prepareAppBillingCheckout, recordOnlineBillingCheckout } from '../shared/billing-v2/online-checkout';
+import { DEMO_BID } from '../shared/wallet/gate';
 
 const options = { region: 'us-central1', secrets: ['FIREBASE_DATABASE_URL'] };
 
@@ -14,7 +15,7 @@ export const prepareAppCheckoutBilling = onRequest({
   if (!bearer) { res.sendStatus(401); return; }
   const { businessId, outletId, orderId } = req.body || {};
   if (![businessId, outletId, orderId].every(isCheckoutId)) { res.sendStatus(400); return; }
-  if (businessId === 'foodhubbie-demo') { res.json({ state: 'legacy' }); return; }
+  if (businessId === DEMO_BID) { res.json({ state: 'legacy' }); return; }
   await initializeAdmin();
   let uid: string;
   try {
@@ -30,7 +31,7 @@ export const onlineBillingCheckout = onValueCreated({
   ...options, ref: 'businesses/{bid}/outlets/{oid}/orders/{orderId}',
   timeoutSeconds: 60, memory: '256MiB',
 }, async event => {
-  if (event.params.bid === 'foodhubbie-demo') return;
+  if (event.params.bid === DEMO_BID) return;
   const order = event.data.val();
   if (order?.source !== 'APP' && order?.source !== 'webview_delivery') return;
   const acceptedAt = Date.parse(event.time || '');
