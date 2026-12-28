@@ -4,6 +4,12 @@ Status: **provisioned, NOT yet enabled** (one console click outstanding at
 2026-11-11 19:41 IST). No cost data exists in BigQuery yet; nothing in this
 document is a measured number.
 
+The read-only checker confirmed on 28 December 2026 that the export is still
+unattached and the US dataset has no tables. Once the table has data, the same
+command reports the last 30 complete days in IST for `foodhubbie-10`. It shows
+gross usage, credits and net cost by day and by service/SKU, with a 128 MiB
+query billing limit. The usage report excludes invoice taxes and adjustments.
+
 Closes the open item in `16_HOSTING_EGRESS_ASSET_DIET.md` §"Open": *invoice-exact
 numbers need a BigQuery billing export; none exists on this project.*
 
