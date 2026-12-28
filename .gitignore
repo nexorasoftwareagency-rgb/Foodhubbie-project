@@ -240,3 +240,19 @@ backup/
 
 # Use an authorized local export of deployed Firebase rules for regression tests.
 database.outlet-qa.local.rules.json
+
+# Workstation credentials, browser profiles and runtime exports
+/.aws/
+/.codex/
+/.ua/
+/%USERPROFILE%/
+.env.*
+!.env.example
+*.p12
+*.pfx
+/debug-credential.js
+/debug-admin.js
+/audit_init.txt
+/git_clone_output.txt
+/log.txt
+/FIREBASE_SERVER_MIGRATION/_tmp_*.json

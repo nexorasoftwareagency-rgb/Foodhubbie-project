@@ -264,6 +264,11 @@ p{margin:0}
 
 .menu-group{margin-top:36px}
 .menu-group h3{font-size:1.2rem;font-weight:700}
+.menu-group[id]{scroll-margin-top:80px}
+.menu-categories{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.menu-categories a{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:.875rem;font-weight:600;text-decoration:none}
+.menu-categories a:hover{text-decoration:underline}
+.menu-categories a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .dishes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;margin-top:16px}
 .dish{background:var(--bg);border-radius:var(--radius);overflow:hidden}
 .dish-media{aspect-ratio:16/10}
@@ -293,6 +298,15 @@ footer a{color:var(--muted)}
   .hero-media{order:-1;aspect-ratio:16/10}
   .facts{grid-template-columns:1fr;gap:20px}
   .head nav a.head-link{display:none}
+}
+
+@media(max-width:600px){
+  .dishes{grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
+  .dish{display:flex;align-items:center;gap:12px;min-height:80px;padding:9px}
+  .dish-media{flex:none;width:64px;height:64px;aspect-ratio:1;border-radius:9px}
+  .dish-media .media-label{display:none}
+  .dish-body{min-width:0;padding:0 4px;overflow-wrap:anywhere}
+  .dish-price{margin-top:3px}
 }
 `;
 
@@ -397,7 +411,7 @@ function mediaLayer(url, label) {
 function dishCard(d) {
     const price = d.min === d.max ? money(d.min) : `${money(d.min)} – ${money(d.max)}`;
     const media = d.image
-        ? `<div class="dish-media media" role="img" aria-label="${esc(d.name)}">${mediaLayer(d.image, d.name)}</div>`
+        ? `<div class="dish-media media" aria-hidden="true">${mediaLayer(d.image, d.name)}</div>`
         : '';
     return `<article class="dish">${media}<div class="dish-body"><div class="dish-name">${esc(d.name)}${d.veg ? '<span class="dish-veg">Veg</span>' : ''}</div><div class="dish-price">${esc(price)}</div></div></article>`;
 }
@@ -453,9 +467,13 @@ export function renderPage(entry, store, catalog, canonicalSlug, options = {}) {
     if (instagram) socialLinks.push(`<a class="btn ghost" href="${esc(instagram)}" target="_blank" rel="noopener">Instagram</a>`);
     if (reviewUrl) socialLinks.push(`<a class="btn ghost" href="${esc(reviewUrl)}" target="_blank" rel="noopener">Read our reviews</a>`);
 
+    const categoryNav = menu.length > 1
+        ? `<nav class="menu-categories" aria-label="Menu categories">${menu.map((group, index) =>
+            `<a href="#menu-category-${index + 1}">${esc(group.name)}</a>`).join('')}</nav>`
+        : '';
     const menuHtml = menu.length
-        ? menu.map((g) => `
-            <div class="menu-group">
+        ? menu.map((g, index) => `
+            <div class="menu-group" id="menu-category-${index + 1}">
               <h3>${esc(g.name)}</h3>
               <div class="dishes">${g.dishes.map(dishCard).join('')}</div>
             </div>`).join('')
@@ -570,6 +588,7 @@ ${heroImage ? `<meta property="og:image" content="${esc(heroImage)}">` : ''}
     <div class="wrap">
       <h2>Our menu</h2>
       <p class="section-lead">${website ? 'Browse the dishes currently on our menu.' : 'Prices include the sizes we offer. Order on WhatsApp or through the app and we will confirm the bill before delivery.'}</p>
+      ${categoryNav}
       ${website && !menu.length ? '<p>The menu is being updated.</p>' : menuHtml}
     </div>
   </section>` : ''}
