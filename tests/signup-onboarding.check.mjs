@@ -65,9 +65,11 @@ await page.route('**/*', r => {
   }
   return r.abort(); // no real Firebase Auth traffic: the stub handles it
 });
-await page.goto(url);
+await page.goto(url + '?plan=starter');
 
 ok(!(await page.locator('#successMsg').isVisible()), 'success message hidden before submit');
+ok(await page.locator('input[value="starter"]').isChecked(), 'Starter link preselects Starter');
+ok(!(await page.locator('#waGroup').isVisible()), 'Starter skips WhatsApp setup');
 
 async function fillForm() {
   await page.fill('#fBusiness', 'Spice Garden');
@@ -115,6 +117,7 @@ ok(calls.filter(c => c === 'POST requests').length === 2, 'retry re-sends the re
 ok((await page.evaluate(() => window.__fhSignupAuth.calls.length)) === 1, 'retry does not create a second Auth account');
 ok(!calls.some(c => c.includes('secrets')), 'the password is never written to the database');
 ok(okBody(), 'request carries authUid and no password field');
+ok(bodies.at(-1).plan === 'starter' && !('whatsappConnect' in bodies.at(-1)), 'Starter request does not ask to connect WhatsApp');
 function okBody() {
   const b = bodies[bodies.length - 1] || {};
   const keys = Object.keys(b);
@@ -147,13 +150,20 @@ ok((await page.textContent('#formStatus')).includes('already has a login'), 'exi
 ok(calls.filter(c => c === 'POST requests').length === 2, 'a taken email with a wrong password writes no request');
 
 // email already taken + correct password -> resumes on the existing account
-await page.reload();
+await page.goto(url + '?plan=growth');
 await page.evaluate(() => { window.__fhTestMode = 'taken'; });
+ok(await page.locator('input[value="growth"]').isChecked(), 'Growth link preselects Growth');
+ok(await page.locator('#waGroup').isVisible() && !(await page.locator('#waOptIn').isChecked()), 'Growth makes WhatsApp opt-in');
 await fillForm();
+await page.click('.radio-card[data-value="growth"]', { force: true });
+await page.locator('#waOptIn').check();
+ok((await page.textContent('#initialTopUp')) === '₹1,500', 'Growth shows the correct initial wallet funding after WhatsApp opt-in');
 await page.evaluate(() => document.getElementById('signupForm').requestSubmit());
 await page.waitForSelector('#signupForm.is-done');
 const last = bodies[bodies.length - 1] || {};
 ok(last.authUid === 'uid-existing', 'a resumed signup reuses the existing account uid');
+ok(last.plan === 'growth' && last.whatsappConnect === 'meta', 'Growth records an explicit Meta setup request');
+ok((await page.textContent('#successInitialTopUp')) === '₹1,500', 'the signup handoff keeps the selected wallet requirement');
 ok(bodies.filter(b => b.adminEmail === 'a@sg.com').length === 3, 'still exactly one request write per submit attempt');
 
 await browser.close();

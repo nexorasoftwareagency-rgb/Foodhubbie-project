@@ -23,6 +23,16 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://foodhubbie.in/"},{"@type":"ListItem","position":2,"name":"Pricing","item":"https://foodhubbie.in/pricing"}]}
 </script>
+<style>
+  .plan-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .plan-options article{display:grid;gap:10px;justify-items:start;align-content:start}
+  .plan-options p{margin:0}
+  .plan-options .growth-plan{border-color:var(--accent)}
+  .plan-comparison{width:100%;border-collapse:collapse;margin-top:16px;font-size:.9rem;text-align:left}
+  .plan-comparison :is(th,td){padding:10px 8px;border-bottom:1px solid var(--line,#dce5db);vertical-align:top}
+  .plan-comparison thead th{background:var(--soft,#f4f7f0)}
+  @media(max-width:520px){.plan-options{grid-template-columns:1fr}.plan-comparison{font-size:.8rem}.plan-comparison :is(th,td){padding:9px 5px}}
+</style>
 </head>
 <body>
 
@@ -74,13 +84,32 @@
       <p class="lead">₹300/month for counter POS, 1% for table QR and Customer App orders, and 2.5% for WhatsApp bot orders.</p><p>Your outlet’s new rates take effect when confirmed at activation. Existing outlets keep their agreed rates until their switch is confirmed.</p>
     </div>
     <div class="ctas" style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px">
-      <a class="btn" href="/signup">Set up my restaurant →</a>
+      <a class="btn" href="#plans">Compare Starter and Growth</a>
       <a class="btn ghost" href="https://wa.me/919724649971?text=Hi%20FoodHubbie%20Team!%20I%20have%20a%20pricing%20question." target="_blank" rel="noopener">Ask on WhatsApp</a>
     </div>
   </div>
 </section>
 
 <div class="wrap">
+  <section id="plans" aria-labelledby="plans-title">
+    <div class="section-head" style="text-align:left;margin:0 0 14px"><h2 id="plans-title">Choose your restaurant plan</h2></div>
+    <div class="plan-options">
+      <article class="card"><h3>Starter</h3><p>Run your counter, tables and kitchen with one menu.</p><a class="btn ghost" href="/signup?plan=starter">Choose Starter</a></article>
+      <article class="card growth-plan"><h3>Growth</h3><p>Get everything in Starter plus your own restaurant website, Customer App, delivery and loyalty. Connect WhatsApp when you’re ready.</p><a class="btn" href="/signup?plan=growth">Choose Growth</a></article>
+    </div>
+    <table class="plan-comparison" aria-label="Starter and Growth feature comparison">
+      <thead><tr><th scope="col">Feature</th><th scope="col">Starter</th><th scope="col">Growth</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Counter POS, table QR and kitchen display</th><td>Included</td><td>Included</td></tr>
+        <tr><th scope="row">Menu, table management and core reports</th><td>Included</td><td>Included</td></tr>
+        <tr><th scope="row">Restaurant Website with your menu and shareable link</th><td>Growth only</td><td>Included</td></tr>
+        <tr><th scope="row">Customer App, delivery and rider dispatch</th><td>Growth only</td><td>Included</td></tr>
+        <tr><th scope="row">Loyalty and WhatsApp ordering and campaigns</th><td>Growth only</td><td>Loyalty included. WhatsApp optional.</td></tr>
+      </tbody>
+    </table>
+    <p class="caption">For multiple outlets, <a href="/contact">talk to us about Enterprise</a>.</p>
+  </section>
+
   <section>
     <div class="section-head" style="text-align:left;margin:0 0 14px"><h2 style="text-align:left">Rates after activation</h2><p>Percentage fees apply to the verified item subtotal after discounts, before taxes and delivery fees.</p></div>
     <div class="grid pricing-rates">
