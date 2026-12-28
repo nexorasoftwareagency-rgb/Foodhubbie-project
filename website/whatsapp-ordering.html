@@ -4,21 +4,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WhatsApp Ordering System for Restaurants | FoodHubbie</title>
-<meta name="description" content="Customers order from your WhatsApp: menu, customizations, delivery status and rider details in one thread. Official Meta API, 3% of each order.">
+<meta name="description" content="Customers order from your WhatsApp: menu, customizations, delivery status and rider details in one thread. Official Meta API, 2.5% of each order.">
 <link rel="canonical" href="https://foodhubbie.in/whatsapp-ordering">
 <link rel="icon" href="/favicon.png" type="image/png" sizes="any">
 <link rel="apple-touch-icon" href="/favicon.png">
 <meta name="theme-color" content="#E84908">
 <meta property="og:type" content="website">
 <meta property="og:title" content="WhatsApp Ordering System for Restaurants | FoodHubbie">
-<meta property="og:description" content="Menu, customizations, order status and rider details — all in the chat your customers already use. No app to install, and 3% of the order instead of an aggregator's 20-30%.">
+<meta property="og:description" content="Menu, customizations, order status and rider details — all in the chat your customers already use. No app to install, and 2.5% of the order instead of an aggregator's 20-30%.">
 <meta property="og:image" content="https://foodhubbie.in/assets/shots/whatsapp-bot.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"></noscript>
 <link rel="preload" as="image" href="assets/shots/whatsapp-bot.webp" fetchpriority="high">
-<link rel="stylesheet" href="shared.css?v=2">
-<script src="shared/nav.js" defer></script>
+<link rel="stylesheet" href="shared.css?v=5">
+<script src="shared/nav.js?v=5" defer></script>
 <style>
   .hero{padding:72px 0 48px;background:radial-gradient(ellipse 1200px 500px at 50% -15%,#fff0e6,transparent 70%)}
   h1{font-size:clamp(28px,5vw,42px)}
@@ -48,7 +48,7 @@
 {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://foodhubbie.in/"},{"@type":"ListItem","position":2,"name":"WhatsApp Ordering","item":"https://foodhubbie.in/whatsapp-ordering"}]}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"FAQPage","dateModified":"2026-11-02","mainEntity":[{"@type":"Question","name":"Do customers need to install an app to order on WhatsApp?","acceptedAnswer":{"@type":"Answer","text":"No. They message the restaurant's WhatsApp number and the bot replies with the menu. Ordering, customizations and delivery updates all happen in the same chat they already have installed."}},{"@type":"Question","name":"Is my WhatsApp number at risk if I send order updates?","acceptedAnswer":{"@type":"Answer","text":"Order updates are transactional messages about an order already in progress. On the WhatsApp Official plan they go out through Meta's Cloud API with approved message templates — the route Meta supports for business messaging. On an unofficial connection the software switches promotional sending off, and that number carries the same risk any unofficial WhatsApp connection carries. Either way Meta decides delivery, template approval and account standing: no provider can guarantee a number is never restricted."}},{"@type":"Question","name":"Can I send offers and promotions on WhatsApp?","acceptedAnswer":{"@type":"Answer","text":"Yes, on the WhatsApp Official plans — campaigns go out as approved marketing templates at ₹1 per message, only to customers who opted in, and STOP is always honoured. Promotional campaigns are disabled on any non-official connection."}},{"@type":"Question","name":"Does the customer see delivery status in the chat?","acceptedAnswer":{"@type":"Answer","text":"Yes. Order confirmation, preparation and out-for-delivery updates are sent as WhatsApp messages, and the rider's name and phone number reach the customer when the order is assigned."}},{"@type":"Question","name":"How is WhatsApp ordering billed?","acceptedAnswer":{"@type":"Answer","text":"Orders placed through the WhatsApp bot are billed at 3% of the order value, and POS counter and QR table orders at 1%. Promotional messages are ₹1 each, and ordering goes live after a one-time wallet top-up (minimum ₹1,000; ₹1,500 with WhatsApp bot)."}}]}
+{"@context":"https://schema.org","@type":"FAQPage","dateModified":"2026-11-02","mainEntity":[{"@type":"Question","name":"Do customers need to install an app to order on WhatsApp?","acceptedAnswer":{"@type":"Answer","text":"No. They message the restaurant's WhatsApp number and the bot replies with the menu. Ordering, customizations and delivery updates all happen in the same chat they already have installed."}},{"@type":"Question","name":"Is my WhatsApp number at risk if I send order updates?","acceptedAnswer":{"@type":"Answer","text":"Order updates are transactional messages about an order already in progress. On the WhatsApp Official plan they go out through Meta's Cloud API with approved message templates — the route Meta supports for business messaging. On an unofficial connection the software switches promotional sending off, and that number carries the same risk any unofficial WhatsApp connection carries. Either way Meta decides delivery, template approval and account standing: no provider can guarantee a number is never restricted."}},{"@type":"Question","name":"Can I send offers and promotions on WhatsApp?","acceptedAnswer":{"@type":"Answer","text":"Yes, on the WhatsApp Official plans — campaigns go out as approved marketing templates at ₹1 per message, only to customers who opted in, and STOP is always honoured. Promotional campaigns are disabled on any non-official connection."}},{"@type":"Question","name":"Does the customer see delivery status in the chat?","acceptedAnswer":{"@type":"Answer","text":"Yes. Order confirmation, preparation and out-for-delivery updates are sent as WhatsApp messages, and the rider's name and phone number reach the customer when the order is assigned."}},{"@type":"Question","name":"How is WhatsApp ordering billed?","acceptedAnswer":{"@type":"Answer","text":"Orders placed through the WhatsApp bot are billed at 2.5% of the order value, and QR and App orders at 1%, with counter POS at ₹300/month. Promotional messages are ₹1 each, and ordering goes live after a one-time wallet top-up (minimum ₹1,000; ₹1,500 with WhatsApp bot)."}}]}
 </script>
 </head>
 <body>
@@ -59,13 +59,17 @@
       <a class="logo" href="/">Food<span>Hubbie</span></a>
       <div class="links" id="navLinks">
         <a class="link" href="/architecture">How It Works</a>
-        <a class="link" href="/qr-ordering">QR Ordering</a>
-        <a class="link" href="/pos-billing">POS Billing</a>
-        <a class="link" href="/kds">Kitchen</a>
+        <a class="link" href="/features">Features</a>
         <a class="link" href="/pricing">Pricing</a>
         <div class="nav-more">
-          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="navMoreMenu">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-controls="navMoreMenu">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="nav-more-menu" id="navMoreMenu">
+            <div class="nav-menu-label" aria-hidden="true">Product</div>
+            <a class="link" href="/customer-app">Customer App</a>
+            <a class="link" href="/staff-access">Staff &amp; Access</a>
+            <a class="link" href="/qr-ordering">QR Ordering</a>
+            <a class="link" href="/pos-billing">POS Billing</a>
+            <a class="link" href="/kds">Kitchen</a>
             <a class="link" href="/riders">Riders</a>
             <a class="link" href="/table-management">Tables</a>
             <a class="link" href="/whatsapp-ordering">WhatsApp Ordering</a>
@@ -74,6 +78,7 @@
             <a class="link" href="/multi-outlet">Multi-Outlet</a>
             <a class="link" href="/restaurant-analytics">Reports</a>
             <a class="link" href="/inventory">Inventory</a>
+            <div class="nav-menu-label" aria-hidden="true">Resources</div>
             <a class="link" href="/use-cases">Cafes &amp; Restos</a>
             <a class="link" href="/compare">Compare</a>
             <a class="link" href="/best-software">2026 Guide</a>
@@ -96,8 +101,9 @@
     <p class="sub">The ordering app your customer already has open. They message your restaurant, see the live menu, choose their options, and get order updates in the same thread — no download, no commission on the order value.</p>
     <div style="display:inline-flex;align-items:center;gap:10px;margin:18px 0 0;padding:10px 18px;border:1px solid var(--brand);border-radius:999px;background:rgba(232,73,8,.08);font-weight:600;color:var(--brand)">
       <span style="width:8px;height:8px;border-radius:50%;background:var(--brand);display:inline-block"></span>
-      Upcoming feature — launching in about 1 month
+      Availability depends on outlet setup
     </div>
+    <p class="availability-note">Ordering requires a connected WhatsApp Business number and outlet activation. Ask about setup before advertising this order channel.</p>
     <div class="ctas" style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:22px">
       <a class="btn" href="/book">Book a 15-min demo →</a>
       <a class="btn ghost" href="/pricing">See pricing →</a>
@@ -140,13 +146,13 @@
 
   <section>
     <h2>WhatsApp ordering vs an aggregator</h2>
-    <p class="lead">Aggregators bring discovery and take a commission on every order. Your own WhatsApp channel brings repeat customers at 3% of the order instead of an aggregator commission — the two do different jobs.</p>
+    <p class="lead">Aggregators bring discovery and take a commission on every order. Your own WhatsApp channel brings repeat customers at 2.5% of the order instead of an aggregator commission — the two do different jobs.</p>
     <div class="cmp-wrap">
       <table class="cmp">
         <thead><tr><th>&nbsp;</th><th>Aggregator app</th><th>Your WhatsApp ordering</th></tr></thead>
         <tbody>
           <tr><td>New customer discovery</td><td class="yes">Yes — their main advantage</td><td class="no">No — relies on your own customers</td></tr>
-          <tr><td>Cost per order</td><td class="no">Commission on order value</td><td class="yes">3% of the order value</td></tr>
+          <tr><td>Cost per order</td><td class="no">Commission on order value</td><td class="yes">2.5% of the order value</td></tr>
           <tr><td>Who owns the customer</td><td class="no">The platform</td><td class="yes">You — the chat is yours</td></tr>
           <tr><td>Menu control</td><td class="no">Their listing rules</td><td class="yes">Your menu, changed when you want</td></tr>
           <tr><td>Offers to past customers</td><td class="no">Limited, platform-priced</td><td class="yes">₹1 per message, opt-in list</td></tr>
@@ -163,7 +169,7 @@
       <details><summary>Is my WhatsApp number at risk if I send order updates?</summary><p>Order updates are transactional messages about an order already in progress. On the WhatsApp Official plan they go out through Meta's Cloud API with approved message templates — the route Meta supports for business messaging. On an unofficial connection the software switches promotional sending off, and that number carries the same risk any unofficial WhatsApp connection carries. Either way Meta decides delivery, template approval and account standing: no provider can guarantee a number is never restricted.</p></details>
       <details><summary>Can I send offers and promotions on WhatsApp?</summary><p>Yes, on the WhatsApp Official plans — campaigns go out as approved marketing templates at ₹1 per message, only to customers who opted in, and STOP is always honoured. Promotional campaigns are disabled on any non-official connection.</p></details>
       <details><summary>Does the customer see delivery status in the chat?</summary><p>Yes. Order confirmation, preparation and out-for-delivery updates are sent as WhatsApp messages, and the rider's name and phone number reach the customer when the order is assigned.</p></details>
-      <details><summary>How is WhatsApp ordering billed?</summary><p>Orders placed through the WhatsApp bot are billed at 3% of the order value, and POS counter and QR table orders at 1%. Promotional messages are ₹1 each, and ordering goes live after a one-time wallet top-up (minimum ₹1,000; ₹1,500 with WhatsApp bot).</p></details>
+      <details><summary>How is WhatsApp ordering billed?</summary><p>Orders placed through the WhatsApp bot are billed at 2.5% of the order value, and QR and App orders at 1%, with counter POS at ₹300/month. Promotional messages are ₹1 each, and ordering goes live after a one-time wallet top-up (minimum ₹1,000; ₹1,500 with WhatsApp bot).</p></details>
     </div>
   </section>
 
@@ -202,6 +208,3 @@
 
 </body>
 </html>
-
-
-

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Software for Restaurants and Cafes | FoodHubbie</title>
-<meta name="description" content="For cafes, family restaurants, cloud kitchens and QSR: QR table ordering, kitchen display, POS billing and delivery riders. 1% in-store, 2% app, 3% WhatsApp.">
+<meta name="description" content="For cafes, family restaurants, cloud kitchens and QSR: QR table ordering, kitchen display, POS billing and delivery riders. ₹300/month for Counter POS, 1% for Table QR and Customer App orders, and 2.5% for WhatsApp bot orders.">
 <link rel="canonical" href="https://foodhubbie.in/use-cases">
 <link rel="icon" href="/favicon.png" type="image/png" sizes="any">
 <link rel="apple-touch-icon" href="/favicon.png">
@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"></noscript>
 <link rel="preload" as="image" href="assets/shots/dashboard.webp" fetchpriority="high">
-<link rel="stylesheet" href="shared.css?v=2">
-  <script src="shared/nav.js" defer></script>
+<link rel="stylesheet" href="shared.css?v=5">
+  <script src="shared/nav.js?v=5" defer></script>
 <style>
   .hero{padding:72px 0 48px;background:radial-gradient(ellipse 1200px 500px at 50% -15%,#fff0e6,transparent 70%)}
   h1{font-size:clamp(28px,5vw,42px)}
@@ -49,7 +49,7 @@
 {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://foodhubbie.in/"},{"@type":"ListItem","position":2,"name":"Restaurants and Cafes","item":"https://foodhubbie.in/use-cases"}]}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"FAQPage","dateModified": "2026-10-22","mainEntity":[{"@type":"Question","name":"What software does a cafe need?","acceptedAnswer":{"@type":"Answer","text":"A cafe needs four things working together: a menu customers can order from, a screen where the barista sees the ticket, a billing counter, and a way to handle delivery when offered. FoodHubbie bundles all four — QR table ordering, kitchen display, POS billing and rider dispatch — in one realtime system, billed 1% in-store, 2% app, 3% WhatsApp."}},{"@type":"Question","name":"Does it work for cloud kitchens without a dine-in area?","acceptedAnswer":{"@type":"Answer","text":"Yes. Dine-in QR is optional — cloud kitchens use the same system for kitchen display, POS billing, delivery riders and WhatsApp ordering, and pay per order only when orders actually come in."}},{"@type":"Question","name":"Can I run multiple outlets from one login?","acceptedAnswer":{"@type":"Answer","text":"Yes — every location is an outlet under one login, with its own menu, riders, staff and live reports. Owners running a cafe and a restaurant together manage both from the same dashboard."}},{"@type":"Question","name":"Is it suitable for a small single-counter restaurant?","acceptedAnswer":{"@type":"Answer","text":"Yes. At 1% of each POS order, a small quick-service restaurant fills orders at the counter, watches them on the kitchen screen, and tracks daily revenue in one CSV — no monthly fee to justify even in a slow month."}}]}
+{"@context":"https://schema.org","@type":"FAQPage","dateModified": "2026-10-22","mainEntity":[{"@type":"Question","name":"What software does a cafe need?","acceptedAnswer":{"@type":"Answer","text":"A cafe needs four things working together: a menu customers can order from, a screen where the barista sees the ticket, a billing counter, and a way to handle delivery when offered. FoodHubbie bundles all four — QR table ordering, kitchen display, POS billing and rider dispatch — in one realtime system, billed ₹300/month for Counter POS, 1% for Table QR and Customer App orders, and 2.5% for WhatsApp bot orders."}},{"@type":"Question","name":"Does it work for cloud kitchens without a dine-in area?","acceptedAnswer":{"@type":"Answer","text":"Yes. Dine-in QR is optional — cloud kitchens use the same system for kitchen display, POS billing, delivery riders and WhatsApp ordering, with usage-based fees for eligible online orders and a separate monthly price for Counter POS."}},{"@type":"Question","name":"Can I run multiple outlets from one login?","acceptedAnswer":{"@type":"Answer","text":"Yes — every location is an outlet under one login, with its own menu, riders, staff and live reports. Owners running a cafe and a restaurant together manage both from the same dashboard."}},{"@type":"Question","name":"Is it suitable for a small single-counter restaurant?","acceptedAnswer":{"@type":"Answer","text":"Yes. With Counter POS at ₹300/month, a small quick-service restaurant can enter orders at the counter, see them on the kitchen screen and export daily revenue."}}]}
 </script>
 </head>
 <body>
@@ -60,13 +60,17 @@
       <a class="logo" href="/">Food<span>Hubbie</span></a>
       <div class="links" id="navLinks">
         <a class="link" href="/architecture">How It Works</a>
-        <a class="link" href="/qr-ordering">QR Ordering</a>
-        <a class="link" href="/pos-billing">POS Billing</a>
-        <a class="link" href="/kds">Kitchen</a>
+        <a class="link" href="/features">Features</a>
         <a class="link" href="/pricing">Pricing</a>
         <div class="nav-more">
-          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="navMoreMenu">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-controls="navMoreMenu">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="nav-more-menu" id="navMoreMenu">
+            <div class="nav-menu-label" aria-hidden="true">Product</div>
+            <a class="link" href="/customer-app">Customer App</a>
+            <a class="link" href="/staff-access">Staff &amp; Access</a>
+            <a class="link" href="/qr-ordering">QR Ordering</a>
+            <a class="link" href="/pos-billing">POS Billing</a>
+            <a class="link" href="/kds">Kitchen</a>
             <a class="link" href="/riders">Riders</a>
             <a class="link" href="/table-management">Tables</a>
             <a class="link" href="/whatsapp-ordering">WhatsApp Ordering</a>
@@ -75,6 +79,7 @@
             <a class="link" href="/multi-outlet">Multi-Outlet</a>
             <a class="link" href="/restaurant-analytics">Reports</a>
             <a class="link" href="/inventory">Inventory</a>
+            <div class="nav-menu-label" aria-hidden="true">Resources</div>
             <a class="link" href="/use-cases">Cafes &amp; Restos</a>
             <a class="link" href="/compare">Compare</a>
             <a class="link" href="/best-software">2026 Guide</a>
@@ -94,7 +99,7 @@
     <nav aria-label="Breadcrumb" style="font-size:13px;color:var(--muted);margin-bottom:14px"><a href="/" style="color:var(--muted);text-decoration:none">Home</a>&nbsp;/&nbsp;<span style="color:var(--brand);font-weight:600">Restaurants & Cafes</span></nav>
     <div class="kicker">Use case</div>
     <h1>Restaurant Management Software for Cafes, QSR &amp; Cloud Kitchens</h1>
-    <p class="sub">Whether your orders come off tables, off a counter or off WhatsApp, they land in the same live system: kitchen sees it, cashier bills it, rider delivers it. Pay 1% in-store, 2% app, 3% WhatsApp — no monthly rent.</p>
+    <p class="sub">Whether your orders come off tables, off a counter or off WhatsApp, they land in the same live system: kitchen sees it, cashier bills it, rider delivers it. Pricing: ₹300/month for Counter POS, 1% for Table QR and Customer App orders, and 2.5% for WhatsApp bot orders.</p>
     <div class="ctas" style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px">
       <a class="btn" href="/signup">Start free trial →</a>
       <a class="btn ghost" href="/book">Book a 15-min demo →</a>
@@ -126,10 +131,10 @@
   <section>
     <h2>Common questions</h2>
     <div class="faq">
-      <details open><summary>What software does a cafe need?</summary><p>A cafe needs four things working together: a menu customers can order from, a screen where the barista sees the ticket, a billing counter, and a way to handle delivery when offered. FoodHubbie bundles all four — QR table ordering, kitchen display, POS billing and rider dispatch — in one realtime system, billed 1% in-store, 2% app, 3% WhatsApp.</p></details>
-      <details><summary>Does it work for cloud kitchens without a dine-in area?</summary><p>Yes. Dine-in QR is optional — cloud kitchens use the same system for kitchen display, POS billing, delivery riders and WhatsApp ordering, and pay per order only when orders actually come in.</p></details>
+      <details open><summary>What software does a cafe need?</summary><p>A cafe needs four things working together: a menu customers can order from, a screen where the barista sees the ticket, a billing counter, and a way to handle delivery when offered. FoodHubbie bundles all four — QR table ordering, kitchen display, POS billing and rider dispatch — in one realtime system, billed ₹300/month for Counter POS, 1% for Table QR and Customer App orders, and 2.5% for WhatsApp bot orders.</p></details>
+      <details><summary>Does it work for cloud kitchens without a dine-in area?</summary><p>Yes. Dine-in QR is optional — cloud kitchens use the same system for kitchen display, POS billing, delivery riders and WhatsApp ordering, with usage-based fees for eligible online orders and a separate monthly price for Counter POS.</p></details>
       <details><summary>Can I run multiple outlets from one login?</summary><p>Yes — every location is an outlet under one login, with its own menu, riders, staff and live reports. Owners running a cafe and a restaurant together manage both from the same dashboard.</p></details>
-      <details><summary>Is it suitable for a small single-counter restaurant?</summary><p>Yes. At 1% of each POS order, a small quick-service restaurant fills orders at the counter, watches them on the kitchen screen, and tracks daily revenue in one CSV — no monthly fee to justify even in a slow month.</p></details>
+      <details><summary>Is it suitable for a small single-counter restaurant?</summary><p>Yes. With Counter POS at ₹300/month, a small quick-service restaurant can enter orders at the counter, see them on the kitchen screen and export daily revenue.</p></details>
     </div>
   </section>
 
@@ -168,6 +173,3 @@
 
 </body>
 </html>
-
-
-

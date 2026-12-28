@@ -17,15 +17,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="shared.css?v=3">
-<link rel="stylesheet" href="/shared/billing-pricing.css">
-<script src="shared/nav.js" defer></script>
+<link rel="stylesheet" href="shared.css?v=5">
+<script src="shared/nav.js?v=5" defer></script>
 <script type="module" src="shared/ga4.js"></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://foodhubbie.in/"},{"@type":"ListItem","position":2,"name":"Pricing","item":"https://foodhubbie.in/pricing"}]}
 </script>
 </head>
-<body class="pricing-page">
+<body>
 
 <header>
   <div class="wrap">
@@ -33,13 +32,17 @@
       <a class="logo" href="/">Food<span>Hubbie</span></a>
       <div class="links" id="navLinks">
         <a class="link" href="/architecture">How It Works</a>
-        <a class="link" href="/qr-ordering">QR Ordering</a>
-        <a class="link" href="/pos-billing">POS Billing</a>
-        <a class="link" href="/kds">Kitchen</a>
+        <a class="link" href="/features">Features</a>
         <a class="link" href="/pricing">Pricing</a>
         <div class="nav-more">
-          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="navMoreMenu">More</button>
+          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-controls="navMoreMenu">More</button>
           <div class="nav-more-menu" id="navMoreMenu">
+            <div class="nav-menu-label" aria-hidden="true">Product</div>
+            <a class="link" href="/customer-app">Customer App</a>
+            <a class="link" href="/staff-access">Staff &amp; Access</a>
+            <a class="link" href="/qr-ordering">QR Ordering</a>
+            <a class="link" href="/pos-billing">POS Billing</a>
+            <a class="link" href="/kds">Kitchen</a>
             <a class="link" href="/riders">Riders</a>
             <a class="link" href="/table-management">Tables</a>
             <a class="link" href="/whatsapp-ordering">WhatsApp Ordering</a>
@@ -48,6 +51,7 @@
             <a class="link" href="/multi-outlet">Multi-Outlet</a>
             <a class="link" href="/restaurant-analytics">Reports</a>
             <a class="link" href="/inventory">Inventory</a>
+            <div class="nav-menu-label" aria-hidden="true">Resources</div>
             <a class="link" href="/use-cases">Cafes &amp; Restaurants</a>
             <a class="link" href="/compare">Compare</a>
             <a class="link" href="/best-software">2026 Guide</a>
@@ -55,7 +59,7 @@
           </div>
         </div>
         <a class="link nav-demo" href="https://app.foodhubbie.in/demo">Live demo</a>
-        <a class="nav-cta" href="/signup">Start free trial</a>
+        <a class="nav-cta" href="/signup">Set up my restaurant</a>
       </div>
       <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navLinks"><span></span><span></span><span></span></button>
     </nav>
@@ -66,7 +70,7 @@
   <div class="wrap">
     <div class="section-head">
       <nav aria-label="Breadcrumb" style="font-size:13px;color:var(--muted);margin-bottom:14px"><a href="/" style="color:var(--muted);text-decoration:none">Home</a>&nbsp;/&nbsp;<span style="color:var(--accent);font-weight:600">Pricing</span></nav>
-      <h1>Restaurant software pricing by <span class="hero-highlight">order channel</span></h1>
+      <h1>Restaurant software pricing by order channel</h1>
       <p class="lead">₹300/month for counter POS, 1% for table QR and Customer App orders, and 2.5% for WhatsApp bot orders.</p><p>Your outlet’s new rates take effect when confirmed at activation. Existing outlets keep their agreed rates until their switch is confirmed.</p>
     </div>
     <div class="ctas" style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px">
@@ -78,7 +82,7 @@
 
 <div class="wrap">
   <section>
-    <div class="section-head" style="text-align:left;margin:0 0 14px"><h2 style="text-align:left">Rates after activation</h2><p>Percentage fees apply to the verified item subtotal after discounts, before tax and delivery fees.</p></div>
+    <div class="section-head" style="text-align:left;margin:0 0 14px"><h2 style="text-align:left">Rates after activation</h2><p>Percentage fees apply to the verified item subtotal after discounts, before taxes and delivery fees.</p></div>
     <div class="grid pricing-rates">
       <article class="card"><h3>Counter POS</h3><p class="price">₹300/month</p></article>
       <article class="card"><h3>Table QR</h3><p class="price">1%</p></article>
@@ -98,7 +102,7 @@
   <section class="pricing-preview card" aria-labelledby="pricing-preview-title">
     <div>
       <h2 id="pricing-preview-title">Estimate your monthly charges</h2>
-      <p>Enter your monthly order value by channel and include counter POS if you use it.</p>
+      <p>Enter your monthly eligible item subtotal by channel and include counter POS if you use it.</p>
     </div>
     <a class="btn ghost" href="/pricing-preview">Open pricing calculator</a>
   </section>
