@@ -1,0 +1,42 @@
+name: Release outletSite
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    name: Test and deploy outletSite only
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install project dependencies
+        run: npm ci
+      - name: Test restaurant website rendering
+        run: node tests/outlet-site.check.cjs
+      - name: Install Functions dependencies
+        run: npm ci --prefix FIREBASE_SERVER_MIGRATION/functions
+      - name: Deploy outletSite
+        env:
+          FIREBASE_DEPLOY_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          credentials="$RUNNER_TEMP/outlet-site-sa.json"
+          trap 'rm -f "$credentials"' EXIT
+          test -n "$FIREBASE_DEPLOY_CREDENTIALS"
+          printf '%s' "$FIREBASE_DEPLOY_CREDENTIALS" > "$credentials"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credentials"
+          npx -y firebase-tools deploy --only functions:outletSite --project foodhubbie-10 --non-interactive
+      - name: Verify public restaurant route
+        run: |
+          set -euo pipefail
+          page="$RUNNER_TEMP/roshani-pizza.html"
+          curl -fsSL --retry 8 --retry-all-errors 'https://www.foodhubbie.in/restaurant/roshani-pizza' -o "$page"
+          grep -q 'class="menu-categories"' "$page"
+          grep -q 'class="menu-group" id="menu-category-' "$page"
+          grep -q 'Roshani Pizza' "$page"

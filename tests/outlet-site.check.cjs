@@ -53,8 +53,8 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
     [scope+'/disabled',false],
     [scope+'/settings/Store',{storeName:'Fixture Cafe',address:'42 Test Road',whatsappNumber:'9000000000',
       wifiPass:'NO_UNAUTHORIZED_STORE_FIELDS', paymentQR:'INTERNAL_QR_PROOF', gstin:'PRIVATE_GST_FIXTURE', fssai:'PRIVATE_FSSAI_FIXTURE', tagline:'<sample>'}],
-    [scope+'/categories',{c1:{name:'Kitchen'}}],
-    [scope+'/dishes',{d1:{name:'Visible Test Meal',price:100,category:'Kitchen'},d2:{name:'Hidden Mock Dish',price:120,category:'Kitchen',stock:false}}],
+    [scope+'/categories',{c1:{name:'Kitchen'},c2:{name:'Desserts & Drinks'}}],
+    [scope+'/dishes',{d1:{name:'Visible Test Meal',price:100,category:'Kitchen'},d2:{name:'Hidden Mock Dish',price:120,category:'Kitchen',stock:false},d3:{name:'Test Dessert',price:90,category:'Desserts & Drinks'}}],
   ]);
   let failDb=false;
   const fakeDb = {ref:key=>({get:async()=>{seen.push(key);if(failDb)throw Error('fixture error');return {val:()=>structuredClone(seed.get(key)??null)};}})};
@@ -88,6 +88,11 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
     assert.equal(a.status,200);assert.equal(a.headers.get('cache-control'),'no-store');
     const html=await a.text();
     assert.match(html,/Fixture Cafe/);assert.match(html,/Visible Test Meal/);
+    assert.match(html,/<nav class="menu-categories" aria-label="Menu categories">/);
+    assert.match(html,/<a href="#menu-category-\d+">Desserts &amp; Drinks<\/a>/);
+    for (const [,id] of html.matchAll(/href="#(menu-category-\d+)"/g)) {
+      assert(html.includes('class="menu-group" id="'+id+'"'));
+    }
     assert.match(html,/restaurant\/venue-demo/);
     assert.match(html,/menu\.foodhubbie\.in\/\?b=demo-business&amp;o=demo-outlet/);
     assert.match(html,/&lt;sample&gt;/);assert(!/Hidden Mock Dish|NO_UNAUTHORIZED_STORE_FIELDS|INTERNAL_QR_PROOF|PRIVATE_GST_FIXTURE|PRIVATE_FSSAI_FIXTURE/.test(html));
