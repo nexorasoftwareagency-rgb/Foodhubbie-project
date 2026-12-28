@@ -29,6 +29,8 @@ const BILLING = process.env.FH_BILLING || '015AD6-4B5D4F-657177';
 // gcp_billing_export_v1_<billing account id with dashes -> underscores>
 const TABLE = `gcp_billing_export_v1_${BILLING.replace(/-/g, '_')}`;
 const EXPORT_SA = 'billing-export-bigquery@system.gserviceaccount.com';
+const REPORT_DAYS = 30;
+const MAX_BYTES_BILLED = '134217728';
 
 function cliRefreshToken() {
     const p = path.join(os.homedir(), '.config', 'configstore', 'firebase-tools.json');
@@ -66,7 +68,52 @@ async function api(token, url, method = 'GET', payload) {
     return { status: r.status, body: await r.json().catch(() => null) };
 }
 
-const inr = (n) => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (n, currency) => Number(n).toLocaleString('en-IN', { style: 'currency', currency });
+
+async function readCostRows(token, location) {
+    const queriesUrl = `https://bigquery.googleapis.com/bigquery/v2/projects/${PROJECT}/queries`;
+    const first = await api(token, queriesUrl, 'POST', {
+        location,
+        useLegacySql: false,
+        maximumBytesBilled: MAX_BYTES_BILLED,
+        maxResults: 1000,
+        query: `
+            WITH usage_rows AS (
+                SELECT DATE(usage_start_time, 'Asia/Kolkata') AS day,
+                       service.description AS service, sku.description AS sku, currency,
+                       CAST(cost AS NUMERIC) AS gross,
+                       IFNULL((SELECT SUM(CAST(c.amount AS NUMERIC)) FROM UNNEST(credits) AS c), 0) AS credits
+                FROM \`${PROJECT}.${DATASET}.${TABLE}\`
+                WHERE project.id = @project AND cost_type = 'regular'
+                  AND usage_start_time >= TIMESTAMP(DATE_SUB(CURRENT_DATE('Asia/Kolkata'), INTERVAL ${REPORT_DAYS} DAY), 'Asia/Kolkata')
+                  AND usage_start_time < TIMESTAMP(CURRENT_DATE('Asia/Kolkata'), 'Asia/Kolkata')
+            )
+            SELECT IF(GROUPING(day) = 0, 'day', IF(GROUPING(service) = 0, 'sku', 'total')) AS period,
+                   day, service, sku, currency, SUM(gross) AS gross, SUM(credits) AS credits,
+                   SUM(gross) + SUM(credits) AS net, COUNT(*) AS billing_rows
+            FROM usage_rows
+            GROUP BY GROUPING SETS ((day, currency), (service, sku, currency), (currency))
+            ORDER BY period, day DESC, net DESC`,
+        parameterMode: 'NAMED',
+        queryParameters: [{ name: 'project', parameterType: { type: 'STRING' }, parameterValue: { value: PROJECT } }],
+    });
+    if (first.status !== 200) throw new Error(`Cost query failed: HTTP ${first.status} ${first.body?.error?.message || ''}`);
+    let current = first.body;
+    const result = [];
+    const job = current.jobReference;
+    for (let attempt = 0; attempt < 12; attempt++) {
+        if (current.jobComplete) {
+            result.push(...(current.rows || []));
+            if (!current.pageToken) return result;
+        }
+        const params = new URLSearchParams({ location, maxResults: '1000', timeoutMs: '4000' });
+        if (current.pageToken) params.set('pageToken', current.pageToken);
+        const next = await api(token, `${queriesUrl}/${encodeURIComponent(job.jobId)}?${params}`);
+        if (next.status !== 200) throw new Error(`Could not read cost query results: HTTP ${next.status}`);
+        current = next.body;
+    }
+    throw new Error('Cost query results could not be read in time. Run the report again.');
+}
 
 (async () => {
     const token = await accessToken();
@@ -93,6 +140,7 @@ const inr = (n) => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDi
     console.log(`export attached  ${sa ? 'YES — ' + EXPORT_SA + ' is ' + sa.role : 'NO — the export has never been saved'}`);
 
     const tables = await api(token, `https://bigquery.googleapis.com/bigquery/v2/projects/${PROJECT}/datasets/${DATASET}/tables`);
+    if (tables.status !== 200) throw new Error(`Cannot list billing export tables: HTTP ${tables.status}`);
     const names = (tables.body && tables.body.tables || []).map((t) => t.tableReference.tableId);
     console.log(`tables           ${names.length ? names.join(', ') : '(none yet)'}`);
 
@@ -106,43 +154,14 @@ const inr = (n) => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDi
     const meta = await api(token, `https://bigquery.googleapis.com/bigquery/v2/projects/${PROJECT}/datasets/${DATASET}/tables/${TABLE}`);
     console.log(`rows             ${meta.body.numRows}   bytes=${meta.body.numBytes}`);
 
-    const q = await api(token, `https://bigquery.googleapis.com/bigquery/v2/projects/${PROJECT}/queries`, 'POST', {
-        useLegacySql: false,
-        maxResults: 100,
-        query: `
-            SELECT DATE(usage_start_time) AS day,
-                   ROUND(SUM(cost) + SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)), 2) AS net_inr,
-                   COUNT(*) AS lines
-            FROM \`${PROJECT}.${DATASET}.${TABLE}\`
-            GROUP BY 1 ORDER BY 1 DESC LIMIT 14`
-    });
-    if (q.status !== 200) {
-        console.log('  cost query failed: HTTP', q.status, JSON.stringify(q.body).slice(0, 300));
-        process.exit(sa ? 0 : 1);
-    }
-    console.log('\nnet cost by usage day (INR, credits applied)');
-    (q.body.rows || []).forEach((r) => {
-        const [day, net, lines] = r.f.map((c) => c.v);
-        console.log(`  ${day}  ${inr(net).padStart(12)}  ${lines} lines`);
-    });
-    if (!(q.body.rows || []).length) console.log('  (no rows yet — backfill can take up to 5 days)');
-
-    const svc = await api(token, `https://bigquery.googleapis.com/bigquery/v2/projects/${PROJECT}/queries`, 'POST', {
-        useLegacySql: false,
-        maxResults: 25,
-        query: `
-            SELECT service.description AS service,
-                   ROUND(SUM(cost) + SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)), 2) AS net_inr
-            FROM \`${PROJECT}.${DATASET}.${TABLE}\`
-            WHERE cost_type = 'regular'
-            GROUP BY 1 ORDER BY 2 DESC LIMIT 15`
-    });
-    if (svc.status === 200) {
-        console.log('\nnet cost by service (all time in the table, usage only)');
-        (svc.body.rows || []).forEach((r) => {
-            const [name, net] = r.f.map((c) => c.v);
-            console.log(`  ${String(name).padEnd(46)} ${inr(net).padStart(12)}`);
-        });
+    if (meta.status !== 200) throw new Error(`Cannot read billing export table: HTTP ${meta.status}`);
+    const rows = await readCostRows(token, ds.body.location);
+    console.log(`\nCloud usage for ${PROJECT}, last ${REPORT_DAYS} complete days (IST)`);
+    if (!rows.length) console.log('  No exported usage records for the period yet.');
+    for (const row of rows) {
+        const [period, day, service, sku, currency, gross, credits, net, count] = row.f.map((cell) => cell.v);
+        const name = period === 'total' ? 'TOTAL' : period === 'day' ? day : `${service} / ${sku}`;
+        console.log(`  ${name}: ${money(net, currency)} net (${money(gross, currency)} usage, ${money(credits, currency)} credits, ${count} lines)`);
     }
 
     process.exit(0);
