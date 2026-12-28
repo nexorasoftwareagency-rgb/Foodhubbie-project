@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Restaurant and Cafe Management Software | FoodHubbie</title>
 <link rel="preload" as="image" href="assets/shots/admin-dashboard.webp" fetchpriority="high">
-<meta name="description" content="Restaurant and cafe software: QR ordering, kitchen display and rider dispatch in one live dashboard. 1% in-store, 2% app, 3% WhatsApp, no monthly fee.">
+<meta name="description" content="Restaurant and cafe software: QR ordering, kitchen display and rider dispatch in one live dashboard. ₹300/month for counter POS, 1% for table QR and Customer App orders, and 2.5% for WhatsApp bot orders.">
 <link rel="canonical" href="https://foodhubbie.in/">
 <link rel="icon" href="/favicon.png" type="image/png" sizes="any">
 <link rel="apple-touch-icon" href="/favicon.png">
@@ -18,9 +18,33 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="shared.css?v=3">
-<script src="shared/nav.js" defer></script>
+<link rel="stylesheet" href="shared.css?v=5">
+<script src="shared/nav.js?v=5" defer></script>
+<link rel="stylesheet" href="/shared/features.css?v=1">
 <script type="module" src="shared/ga4.js"></script>
+
+<style id="home-glance-style">
+.marketing-home .home-feature-map{margin-bottom:clamp(20px,4vw,48px)}
+.marketing-home #product{scroll-margin-top:78px}
+.home-glance{margin:0 0 clamp(42px,6vw,82px)}
+.glance-head{margin-bottom:16px}
+.glance-head .kicker{margin:0 0 4px;color:#9a360e}
+.glance-head h2{font-size:clamp(1.62rem,3.4vw,2.48rem);line-height:1.12;margin:0;letter-spacing:-.035em}
+.glance-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.glance-card{background:#fff;border:1px solid #e5ddd4;border-radius:16px;padding:clamp(13px,1.9vw,21px);display:flex;flex-direction:column;align-items:flex-start;min-width:0;box-shadow:0 3px 10px rgba(58,35,20,.04)}
+.glance-icon{display:inline-grid;place-items:center;width:39px;height:39px;border-radius:11px;color:#a6390e;background:#fbece0;margin:0 0 10px}
+.glance-card h3{color:#241e1a;font-size:clamp(1.02rem,1.5vw,1.22rem);letter-spacing:-.025em;line-height:1.22;margin:0 0 7px}
+.glance-card p{font-size:.9rem;line-height:1.48;margin:0 0 10px;color:#5a514a}
+.glance-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:auto;color:#922f0d;font-size:.875rem;font-weight:750;text-decoration:none;line-height:1.25}
+.glance-link:hover{text-decoration:underline;text-underline-offset:3px}
+.glance-link:focus-visible{outline:2px solid #a33a12;outline-offset:3px;border-radius:3px}
+.glance-card-rates{background:#fff6ed;border-color:#f1cfb8}
+.glance-rates{width:100%;margin:0;color:#52443b;font-size:.84rem}
+.glance-rates div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px solid #f0ddce}
+.glance-rates dt{min-width:0}.glance-rates dd{margin:0;color:#312219;font-weight:850;white-space:nowrap}
+@media(max-width:930px){.glance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.glance-grid{grid-template-columns:1fr;gap:9px}.glance-card{padding:15px 16px}.glance-card p{margin-bottom:3px}.glance-icon{margin-bottom:8px}.glance-link{min-height:44px}}
+</style>
 </head>
 <body class="marketing-home">
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -32,13 +56,17 @@
       <a class="logo" href="/">Food<span>Hubbie</span></a>
       <div class="links" id="navLinks">
         <a class="link" href="/architecture">How It Works</a>
-        <a class="link" href="/qr-ordering">QR Ordering</a>
-        <a class="link" href="/pos-billing">POS Billing</a>
-        <a class="link" href="/kds">Kitchen</a>
+        <a class="link" href="/features">Features</a>
         <a class="link" href="/pricing">Pricing</a>
         <div class="nav-more">
-          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="navMoreMenu">More</button>
+          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-controls="navMoreMenu">More</button>
           <div class="nav-more-menu" id="navMoreMenu">
+            <div class="nav-menu-label" aria-hidden="true">Product</div>
+            <a class="link" href="/customer-app">Customer App</a>
+            <a class="link" href="/staff-access">Staff &amp; Access</a>
+            <a class="link" href="/qr-ordering">QR Ordering</a>
+            <a class="link" href="/pos-billing">POS Billing</a>
+            <a class="link" href="/kds">Kitchen</a>
             <a class="link" href="/riders">Riders</a>
             <a class="link" href="/table-management">Tables</a>
             <a class="link" href="/whatsapp-ordering">WhatsApp Ordering</a>
@@ -47,6 +75,7 @@
             <a class="link" href="/multi-outlet">Multi-Outlet</a>
             <a class="link" href="/restaurant-analytics">Reports</a>
             <a class="link" href="/inventory">Inventory</a>
+            <div class="nav-menu-label" aria-hidden="true">Resources</div>
             <a class="link" href="/use-cases">Cafes &amp; Restaurants</a>
             <a class="link" href="/compare">Compare</a>
             <a class="link" href="/best-software">2026 Guide</a>
@@ -65,43 +94,58 @@
 <!-- HERO -->
 <section class="hero">
   <div class="wrap">
+    <div class="home-hero-copy">
     <div class="section-head">
       <div class="kicker">Restaurant software for cafes and restaurants</div>
       <h1>From the first table order to the final bill</h1>
-      <p class="sub">Guests scan a table QR, orders appear on the kitchen screen, and your cashier bills them without entering them again. Run dine-in, takeaway and delivery from the same dashboard.</p>
+      <p class="sub">Take table QR, counter and direct orders in one system. Follow the work through the kitchen, then bill the table or hand the order to your delivery team.</p>
     </div>
     <div class="ctas home-actions">
       <a class="btn" href="https://app.foodhubbie.in/demo">Try live demo</a>
-      <a class="btn ghost" href="/book">Request a 15-minute demo</a>
+      <a class="btn ghost" href="/features">Explore features</a>
     </div>
-    <p class="home-action-note">Explore sample data, or ask us to walk you through an order.</p>
+    <p class="home-action-note">Explore the dashboard with sample data, or <a href="/book">request a guided demo</a>.</p>
+    </div>
     <div class="devices">
       <img src="assets/shots/admin-dashboard.webp" alt="FoodHubbie Admin Dashboard — real-time KPIs, multi-outlet management" fetchpriority="high" decoding="async" loading="eager">
       <div class="badge">Admin dashboard · Real-time KPIs · Multi-outlet</div>
+    </div>
+  </div>
+</section>
+<section class="fx-section home-feature-map" aria-labelledby="home-feature-title"><div class="wrap"><div class="kicker">Find your starting point</div><h2 id="home-feature-title">What do you want to run better?</h2><p class="fx-lead">Start with the work your restaurant does every day. Each path shows the tools and the handoffs.</p><div class="fx-grid"><a class="fx-card" href="/features#orders"><h3>Take orders</h3><p>Table QR, counter POS, Customer App and WhatsApp when activated.</p><span aria-hidden="true">Explore <b>→</b></span></a><a class="fx-card" href="/features#service"><h3>Run service</h3><p>Kitchen, floor plan, inventory, dispatch and delivery.</p><span aria-hidden="true">Explore <b>→</b></span></a><a class="fx-card" href="/customer-app"><h3>Bring guests back</h3><p>The restaurant’s own app, offers and optional loyalty.</p><span aria-hidden="true">Explore <b>→</b></span></a><a class="fx-card" href="/staff-access"><h3>Manage the team</h3><p>Role-based screens, attendance, shifts, leave and payroll tools.</p><span aria-hidden="true">Explore <b>→</b></span></a></div></div></section>
+
+<section class="home-glance" id="at-a-glance" aria-labelledby="glance-title">
+  <div class="wrap">
+    <div class="glance-head"><div class="kicker">The essentials</div><h2 id="glance-title">FoodHubbie at a glance</h2></div>
+    <div class="glance-grid">
+      <article class="glance-card"><span class="glance-icon"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M14 6h4v4M6 14v4h4"/></svg></span><h3>One connected system</h3><p>Run ordering, billing, kitchen and delivery in one workflow.</p><a class="glance-link" href="/features">Explore features <span aria-hidden="true">→</span></a></article>
+      <article class="glance-card"><span class="glance-icon"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="13" height="10" rx="1.5"/><path d="M5.5 18h7M9 14v4"/><rect x="16.5" y="9" width="5" height="11" rx="1.3"/></svg></span><h3>Three core apps</h3><p>Admin Dashboard for staff, Customer Menu for guests and Rider App for deliveries.</p><a class="glance-link" href="#product">Meet the apps <span aria-hidden="true">→</span></a></article>
+      <article class="glance-card"><span class="glance-icon"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h15m-4-4 4 4-4 4M20 18H5m4-4-4 4 4 4"/></svg></span><h3>Live order updates</h3><p>Follow the same table ticket from kitchen confirmation to ready, then review the bill.</p><a class="glance-link" href="/architecture">See how orders move <span aria-hidden="true">→</span></a></article>
+      <article class="glance-card glance-card-rates"><span class="glance-icon"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m4 20 16-16"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></span><h3>Pricing by channel</h3>
+        <dl class="glance-rates">
+          <div><dt>Table QR &amp; App</dt><dd>1%</dd></div>
+          <div><dt>WhatsApp bot</dt><dd>2.5%</dd></div>
+          <div><dt>Counter POS</dt><dd>₹300/mo</dd></div>
+        </dl>
+        <a class="glance-link" href="/pricing">Rates &amp; activation <span aria-hidden="true">→</span></a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="home-proof" id="walkthrough" aria-labelledby="home-proof-title">
+  <div class="wrap home-proof-clip">
+    <div>
+      <div class="kicker">32-second walkthrough</div>
+      <h2 id="home-proof-title">Watch one order move through service</h2>
+      <p>Follow kitchen confirmation, the Ready status and table bill review in the FoodHubbie dashboard.</p>
     </div>
     <figure class="demo-vid">
       <video controls preload="metadata" poster="assets/demo/demo-poster.webp" playsinline>
         <source src="assets/demo/demo-walkthrough-32s.mp4" type="video/mp4">
       </video>
-      <figcaption>32-second walkthrough — real dashboard, real orders: KDS confirm → Ready → table bill → reports</figcaption>
+      <figcaption>32-second product walkthrough: Kitchen confirmation, Ready, table bill and reports</figcaption>
     </figure>
-  </div>
-</section>
-
-<section class="stats">
-  <div class="wrap">
-    <div class="stat">
-      <b>1</b><small>system, not 5 subscriptions</small>
-    </div>
-    <div class="stat">
-      <b>3</b><small>apps: Admin · Menu · Rider</small>
-    </div>
-    <div class="stat">
-      <b>Realtime</b><small>every screen updates live</small>
-    </div>
-    <div class="stat">
-      <b>1–3%</b><small>per order — no monthly fee</small>
-    </div>
   </div>
 </section>
 
@@ -244,10 +288,10 @@
     <div style="text-align:center">
       <div class="kicker">WhatsApp ordering</div>
       <h2>Your WhatsApp can become your ordering channel</h2>
-      <p class="lead" style="margin-left:auto;margin-right:auto">From promotional campaigns to direct ordering — customers interact through WhatsApp and orders land straight in your dashboard.</p>
+      <p class="lead" style="margin-left:auto;margin-right:auto">Connect an eligible business number for direct ordering and approved campaigns. WhatsApp setup is separate from the QR and Counter POS flows.</p>
       <div style="display:inline-flex;align-items:center;gap:10px;margin:24px 0 0;padding:10px 18px;border:1px solid var(--brand);border-radius:999px;background:rgba(232,73,8,.08);font-weight:600;color:var(--brand)">
         <span style="width:8px;height:8px;border-radius:50%;background:var(--brand);display:inline-block"></span>
-        Upcoming feature — launching in about 1 month
+        Availability depends on outlet setup
       </div>
       <div class="ctas" style="margin-top:22px">
         <a class="btn" href="/book">Request a demo →</a>
@@ -536,8 +580,8 @@
     <div class="split">
       <div class="fade-up">
         <div class="kicker">Why owners choose us</div>
-        <h2>One system. Your data. No monthly fee.</h2>
-        <p class="lead">Most platforms rent you software by the month or take a quarter of every aggregator order. FoodHubbie charges 1% of an in-store order, 2% of an app order and 3% of a WhatsApp order — no monthly lock-in, on your own Firebase project. The more you sell in-store, the less you pay.</p>
+        <h2>One system for counter and online orders</h2>
+        <p class="lead">₹300/month for counter POS, 1% for table QR and Customer App orders, and 2.5% for WhatsApp bot orders.</p>
         <ul class="checklist">
           <li><b>One system, not five subscriptions</b> — menu, POS, delivery, marketing, analytics</li>
           <li><b>Realtime by default</b> — every screen updates live, no refresh needed</li>
@@ -560,13 +604,13 @@
   <div class="wrap">
     <div class="section-head">
       <div class="kicker">Pricing</div>
-      <h2>Percentage pricing.</h2>
-      <p class="lead">1% of every POS counter and QR table order. 2% of every Foodhubbi-App order — the app and all customer status notifications included — and 3% of every WhatsApp bot order. Promo messages ₹1 each. Ordering goes live after a one-time wallet top-up (minimum ₹1,000; ₹1,500 with WhatsApp bot).</p>
+      <h2>Pricing by order channel</h2>
+      <p class="lead">₹300/month for counter POS, 1% for table QR and Customer App orders, and 2.5% for WhatsApp bot orders.</p>
     </div>
     <div class="grid grid-3" style="margin-top:40px">
       <div class="plan fade-up">
         <h3>POS &amp; QR menu</h3>
-        <div class="price">1% <small>of order</small></div>
+        <div class="price">₹300 <small>/ month for POS</small></div><p>Table QR orders are 1%.</p>
         <div class="desc">Counter billing and table-side QR ordering — dine-in, takeaway, walk-in</div>
         <ul>
           <li>QR menu &amp; table ordering</li>
@@ -574,12 +618,12 @@
           <li>Table management &amp; KDS</li>
           <li>Reports &amp; analytics</li>
         </ul>
-        <a class="btn ghost" href="/pricing" style="width:100%;justify-content:center">Get started</a>
+        <a class="btn ghost" href="/pricing" style="width:100%;justify-content:center">See current rates</a>
       </div>
       <div class="plan featured fade-up">
         <div class="plan-tag">Recommended</div>
-        <h3>Foodhubbi-App Orders</h3>
-        <div class="price">2% <small>of order</small></div>
+        <h3>FoodHubbie Customer App orders</h3>
+        <div class="price">1% <small>of order</small></div>
         <div class="price-alt">delivery app + <b>every status notification</b></div>
         <div class="desc">Customers order and track delivery in the app — notifications included, never billed per message</div>
         <ul>
@@ -592,7 +636,7 @@
       </div>
       <div class="plan fade-up">
         <h3>WhatsApp bot ordering</h3>
-        <div class="price">3% <small>of order</small></div>
+        <div class="price">2.5% <small>of order</small></div>
         <div class="desc">Orders placed by chatting with your own WhatsApp bot, on your own number</div>
         <ul>
           <li>Everything in POS &amp; QR menu</li>
@@ -603,7 +647,7 @@
         <a class="btn ghost" href="/whatsapp-ordering" style="width:100%;justify-content:center">See WhatsApp ordering</a>
       </div>
     </div>
-    <p class="note" style="margin-top:28px">Same system, billed by channel: <b>1% POS &amp; QR menu</b> · <b>2% Foodhubbi-App Orders</b> · <b>3% WhatsApp bot ordering</b> · <b>₹1 per promo message</b>. Cancelled and refunded orders are never billed. Full rate card: <a href="/pricing">pricing</a> · how this stacks up: <a href="/compare">Petpooja and Posist comparison</a></p>
+    <p class="note" style="margin-top:28px">WhatsApp promotional messages cost ₹1 each. Full rate card: <a href="/pricing">pricing</a> · how this stacks up: <a href="/compare">Petpooja and Posist comparison</a></p>
   </div>
 </section>
 
@@ -617,7 +661,7 @@
     <div class="faq">
       <details>
         <summary>How much does restaurant management software cost in India?</summary>
-        <p>FoodHubbie charges a percentage of each order instead of a monthly subscription: 1% of POS counter and QR table orders, 2% of Foodhubbi-App orders (the app and every customer status notification included), 3% of WhatsApp bot orders, and ₹1 per promo message — after a one-time wallet top-up (minimum ₹1,000). No monthly lock-in, and cancelled orders are never billed.</p>
+        <p>₹300/month for counter POS, 1% for table QR and Customer App orders, and 2.5% for WhatsApp bot orders. Your outlet’s new rates take effect when confirmed at activation. Existing outlets keep their agreed rates until their switch is confirmed.</p>
       </details>
       <details>
         <summary>Do my customers need to download an app?</summary>
@@ -689,7 +733,9 @@
         <a href="https://app.foodhubbie.in" target="_blank" rel="noopener">Admin Dashboard →</a>
         <a href="https://menu.foodhubbie.in" target="_blank" rel="noopener">Customer Menu →</a>
         <a href="https://rider.foodhubbie.in" target="_blank" rel="noopener">Rider App →</a>
-        <a href="#qr-section">Features</a>
+        <a href="/features">All features</a>
+        <a href="/customer-app">Customer App</a>
+        <a href="/staff-access">Staff &amp; Access</a>
       </div>
       <div class="col">
         <b>Resources</b>
@@ -739,7 +785,6 @@
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web",
       "description": "QR ordering, kitchen display, rider dispatch, WhatsApp ordering, promotions, POS and analytics in one realtime restaurant system.",
-      "offers": {"@type": "Offer", "priceCurrency": "INR", "price": "1", "description": "1% of POS counter and QR table orders, 2% of Foodhubbi-App orders, 3% of WhatsApp bot orders, ₹1 per promo message. Ordering goes live after a one-time wallet top-up (minimum ₹1,000; ₹1,500 with WhatsApp bot)."},
       "featureList": "QR table ordering, Kitchen display system, Table management, Delivery dispatch with OTP, Point of sale, WhatsApp campaigns, Discounts and coupons, Combos, Menu and inventory, Customers, Push notifications, Analytics, Feedback and reviews, Live delivery tracking, Payments, Expenses and costs"
     }
   ]
@@ -760,6 +805,3 @@
 </script>
 </body>
 </html>
-
-
-

@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"></noscript>
 <link rel="preload" as="image" href="assets/shots/live-orders.webp" fetchpriority="high">
-<link rel="stylesheet" href="shared.css?v=2">
-  <script src="shared/nav.js" defer></script>
+<link rel="stylesheet" href="shared.css?v=5">
+  <script src="shared/nav.js?v=5" defer></script>
 <style>
   .hero{padding:72px 0 48px;background:radial-gradient(ellipse 1200px 500px at 50% -15%,#fff0e6,transparent 70%)}
   h1{font-size:clamp(28px,5vw,42px)}
@@ -53,7 +53,7 @@
 {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://foodhubbie.in/"},{"@type":"ListItem","position":2,"name":"Kitchen Display System","item":"https://foodhubbie.in/kds"}]}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"FAQPage","dateModified": "2026-11-02","mainEntity":[{"@type":"Question","name":"Do we need to buy a special screen?","acceptedAnswer":{"@type":"Answer","text":"No. The kitchen display runs in a browser on any tablet, laptop or TV — there is no proprietary terminal to purchase."}},{"@type":"Question","name":"Can the kitchen tell delivery orders apart from dine-in?","acceptedAnswer":{"@type":"Answer","text":"Yes. Every ticket carries its channel and destination, so the kitchen knows whether it is going to a table, the counter or a rider."}},{"@type":"Question","name":"What is a kitchen display system (KDS)?","acceptedAnswer":{"@type":"Answer","text":"A kitchen display system is a screen in the kitchen that replaces paper order tickets. Every order — dine-in, QR table and delivery — appears on it the moment it's placed, with the table number and exact customizations the customer chose. Kitchen staff mark each order cooking / ready / served, and everyone downstream sees the update instantly."}},{"@type":"Question","name":"How much does a kitchen display system cost?","acceptedAnswer":{"@type":"Answer","text":"FoodHubbie's KDS is included in the standard plan: 1% of in-store orders, 2% of app orders and 3% of WhatsApp orders. No separate KDS licence, no extra screen subscription — and the free trial covers it."}},{"@type":"Question","name":"Does the owner need to be at the restaurant to see orders?","acceptedAnswer":{"@type":"Answer","text":"No. The admin dashboard mirrors the kitchen screen from anywhere. Ordering, cooking and delivery statuses are live in your pocket — that's what the same live-orders feed powers."}},{"@type":"Question","name":"What happens when a customer customizes an order from the QR menu?","acceptedAnswer":{"@type":"Answer","text":"The customization travels with the order to the kitchen screen exactly as chosen — variant, toppings, quantity, notes. Nothing is retyped or summarized, so the cook makes what the customer actually picked."}},{"@type":"Question","name":"Do I need special hardware for KDS?","acceptedAnswer":{"@type":"Answer","text":"No. Any phone, tablet or old laptop the kitchen already owns runs it in the browser. No dedicated touchscreen terminals or installation visits."}}]}
+{"@context":"https://schema.org","@type":"FAQPage","dateModified": "2026-11-02","mainEntity":[{"@type":"Question","name":"Do we need to buy a special screen?","acceptedAnswer":{"@type":"Answer","text":"No. The kitchen display runs in a browser on any tablet, laptop or TV — there is no proprietary terminal to purchase."}},{"@type":"Question","name":"Can the kitchen tell delivery orders apart from dine-in?","acceptedAnswer":{"@type":"Answer","text":"Yes. Every ticket carries its channel and destination, so the kitchen knows whether it is going to a table, the counter or a rider."}},{"@type":"Question","name":"What is a kitchen display system (KDS)?","acceptedAnswer":{"@type":"Answer","text":"A kitchen display system is a screen in the kitchen that replaces paper order tickets. Every order — dine-in, QR table and delivery — appears on it the moment it's placed, with the table number and exact customizations the customer chose. Kitchen staff mark each order cooking / ready / served, and everyone downstream sees the update instantly."}},{"@type":"Question","name":"How much does a kitchen display system cost?","acceptedAnswer":{"@type":"Answer","text":"FoodHubbie does not list a separate KDS licence or screen fee. Pricing is ₹300/month for Counter POS, 1% for Table QR and Customer App orders, and 2.5% for WhatsApp bot orders."}},{"@type":"Question","name":"Does the owner need to be at the restaurant to see orders?","acceptedAnswer":{"@type":"Answer","text":"No. The admin dashboard mirrors the kitchen screen from anywhere. Ordering, cooking and delivery statuses are live in your pocket — that's what the same live-orders feed powers."}},{"@type":"Question","name":"What happens when a customer customizes an order from the QR menu?","acceptedAnswer":{"@type":"Answer","text":"The customization travels with the order to the kitchen screen exactly as chosen — variant, toppings, quantity, notes. Nothing is retyped or summarized, so the cook makes what the customer actually picked."}},{"@type":"Question","name":"Do I need special hardware for KDS?","acceptedAnswer":{"@type":"Answer","text":"No. Any phone, tablet or old laptop the kitchen already owns runs it in the browser. No dedicated touchscreen terminals or installation visits."}}]}
 </script>
 </head>
 <body>
@@ -64,13 +64,17 @@
       <a class="logo" href="/">Food<span>Hubbie</span></a>
       <div class="links" id="navLinks">
         <a class="link" href="/architecture">How It Works</a>
-        <a class="link" href="/qr-ordering">QR Ordering</a>
-        <a class="link" href="/pos-billing">POS Billing</a>
-        <a class="link" href="/kds">Kitchen</a>
+        <a class="link" href="/features">Features</a>
         <a class="link" href="/pricing">Pricing</a>
         <div class="nav-more">
-          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="navMoreMenu">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-controls="navMoreMenu">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="nav-more-menu" id="navMoreMenu">
+            <div class="nav-menu-label" aria-hidden="true">Product</div>
+            <a class="link" href="/customer-app">Customer App</a>
+            <a class="link" href="/staff-access">Staff &amp; Access</a>
+            <a class="link" href="/qr-ordering">QR Ordering</a>
+            <a class="link" href="/pos-billing">POS Billing</a>
+            <a class="link" href="/kds">Kitchen</a>
             <a class="link" href="/riders">Riders</a>
             <a class="link" href="/table-management">Tables</a>
             <a class="link" href="/whatsapp-ordering">WhatsApp Ordering</a>
@@ -79,6 +83,7 @@
             <a class="link" href="/multi-outlet">Multi-Outlet</a>
             <a class="link" href="/restaurant-analytics">Reports</a>
             <a class="link" href="/inventory">Inventory</a>
+            <div class="nav-menu-label" aria-hidden="true">Resources</div>
             <a class="link" href="/use-cases">Cafes &amp; Restos</a>
             <a class="link" href="/compare">Compare</a>
             <a class="link" href="/best-software">2026 Guide</a>
@@ -139,7 +144,7 @@
       <div class="benefit"><div class="ico">📡</div><b>Owner sees it from anywhere</b><p>The admin dashboard mirrors the kitchen live, so you know what's happening without standing behind the pass.</p></div>
       <div class="benefit"><div class="ico">📴</div><b>Any device works</b><p>An old tablet or laptop on the prep counter is enough — it's a browser screen, not special KDS hardware.</p></div>
       <div class="benefit"><div class="ico">🧾</div><b>Bills stay in sync</b><p>Billing reads from the same session data the kitchen cooks from. What's on the screen is what gets billed — no end-of-night surprises.</p></div>
-      <div class="benefit"><div class="ico">💸</div><b>No separate KDS cost</b><p>Included in the standard percentage plan. Most vendors sell the KDS as an add-on module; here it's the standard.</p></div>
+      <div class="benefit"><div class="ico">💸</div><b>No separate KDS cost</b><p>Included without a separate KDS licence. Most vendors sell the KDS as an add-on module; here it's the standard.</p></div>
     </div>
   </section>
 
@@ -150,7 +155,7 @@
       <details><summary>Can the kitchen tell delivery orders apart from dine-in?</summary><p>Yes. Every ticket carries its channel and destination, so the kitchen knows whether it is going to a table, the counter or a rider.</p></details>
 
       <details open><summary>What is a kitchen display system (KDS)?</summary><p>A kitchen display system is a screen in the kitchen that replaces paper order tickets. Every order — dine-in, QR table and delivery — appears on it the moment it's placed, with the table number and exact customizations the customer chose. Kitchen staff mark each order cooking / ready / served, and everyone downstream sees the update instantly.</p></details>
-      <details><summary>How much does a kitchen display system cost?</summary><p>FoodHubbie's KDS is included in the standard plan: 1% of in-store orders, 2% of app orders and 3% of WhatsApp orders. No separate KDS licence, no extra screen subscription — and the free trial covers it.</p></details>
+      <details><summary>How much does a kitchen display system cost?</summary><p>FoodHubbie does not list a separate KDS licence or screen fee. Pricing is ₹300/month for Counter POS, 1% for Table QR and Customer App orders, and 2.5% for WhatsApp bot orders.</p></details>
       <details><summary>Does the owner need to be at the restaurant to see orders?</summary><p>No. The admin dashboard mirrors the kitchen screen from anywhere. Ordering, cooking and delivery statuses are live in your pocket — that's what the same live-orders feed powers.</p></details>
       <details><summary>What happens when a customer customizes an order from the QR menu?</summary><p>The customization travels with the order to the kitchen screen exactly as chosen — variant, toppings, quantity, notes. Nothing is retyped or summarized, so the cook makes what the customer actually picked.</p></details>
       <details><summary>Do I need special hardware for KDS?</summary><p>No. Any phone, tablet or old laptop the kitchen already owns runs it in the browser. No dedicated touchscreen terminals or installation visits.</p></details>
@@ -230,6 +235,3 @@
 
 </body>
 </html>
-
-
-

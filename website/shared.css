@@ -59,8 +59,8 @@ a:hover{text-decoration:underline}
 .grid-3{grid-template-columns:repeat(3,1fr)}
 .grid-2{grid-template-columns:repeat(2,1fr)}
 @media(max-width:960px){.grid-3,.grid-2{grid-template-columns:1fr}}
-section{margin:0 0 clamp(120px,20vw,240px)}
-.section-head{text-align:center;margin:0 0 40px}
+section{margin:0 0 clamp(38px,5.5vw,80px);scroll-margin-top:82px}
+.section-head{text-align:center;margin:0 0 clamp(22px,3vw,34px)}
 .section-head .kicker{margin:0 0 8px}
 .section-head h2{margin:0 0 10px}
 .section-head p{margin:0 auto;max-width:56ch}
@@ -319,3 +319,54 @@ footer .col b{color:rgba(255,255,255,.8);font-size:13px;font-weight:600;
 @media(prefers-reduced-motion:no-preference){.marketing-home .home-entered{animation:home-enter .32s ease-out both}@keyframes home-enter{from{opacity:.86;transform:translateY(8px)}to{opacity:1;transform:none}}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}nav .link,.nav-cta,.btn{transition:none}}
 @media(max-width:480px){.home-actions{flex-direction:column;max-width:320px;margin-inline:auto}}
+
+.pricing-rates{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.pricing-preview{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin:24px 0}
+.pricing-preview h2,.pricing-preview p{margin:0;text-align:left}
+.pricing-preview p{margin-top:8px}
+@media(max-width:960px){.pricing-rates{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.pricing-rates{grid-template-columns:1fr}}
+
+/* Public feature navigation */
+.nav-menu-label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:10px 12px 3px}
+@media(min-width:981px){.nav-more-menu{width:240px;max-height:min(68vh,520px);overflow:auto;overscroll-behavior:contain}}
+@media(max-width:980px){nav .links.open{max-height:calc(100dvh - 64px);overscroll-behavior:contain}.nav-more-menu .link{min-height:44px;display:flex;align-items:center}}
+.availability-note{max-width:57ch;margin:12px auto 0;color:var(--muted);line-height:1.55}
+/* Keep the wordmark and navigation on one row on every marketing page. */
+header .wrap > nav[aria-label="Main"]{display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px}
+header .nav-toggle{align-items:center;justify-content:center}
+.fx-page .fx-hero,.fx-page .fx-section{margin-bottom:0}
+.home-feature-map{margin-bottom:clamp(46px,8vw,112px)}
+
+/* Marketing page density. Keep readable text measures while using wider screens. */
+@media(min-width:1120px){.wrap{max-width:1600px}}
+.marketing-home .hero{padding-top:clamp(30px,5vw,66px);margin-bottom:clamp(24px,4vw,54px)}
+.marketing-home .home-feature-map{padding-block:clamp(26px,4vw,52px);margin-bottom:clamp(24px,3.5vw,48px)}
+.marketing-home .home-glance{margin-bottom:clamp(32px,4.5vw,68px)}
+.marketing-home .hero .devices{width:100%;min-width:0;text-align:center}
+.marketing-home .home-action-note{margin-bottom:24px}
+.marketing-home .home-proof{background:var(--surface);padding-block:clamp(23px,3vw,42px)}
+.home-proof-clip{display:grid;gap:18px;align-items:center}
+.home-proof-clip .demo-vid{margin:0;width:100%;max-width:none}
+.home-proof-clip .demo-vid figcaption{margin-top:7px}
+.home-proof-clip h2{max-width:22ch;margin-bottom:9px}
+.home-proof-clip p{max-width:48ch}
+@media(min-width:780px){.home-proof-clip{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(22px,4vw,58px)}}
+@media(min-width:1050px){
+  .marketing-home .hero > .wrap{display:grid;grid-template-columns:minmax(0,.83fr) minmax(0,1.17fr);gap:clamp(24px,4vw,66px);align-items:center}
+  .marketing-home .hero .section-head{text-align:left;margin:0 0 20px}
+  .marketing-home .hero h1{max-width:16ch;margin:0 0 14px;font-size:clamp(2.75rem,4.9vw,4.9rem)}
+  .marketing-home .hero .sub{margin-inline:0;text-align:left}
+  .marketing-home .hero .home-actions{justify-content:flex-start}
+  .marketing-home .hero .home-action-note{text-align:left;margin-bottom:0}
+  .marketing-home .hero .devices{max-width:none}
+}
+
+/* Soft green accents; keep the existing orange actions and white page canvas. */
+:root{--forest-ink:#173d33;--forest-note:#16483a;--sage-tint:#eff6f0;--sage-line:#d4e5da}
+body > section.hero h1,.marketing-home .hero h1,.fx-page .fx-hero h1{color:var(--forest-ink)}
+.marketing-home .hero{background:linear-gradient(180deg,var(--sage-tint),var(--bg) 84%)}
+.marketing-home .home-glance h2,.fx-page .fx-section h2{color:var(--forest-ink)}
+.marketing-home .hero .devices .badge{color:var(--forest-note);background:var(--sage-tint);border-color:var(--sage-line)}
+.fx-page .fx-hero{background:radial-gradient(ellipse at 86% 12%,var(--sage-tint) 0,transparent 57%),var(--bg)}
+.fx-page .fx-panel{background:var(--forest-ink);box-shadow:0 18px 44px #173d331c}
