@@ -5,7 +5,7 @@ import { loadLucide } from '../ui.js';
 import { completeSiteRefresh } from '../pwa.js';
 import { DEFAULT_ROLES } from '../ui.js';
 import { appLink } from '../../shared/app-link.js';
-import { loadRestaurantWebsiteFields, resetRestaurantWebsitePreview, restaurantWebsiteFields, syncRestaurantWebsiteFields } from './restaurant-website.js';
+import { loadRestaurantWebsiteFields, loadRestaurantWebsiteLink, resetRestaurantWebsitePreview, restaurantWebsiteFields, syncRestaurantWebsiteFields } from './restaurant-website.js';
 import { blockedContacts, loadBlockedList } from '../chat-contacts.js';
 
 // Auto-create default roles when Staff Management feature is first enabled
@@ -264,6 +264,7 @@ export async function loadStoreSettings() {
     wifiWriteScope = '';
     showWifiInputs([], false);
     resetRestaurantWebsitePreview();
+    void loadRestaurantWebsiteLink();
     console.log("[Settings] Loading all store settings...");
 
     // Wire the Customer App card here, not only on DOMContentLoaded: this

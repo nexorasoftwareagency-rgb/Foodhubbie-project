@@ -40,8 +40,8 @@ const ANON2 = anonJwt('ANON2');
 const RIDER = jwt('RIDER1');
 const OTHER = jwt('RIDER2');
 
-async function call(method, path, token, body) {
-  const qs = `ns=${encodeURIComponent(NS)}${token ? `&auth=${encodeURIComponent(token)}` : ''}`;
+async function call(method, path, token, body, query = {}) {
+  const qs = new URLSearchParams({ ns: NS, ...(token ? { auth: token } : {}), ...query });
   const r = await fetch(`${DB}${path}.json?${qs}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -186,5 +186,27 @@ for (const [name, run, want] of cases) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(38)} got ${got} want ${want}`);
 }
 
-console.log(failed ? `\n${failed} of ${cases.length} failed` : `\nall ${cases.length} cases passed`);
+// The exact outlet query lets owners read their link while the collection stays private.
+await seed({
+  admins: { ADMIN1: { outlet: 'pizza' } },
+  outletSitePublications: {
+    'reserved-pizza': { bid: 'b1', oid: 'pizza', active: true },
+    'other-store': { bid: 'b2', oid: 'cake', active: true },
+  },
+});
+const publicationPath = '/outletSitePublications';
+const outletQuery = oid => ({ orderBy: '"oid"', equalTo: JSON.stringify(oid) });
+for (const [name, token, query, allowed] of [
+  ['assigned outlet publication query', ADMIN, outletQuery('pizza'), true],
+  ['unscoped publication read', ADMIN, {}, false],
+  ['another outlet publication query', ADMIN, outletQuery('cake'), false],
+  ['anonymous publication query', ANON1, outletQuery('pizza'), false],
+]) {
+  const result = await call('GET', publicationPath, token, undefined, query);
+  const ok = allowed ? result === 200 : result === 401 || result === 403;
+  if (!ok) failed++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + name + ', got ' + result);
+}
+
+console.log(failed ? `\n${failed} of ${cases.length + 4} failed` : `\nall ${cases.length + 4} cases passed`);
 process.exit(failed ? 1 : 0);

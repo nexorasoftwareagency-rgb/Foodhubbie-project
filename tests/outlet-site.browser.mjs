@@ -12,11 +12,20 @@ const fixture = {
 const firebaseModule = `
 export const BUSINESS_ID=()=> 'business-1';
 export const Outlet={current:'out-1',ref:key=>'businesses/business-1/outlets/out-1/'+key};
-export const get=async p=>({val:()=>window.__seed[p]??null});
+export const db={};
+export const ref=(_db,path)=>path;
+export const orderByChild=key=>key;
+export const equalTo=value=>value;
+export const query=(path,key,value)=>({path,key,value});
+export const get=async p=>({val:()=>typeof p==='string' ? window.__seed[p]??null :
+  Object.fromEntries(Object.entries(window.__seed)
+    .filter(([path, record])=>path.startsWith(p.path+'/') && record[p.key]===p.value)
+    .map(([path, record])=>[path.split('/').at(-1),record]))});
 `;
 const adminHtml=read('Admin/index.html').match(/<section class="glass-card p-20 grid-full" data-settings-section="website" aria-labelledby="restaurantWebsiteTitle" style="display:none">[\s\S]*?<\/section>/)?.[0];
-assert(adminHtml);
-const adminScript = '<script type="module">import { loadRestaurantWebsiteFields, resetRestaurantWebsitePreview, restaurantWebsiteFields } from "/Admin/js/features/restaurant-website.js"; resetRestaurantWebsitePreview(); loadRestaurantWebsiteFields({}); document.querySelector("[data-settings-section=website]").style.display = ""; window.__websiteFields=restaurantWebsiteFields; window.__ready=true;</script>';
+const generalHtml=read('Admin/index.html').match(/<section class="glass-card p-20 grid-full" data-settings-section="general" aria-labelledby="restaurantWebsiteLinkTitle">[\s\S]*?<\/section>/)?.[0];
+assert(adminHtml && generalHtml);
+const adminScript = '<script type="module">import { loadRestaurantWebsiteFields, loadRestaurantWebsiteLink, resetRestaurantWebsitePreview, restaurantWebsiteFields } from "/Admin/js/features/restaurant-website.js"; resetRestaurantWebsitePreview(); loadRestaurantWebsiteFields({}); await loadRestaurantWebsiteLink(); document.querySelector("[data-settings-section=website]").style.display = ""; window.__websiteFields=restaurantWebsiteFields; window.__ready=true;</script>';
 const supremeScript = '<main id="app-main"></main><script type="module">import {render} from "/js/features/restaurant-website.js"; await render("business-1","out-1"); window.__ready=true;</script>';
 const b=await chromium.launch();
 try {
@@ -25,6 +34,10 @@ try {
     const pp=await ctx.newPage();
     await pp.addInitScript(({role,seed})=>{
       window.__seed=seed;
+      if(role==='owner'){
+        window.__seed['outletSitePublications/reserved-cafe']={bid:'business-1',oid:'out-1',active:true};
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async href=>{window.__copied=href;}}});
+      }
       window.__writes=[];
       window.__confirm=true;
       const user={uid:'fixture-user',getIdTokenResult:async()=>({claims:{canPublishOutletSite:['delegated','claim-only'].includes(role)}})};
@@ -52,7 +65,7 @@ try {
       if (u.hostname!=='fixture.test') return r.abort();
       let p=u.pathname;
       if(p==='/supreme') return r.fulfill({contentType:'text/html',body:supremeScript});
-      if(p==='/admin') return r.fulfill({contentType:'text/html',body:adminHtml+'<input id="settingStoreName" value="Unsaved Owner Name">'+adminScript});
+      if(p==='/admin') return r.fulfill({contentType:'text/html',body:generalHtml+adminHtml+'<input id="settingStoreName" value="Unsaved Owner Name">'+adminScript});
       let body;
       if(p==='/Admin/js/firebase.js') body=firebaseModule;
       else if(p==='/js/utils.js') body='export const escapeHtml = x => String(x); export const showConfirm = async () => window.__confirm;';
@@ -65,6 +78,10 @@ try {
     });
     if(role==='owner'){
       await pp.goto('http://fixture.test/admin');await pp.waitForFunction(()=>window.__ready);
+      const link=pp.getByLabel('Public restaurant website');
+      assert.equal(await link.inputValue(),'https://www.foodhubbie.in/restaurant/reserved-cafe');
+      await pp.getByRole('button',{name:'Copy',exact:true}).click();
+      assert.equal(await pp.evaluate(()=>window.__copied),await link.inputValue());
       await pp.getByLabel('Restaurant name').fill('New Owner Name');
       assert.equal(await pp.locator('#settingStoreName').inputValue(), 'New Owner Name');
       const about = '<img src=x onerror=alert(1)> A restaurant story';

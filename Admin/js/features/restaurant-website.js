@@ -1,6 +1,6 @@
-import { BUSINESS_ID, Outlet, get } from '../firebase.js';
+import { BUSINESS_ID, Outlet, db, equalTo, get, orderByChild, query, ref } from '../firebase.js';
 import { buildMenu, restaurantWebsiteTheme, renderPage, slugify } from '../../shared/restaurant-site.js';
-import { publicRestaurantStore, publicationUrl } from '../../shared/restaurant-publication.js';
+import { PUBLICATION_ROOT, publicRestaurantStore, publicationUrl, validOutletKey, validPublicSlug } from '../../shared/restaurant-publication.js';
 
 const fields = {
     storeName: 'settingStoreName', entityName: 'settingEntityName', address: 'settingStoreAddress',
@@ -12,12 +12,64 @@ const fields = {
 };
 let serial = 0;
 let loadedScope = '';
+let linkRequest = 0;
 
 const currentScope = () => JSON.stringify([BUSINESS_ID(), Outlet.current]);
 const editorInputs = () => document.querySelectorAll('[data-website-source]');
 const aboutInput = () => document.getElementById('settingWebsiteAbout');
 const menuInput = () => document.getElementById('settingWebsiteShowMenu');
 const themeInput = () => document.getElementById('settingWebsiteTheme');
+
+export async function loadRestaurantWebsiteLink() {
+    const input = document.getElementById('settingRestaurantWebsiteLink');
+    const button = document.getElementById('btnCopyRestaurantWebsiteLink');
+    const status = document.getElementById('restaurantWebsiteLinkStatus');
+    if (!input || !button || !status) return;
+    const bid = BUSINESS_ID(), oid = Outlet.current;
+    const request = ++linkRequest;
+    input.value = '';
+    button.disabled = true;
+    status.textContent = 'Loading website link.';
+
+    if (button.dataset.wired !== '1') {
+        button.dataset.wired = '1';
+        button.addEventListener('click', async () => {
+            if (button.disabled || !input.value || button.dataset.scope !== currentScope()) return;
+            const copying = linkRequest;
+            try {
+                await navigator.clipboard.writeText(input.value);
+                if (copying === linkRequest) status.textContent = 'Website link copied.';
+            } catch {
+                if (copying !== linkRequest) return;
+                input.focus();
+                input.select();
+                status.textContent = 'The link is selected. Copy it using your device.';
+            }
+        });
+    }
+
+    try {
+        if (!validOutletKey(bid) || !validOutletKey(oid)) throw new Error('Invalid outlet');
+        const publications = query(ref(db, PUBLICATION_ROOT), orderByChild('oid'), equalTo(oid));
+        const [snapshot, disabled] = await Promise.all([get(publications), get(Outlet.ref('disabled'))]);
+        if (request !== linkRequest || bid !== BUSINESS_ID() || oid !== Outlet.current) return;
+        const records = Object.entries(snapshot.val() || {}).filter(([slug, record]) =>
+            validPublicSlug(slug) && record?.bid === bid && record.oid === oid && record.active === true);
+        if (records.length !== 1 || disabled.val() === true) {
+            status.textContent = records.length > 1 ? 'The website has conflicting publication records.'
+                : 'The restaurant website is not published.';
+            return;
+        }
+        input.value = publicationUrl(records[0][0]);
+        button.dataset.scope = currentScope();
+        button.disabled = false;
+        status.textContent = '';
+    } catch {
+        if (request === linkRequest && bid === BUSINESS_ID() && oid === Outlet.current) {
+            status.textContent = 'Could not load the website link. Reopen Settings to try again.';
+        }
+    }
+}
 
 export function syncRestaurantWebsiteFields() {
     editorInputs().forEach(input => {

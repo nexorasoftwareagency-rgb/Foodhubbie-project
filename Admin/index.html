@@ -1818,6 +1818,16 @@
                             <iframe id="restaurantWebsiteFrame" sandbox referrerpolicy="no-referrer" title="Private restaurant website preview" hidden style="width:100%;height:60vh;border:1px solid currentColor"></iframe>
                         </section>
 
+                        <section class="glass-card p-20 grid-full" data-settings-section="general" aria-labelledby="restaurantWebsiteLinkTitle">
+                            <h4 id="restaurantWebsiteLinkTitle">Website Link</h4>
+                            <label class="form-label-small" for="settingRestaurantWebsiteLink">Public restaurant website</label>
+                            <div class="flex-row flex-gap-12">
+                                <input id="settingRestaurantWebsiteLink" class="form-input" type="url" readonly>
+                                <button id="btnCopyRestaurantWebsiteLink" class="btn-secondary" type="button" disabled>Copy</button>
+                            </div>
+                            <p id="restaurantWebsiteLinkStatus" class="text-muted-small" role="status"></p>
+                        </section>
+
                         <!-- Receipt & Store Information -->
 
                         <div class="glass-card p-20 grid-full" data-settings-section="general">
