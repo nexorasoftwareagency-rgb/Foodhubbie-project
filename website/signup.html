@@ -4,20 +4,20 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Register Your Restaurant | FoodHubbie Free Trial</title>
-<meta name="description" content="Start your restaurant on FoodHubbie: QR ordering, POS billing, kitchen display and rider management. Live in a day, 1% in-store, 2% app, 3% WhatsApp.">
+<meta name="description" content="Set up your restaurant on FoodHubbie. Counter POS ₹300/month, table QR and Customer App 1%, WhatsApp bot orders 2.5%.">
 <link rel="canonical" href="https://foodhubbie.in/signup">
 <link rel="icon" href="/favicon.png" type="image/png" sizes="any">
 <link rel="apple-touch-icon" href="/favicon.png">
 <meta name="theme-color" content="#E84908">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Register Your Restaurant | FoodHubbie Free Trial">
-<meta property="og:description" content="Register your restaurant for a free FoodHubbie trial: QR ordering, POS billing, kitchen display and rider management. Live in a day, 1% in-store, 2% app, 3% WhatsApp.">
+<meta property="og:description" content="Set up your restaurant on FoodHubbie. Counter POS ₹300/month, table QR and Customer App 1%, WhatsApp bot orders 2.5%.">
 <meta property="og:image" content="https://foodhubbie.in/assets/shots/admin-dashboard.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="shared.css?v=2">
-  <script src="shared/nav.js" defer></script>
+<link rel="stylesheet" href="shared.css?v=5">
+  <script src="shared/nav.js?v=5" defer></script>
 <style>
   /* shared.css: vars, reset, nav, hero, forms, bottom-nav, footer base */
   body{background:var(--soft)}
@@ -57,13 +57,17 @@
       <a class="logo" href="/">Food<span>Hubbie</span></a>
       <div class="links" id="navLinks">
         <a class="link" href="/architecture">How It Works</a>
-        <a class="link" href="/qr-ordering">QR Ordering</a>
-        <a class="link" href="/pos-billing">POS Billing</a>
-        <a class="link" href="/kds">Kitchen</a>
+        <a class="link" href="/features">Features</a>
         <a class="link" href="/pricing">Pricing</a>
         <div class="nav-more">
-          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-haspopup="true" aria-controls="navMoreMenu">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="link nav-more-btn" type="button" aria-expanded="false" aria-controls="navMoreMenu">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="nav-more-menu" id="navMoreMenu">
+            <div class="nav-menu-label" aria-hidden="true">Product</div>
+            <a class="link" href="/customer-app">Customer App</a>
+            <a class="link" href="/staff-access">Staff &amp; Access</a>
+            <a class="link" href="/qr-ordering">QR Ordering</a>
+            <a class="link" href="/pos-billing">POS Billing</a>
+            <a class="link" href="/kds">Kitchen</a>
             <a class="link" href="/riders">Riders</a>
             <a class="link" href="/table-management">Tables</a>
             <a class="link" href="/whatsapp-ordering">WhatsApp Ordering</a>
@@ -72,6 +76,7 @@
             <a class="link" href="/multi-outlet">Multi-Outlet</a>
             <a class="link" href="/restaurant-analytics">Reports</a>
             <a class="link" href="/inventory">Inventory</a>
+            <div class="nav-menu-label" aria-hidden="true">Resources</div>
             <a class="link" href="/use-cases">Cafes &amp; Restos</a>
             <a class="link" href="/compare">Compare</a>
             <a class="link" href="/best-software">2026 Guide</a>
@@ -79,7 +84,7 @@
           </div>
         </div>
         <a class="link nav-demo" href="https://app.foodhubbie.in/demo">Live demo</a>
-        <a class="nav-cta" href="/signup">Start free trial</a>
+        <a class="nav-cta" href="/signup">Set up my restaurant</a>
       </div>
       <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navLinks"><span></span><span></span><span></span></button>
     </nav>
@@ -91,7 +96,7 @@
     <a href="/" style="color:var(--muted);text-decoration:none;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px;margin-bottom:28px">← Back to Home</a>
     <div class="kicker">New Restaurant Registration</div>
     <h1>Register Your Restaurant on FoodHubbie</h1>
-    <p class="sub">Fill in your details and we'll create your restaurant dashboard automatically. You can set up your menu and tables right away; there is no setup fee. To go live, add a minimum wallet top-up of ₹1,000 (₹1,500 with WhatsApp bot) from your dashboard's Billing tab.</p>
+    <p class="sub">Create your dashboard and set up your menu and tables. To start taking online orders, verify your email and fund your wallet from Billing. The first top-up is at least ₹1,000 without the WhatsApp bot or ₹1,500 with it. Keep at least ₹250 in your wallet to stay live. <a href="/pricing">See pricing</a>.</p>
   </div>
 </section>
 
@@ -147,12 +152,13 @@
 
     <hr style="border:0;border-top:1px solid var(--line);margin:24px 0">
 
+    <p class="hint"><strong>Rates after activation</strong> ₹300/month for counter POS, 1% for table QR and Customer App orders, and 2.5% for WhatsApp bot orders. Your outlet’s new rates take effect when confirmed at activation. Existing outlets keep their agreed rates until their switch is confirmed.</p>
     <label>Select Plan *</label>
     <div class="radio-group" id="planGroup">
       <label class="radio-card" data-value="starter">
         <input type="radio" name="plan" value="starter" required>
         <div class="radio-title">Starter</div>
-        <div class="radio-desc">Single outlet · 1% in-store, 2% app, 3% WhatsApp · core stack</div>
+        <div class="radio-desc">Single outlet · core restaurant tools</div>
       </label>
       <label class="radio-card" data-value="growth">
         <input type="radio" name="plan" value="growth">
@@ -165,14 +171,14 @@
         <div class="radio-desc">Multi-outlet · custom volume rates</div>
       </label>
     </div>
-    <div class="hint">No monthly fee on any plan — you pay a percentage of each order. One-time software setup: none — a one-time wallet top-up (from ₹1,000; ₹1,500 with WhatsApp bot) goes live immediately. <a href="/pricing" style="color:var(--brand-dark);font-weight:600">pricing</a> and the <a href="/billing-policy" style="color:var(--brand-dark);font-weight:600">billing policy</a>.</div>
+    <div class="hint">There is no setup fee. Review the current <a href="/pricing" style="color:var(--brand-dark);font-weight:600">rates</a> and the <a href="/billing-policy" style="color:var(--brand-dark);font-weight:600">billing policy</a>.</div>
 
     <label>WhatsApp Bot *</label>
     <div class="radio-group" id="waGroup">
       <label class="radio-card selected" data-value="meta">
         <input type="radio" name="whatsapp" value="meta" checked required>
         <div class="radio-title">Meta Official</div>
-        <div class="radio-desc">3% of order · official Meta API · promos enabled</div>
+        <div class="radio-desc">2.5% on WhatsApp bot orders · official Meta API · promos enabled</div>
       </label>
     </div>
     <div class="hint">Every new restaurant ships on the official Meta API — promo-ready from day one.</div>
@@ -189,8 +195,8 @@
     <div class="success" id="successMsg" role="status" tabindex="-1">
       ✅ <b>Registration received!</b><br>
       Your restaurant account is being created. In a few minutes you can log in to your dashboard with the email and password you chose.<br>
-      The first time you log in we'll email you a verification link — click it to activate your restaurant (check spam if it doesn't arrive).<br>
-      Set up your menu and tables first. There is no setup fee. To start taking orders, add a minimum wallet top-up of ₹1,000 (₹1,500 with WhatsApp bot) from your dashboard's Billing tab.<br>
+      The first time you log in we'll email you a verification link — click it to verify your email (check spam if it doesn't arrive).<br>
+      Set up your menu and tables first. There is no setup fee. To start taking online orders, add a minimum wallet top-up of ₹1,000 (₹1,500 with WhatsApp bot) from your dashboard's Billing tab.<br>
       <a class="success-cta" id="successLoginLink" href="#">Continue to the login screen</a>
     </div>
   </form>
@@ -464,6 +470,3 @@
 
 </body>
 </html>
-
-
-

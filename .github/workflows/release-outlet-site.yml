@@ -1,6 +1,13 @@
 name: Release outletSite
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-outlet-site.yml'
+      - 'shared/restaurant-site.js'
+      - 'shared/restaurant-publication.js'
+      - 'FIREBASE_SERVER_MIGRATION/functions/src/api/outletSite.ts'
 permissions:
   contents: read
 jobs:
