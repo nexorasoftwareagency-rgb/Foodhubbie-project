@@ -296,8 +296,10 @@ footer a{color:var(--muted)}
 }
 `;
 
+const RESTAURANT_WEBSITE_THEMES = new Set(['forest', 'navy', 'burgundy', 'tangerine', 'burnt-orange', 'brick-red']);
+
 export function restaurantWebsiteTheme(value) {
-    return value === 'navy' || value === 'burgundy' ? value : 'forest';
+    return RESTAURANT_WEBSITE_THEMES.has(value) ? value : 'forest';
 }
 
 export const RESTAURANT_WEBSITE_CSS = `
@@ -320,6 +322,24 @@ export const RESTAURANT_WEBSITE_CSS = `
   --accent:#94334f;--accent-strong:#892d49;
   --hero:#511b31;--hero-ink:#fff5f8;--hero-muted:#f5dce5;--hero-border:#dfafc2;--hero-focus:#ffc1d4;
   --hero-action:#f6b8ca;--hero-action-hover:#ffd2e0;--hero-action-ink:#42162a;
+}
+.restaurant-website[data-website-theme="tangerine"]{
+  --ink:#262428;--muted:#59505a;--surface:#f5efea;--line:#ded2c9;--bg:#fffaf5;
+  --accent:#9e420b;--accent-strong:#913809;
+  --hero:#272229;--hero-ink:#fff7ef;--hero-muted:#ebddd3;--hero-border:#c7aca1;--hero-focus:#ffbe86;
+  --hero-action:#ff9a4f;--hero-action-hover:#ffb176;--hero-action-ink:#311505;
+}
+.restaurant-website[data-website-theme="burnt-orange"]{
+  --ink:#492b1e;--muted:#6e4d3d;--surface:#fff0dc;--line:#ead0b6;--bg:#fff9ec;
+  --accent:#96370f;--accent-strong:#83300b;
+  --hero:#71320f;--hero-ink:#fff8e7;--hero-muted:#ffebd1;--hero-border:#edbc94;--hero-focus:#ffd2a5;
+  --hero-action:#ffe0b6;--hero-action-hover:#fff0d5;--hero-action-ink:#552508;
+}
+.restaurant-website[data-website-theme="brick-red"]{
+  --ink:#482322;--muted:#704745;--surface:#f9ece6;--line:#e8ccc5;--bg:#fffbf2;
+  --accent:#a12225;--accent-strong:#912124;
+  --hero:#8f2426;--hero-ink:#fff9ed;--hero-muted:#ffe5df;--hero-border:#edb5ad;--hero-focus:#ffd0b8;
+  --hero-action:#fff2d8;--hero-action-hover:#fffaf0;--hero-action-ink:#642023;
 }
 .restaurant-website .head{position:static;background:var(--bg);border-bottom:1px solid var(--line)}
 .restaurant-website .head .wrap{min-height:58px}

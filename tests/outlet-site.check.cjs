@@ -94,7 +94,7 @@ const read = name => fs.readFileSync(path.join(root,name),'utf8');
     assert(seen.every(x=>x.startsWith(scope+'/')||x.startsWith('outletSitePublications/')||x==='outletIndex/demo-outlet'));
     const store = seed.get(scope+'/settings/Store');
     assert.match(html,/data-website-theme="forest"/);
-    for (const theme of ['forest','navy','burgundy']) {
+    for (const theme of ['forest','navy','burgundy','tangerine','burnt-orange','brick-red']) {
       store.websiteTheme = theme;
       const themed = await (await req('/restaurant/venue-demo')).text();
       assert(themed.includes('data-website-theme="' + theme + '"'));
