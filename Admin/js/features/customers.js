@@ -261,9 +261,18 @@ function _renderCustomerTable() {
     if (kpiHost) kpiHost.innerHTML = renderKpis(tiles, { kpi: _activeKpiKey() });
     const filterHost = document.getElementById('custFilters');
     if (filterHost) {
+        const focused = filterHost.contains(document.activeElement) ? document.activeElement : null;
+        const focusAttr = ['data-cust-segment', 'data-cust-audience', 'data-cust-filters-clear']
+            .find((attr) => focused?.hasAttribute(attr));
+        const focusValue = focusAttr ? focused.getAttribute(focusAttr) : null;
         filterHost.innerHTML = renderFilters(counts, {
             segment: _segment, audiences: _audiences, matching: sorted.length,
         });
+        if (focusAttr) {
+            const replacement = [...filterHost.querySelectorAll('[' + focusAttr + ']')]
+                .find((item) => item.getAttribute(focusAttr) === focusValue && !item.disabled && item.getClientRects().length);
+            (replacement || filterHost.querySelector('[data-cust-segment="all"]'))?.focus({ preventScroll: true });
+        }
     }
     // The phone control row: select-all, the native sort picker and the
     // Filters button. It is rendered (not wired per element) so a re-render
