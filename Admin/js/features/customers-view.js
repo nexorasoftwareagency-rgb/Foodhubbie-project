@@ -456,6 +456,7 @@ export function renderFilters(counts, state = {}) {
     const segment = state.segment || 'all';
     const audiences = new Set(state.audiences || []);
     const matching = Number(state.matching || 0);
+    const hasFilters = segment !== "all" || audiences.size > 0;
     const segChips = SEGMENT_CHIPS.map((chip) => `
         <button type="button" class="cust-chip" data-cust-segment="${esc(chip.key)}"
             aria-pressed="${segment === chip.key ? 'true' : 'false'}">${esc(chip.label)}
@@ -466,6 +467,13 @@ export function renderFilters(counts, state = {}) {
             <span class="cust-chip-count">${esc(num(counts.audiences[chip.key] || 0))}</span></button>`).join('');
     // The sheet chrome is MOBILE only (the desktop shows the chip rows inline).
     return `
+        <div class="fh-filter-desktop">
+            <strong>Filter customers</strong>
+            <div class="fh-filter-meta">
+                <span class="fh-filter-results" role="status" aria-live="polite">${esc(num(matching))} guest${matching === 1 ? "" : "s"} match</span>
+                <button type="button" class="fh-filter-clear" data-cust-filters-clear ${hasFilters ? "" : "disabled"}>Clear filters</button>
+            </div>
+        </div>
         <div class="cust-sheet-head">
             <span class="cust-sheet-title">Filters</span>
             <button type="button" class="cust-sheet-close" data-cust-filters-close aria-label="Close the filters">
@@ -473,11 +481,11 @@ export function renderFilters(counts, state = {}) {
             </button>
         </div>
         <div class="cust-filter-row">
-            <span class="cust-filter-label">Segment</span>
+            <div><span class="cust-filter-label">Segment</span><span class="fh-filter-hint">Choose one</span></div>
             <div class="cust-chips" role="group" aria-label="Filter by segment">${segChips}</div>
         </div>
         <div class="cust-filter-row">
-            <span class="cust-filter-label">Audience</span>
+            <div><span class="cust-filter-label">Audience</span><span class="fh-filter-hint">Choose any</span></div>
             <div class="cust-chips" role="group" aria-label="Filter by audience">${audChips}</div>
         </div>
         <div class="cust-sheet-foot">
