@@ -7,6 +7,7 @@ import { DEFAULT_ROLES } from '../ui.js';
 import { appLink } from '../../shared/app-link.js';
 import { loadRestaurantWebsiteFields, loadRestaurantWebsiteLink, resetRestaurantWebsitePreview, restaurantWebsiteFields, syncRestaurantWebsiteFields } from './restaurant-website.js';
 import { blockedContacts, loadBlockedList } from '../chat-contacts.js';
+import { checkGrowthSection, showGrowthComparison } from '../plan-access.js';
 
 // Auto-create default roles when Staff Management feature is first enabled
 async function initializeDefaultRoles() {
@@ -818,7 +819,8 @@ document.addEventListener('change', (e) => {
     state.settingsDirty = true;
 });
 
-document.addEventListener('click', (e) => {
+let settingsSubtabRequest = 0;
+document.addEventListener('click', async (e) => {
     // File upload button triggers
     if (e.target.id === 'btnChangeQR') document.getElementById('settingQRFile').click();
     else if (e.target.id === 'btnChangeGreetingImg') document.getElementById('settingGreetingFile').click();
@@ -838,9 +840,16 @@ document.addEventListener('click', (e) => {
     // Settings sub-tab switching
     const subBtn = e.target.closest('.settings-subtab');
     if (subBtn) {
+        const request = ++settingsSubtabRequest;
+        const tab = subBtn.dataset.subtab;
+        if (tab === 'website') {
+            const access = await checkGrowthSection(tab);
+            if (request !== settingsSubtabRequest || state.currentActiveTab !== 'settings' || access === 'changed') return;
+            if (access === 'upgrade') return showGrowthComparison(tab);
+            if (access !== 'allow') return showToast('Could not verify your plan. Try opening Website again.', 'warning');
+        }
         document.querySelectorAll('.settings-subtab').forEach(b => b.classList.remove('active'));
         subBtn.classList.add('active');
-        const tab = subBtn.dataset.subtab;
         document.querySelectorAll('[data-settings-section]').forEach(el => {
             el.style.display = el.dataset.settingsSection === tab ? '' : 'none';
         });

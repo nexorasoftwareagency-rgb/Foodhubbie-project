@@ -34,8 +34,11 @@ export async function resolveRestaurantPage(path, read) {
     if (publication?.active !== true || !validOutletKey(publication.bid) || !validOutletKey(publication.oid)) return notFound();
     const { bid, oid } = publication;
     const base = 'businesses/' + bid + '/outlets/' + oid;
-    const [index, disabled] = await Promise.all([read('outletIndex/' + oid), read(base + '/disabled')]);
+    const [index, disabled, access] = await Promise.all([
+        read('outletIndex/' + oid), read(base + '/disabled'), read(`walletBilling/${bid}/${oid}/planAccess`),
+    ]);
     if (index?.bid !== bid || index.disabled === true || disabled === true || typeof index.name !== 'string' || !index.name.trim()) return notFound();
+    if (access != null && (access.version !== 1 || access.plan !== 'growth')) return notFound();
 
     const [store, categories, dishes] = await Promise.all([
         read(base + '/settings/Store'), read(base + '/categories'), read(base + '/dishes'),
