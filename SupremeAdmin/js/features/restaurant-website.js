@@ -34,10 +34,12 @@ export async function render(bid, oid) {
             return;
         }
         const base = 'businesses/' + bid + '/outlets/' + oid;
+        // Supreme Admin loads the Firebase compat SDK, which exposes query methods on references.
+        const publications = db.ref(PUBLICATION_ROOT);
         const [idx, store, categories, dishes, records] = await Promise.all([
             read(db.ref('outletIndex/' + oid)), read(db.ref(base + '/settings/Store')),
             read(db.ref(base + '/categories')), read(db.ref(base + '/dishes')),
-            read(db.ref(PUBLICATION_ROOT).orderByChild('oid').equalTo(oid)),
+            read(publications.orderByChild('oid').equalTo(oid)),
         ]);
         if (idx?.bid !== bid || !store || typeof idx.name !== 'string') {
             feedback.textContent = 'The selected outlet does not have a matching store record.';
