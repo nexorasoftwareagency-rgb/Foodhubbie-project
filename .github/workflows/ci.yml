@@ -231,6 +231,9 @@ jobs:
       - name: Restaurant site pages guard (slug from the outlet name, read-only, real content)
         run: node tests/outlet-site.check.cjs
 
+      - name: FoodHubbie Instagram bio page responsiveness and navigation
+        run: node tests/website-bio.browser.mjs
+
       - name: Supreme dense UI guard (lists, tabs, phone layout, view-only)
         run: node tests/supreme-ui.browser.mjs
 
