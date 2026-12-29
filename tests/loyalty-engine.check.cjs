@@ -288,6 +288,21 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   /* ── dine-in ─────────────────────────────────────────────────────────── */
 
+  await check('POS counter earns immediately, seated POS waits for closure with keyed orders', async () => {
+    const db = makeFakeDb(seed({}));
+    const engine = engineFor(db);
+    const sale = { source: 'POS', type: 'Dine-in', status: 'Delivered', paymentStatus: 'Paid',
+      phone: '9000000301', subtotal: 200, total: 210 };
+    await engine.processLoyalty('counter', sale);
+    assert.equal(db.store.get(P('customers/9000000301/loyalty')).points, 10);
+    const table = { ...sale, tableNo: '1' };
+    await engine.processLoyalty('seated', table);
+    assert.equal(db.store.get(P('customers/9000000301/loyalty')).points, 10);
+    db.store.set(P('tableSessions/pos-session'), { status: 'closed', orders: { seated: true } });
+    await engine.processLoyalty('seated', { ...table, sessionId: 'pos-session', tableId: 't1' });
+    assert.equal(db.store.get(P('customers/9000000301/loyalty')).points, 20);
+  });
+
   const dbd = makeFakeDb(seed({
     [P('tableSessionsContact/sess-1')]: { customerPhone: '+91 90000 00202' },
   }));

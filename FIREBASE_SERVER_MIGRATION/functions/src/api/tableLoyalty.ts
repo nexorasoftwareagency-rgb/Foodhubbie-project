@@ -11,6 +11,17 @@ function key(value: unknown) {
   return value;
 }
 
+// Null on the cold RTDB pass requires a server comparison. Do not
+// reconstruct a deleted reward or count a missing node as a successful hold.
+async function changeExisting(ref: any, change: (value: any) => any) {
+  let present = false;
+  const result = await ref.transaction((row: any) => {
+    present = row != null;
+    return present ? change(row) : null;
+  });
+  return { committed: result.committed && present };
+}
+
 async function loadBill({ bid, oid, sessionId, groupId }: { bid: string; oid: string; sessionId: string; groupId: string }) {
   const db = getDB();
   const outletPath = `businesses/${bid}/outlets/${oid}`;
@@ -96,13 +107,13 @@ async function requestBill(req: any, raw: any) {
     return undefined;
   });
   if (!claim.committed) throw new HttpError(409, 'This bill already has a reward.');
-  const held = await rewardRef.transaction(current => {
-    const row = current || reward;
+  const held = await changeExisting(rewardRef, current => {
+    const row = current;
     if (!row || !['active', 'table-held'].includes(row.status) || (row.tableClaim && row.tableClaim !== lock)) return undefined;
     return { ...row, status: 'table-held', tableClaim: lock };
   });
   if (!held.committed) {
-    await claimRef.transaction(current => current?.requestedAt === at && current.phone === phone ? null : undefined);
+    await changeExisting(claimRef, current => current?.requestedAt === at && current.phone === phone ? null : undefined);
     throw new HttpError(409, 'The reward is no longer available.');
   }
   const requestKey = `loyalty_${raw.sessionId}_${raw.groupId || 'whole'}`;
@@ -121,13 +132,13 @@ async function staffAction(context: BillContext, route: string, raw: any) {
   const reward = (await rewardRef.get()).val();
   if (route === '/void') {
     if (paid(context) || active.some(row => row.paymentStatus === 'Paid')) throw new HttpError(409, 'Void the table payment before releasing its reward.');
-    const lease = await ref.transaction(current => current?.requestedAt === claim.requestedAt ? { ...current, state: 'releasing' } : undefined);
+    const lease = await changeExisting(ref, current => current?.requestedAt === claim.requestedAt ? { ...current, state: 'releasing' } : undefined);
     if (!lease.committed) return { reward: null };
-    const released = await rewardRef.transaction(current => current?.tableClaim === lock
+    const released = await changeExisting(rewardRef, current => current?.tableClaim === lock
       ? { ...current, status: 'active', tableClaim: null, usedAt: null, lastTableRelease: lock } : undefined);
     if (!released.committed && reward?.lastTableRelease !== lock) throw new HttpError(409, 'The reserved reward needs review.');
     await db.ref().update({ [`${billPath}/loyaltyPending`]: null, [`${billPath}/loyaltyTender`]: null });
-    await ref.transaction(current => current?.requestedAt === claim.requestedAt && current.state === 'releasing' ? null : undefined);
+    await changeExisting(ref, current => current?.requestedAt === claim.requestedAt && current.state === 'releasing' ? null : undefined);
     return { reward: null };
   }
   if (!reward || reward.tableClaim !== lock) throw new HttpError(409, 'The reserved reward needs review.');
@@ -135,10 +146,10 @@ async function staffAction(context: BillContext, route: string, raw: any) {
     const collected = Object.values(bill.paymentEntries || {}).reduce<number>((sum, entry: any) => sum + paise(entry?.amount), 0);
     if (!paid(context) || claim.amountPaise !== bill.loyaltyTender?.amountPaise || !claim.amountPaise
       || collected + claim.amountPaise !== paise(bill.paidAmount)) throw new HttpError(409, 'The recorded bill and reward do not match.');
-    const settled = await rewardRef.transaction(current => current?.tableClaim === lock
+    const settled = await changeExisting(rewardRef, current => current?.tableClaim === lock
       ? { ...current, status: 'used', usedAt: current.usedAt || Date.now() } : undefined);
     if (!settled.committed) throw new HttpError(409, 'The reward changed during settlement. Review its status.');
-    const saved = await ref.transaction(current => current?.requestedAt === claim.requestedAt && current.state !== 'releasing'
+    const saved = await changeExisting(ref, current => current?.requestedAt === claim.requestedAt && current.state !== 'releasing'
       ? { ...current, state: 'settled' } : undefined);
     if (saved.committed) await db.ref(`${billPath}/loyaltyPending`).remove();
     return { ok: true };
@@ -151,7 +162,7 @@ async function staffAction(context: BillContext, route: string, raw: any) {
     if (quote.amountPaise <= 0 || raw.amountPaise !== quote.amountPaise || raw.grossPaise !== quote.grossPaise) {
       throw new HttpError(409, 'The reward or bill total changed. Open the bill again before taking payment.');
     }
-    const result = await ref.transaction(current => current && current.state === 'held'
+    const result = await changeExisting(ref, current => current && current.state === 'held'
       && (!current.amountPaise || (current.amountPaise === quote.amountPaise && current.discountPaise === discountPaise))
       ? { ...current, amountPaise: quote.amountPaise, discountPaise } : undefined);
     if (!result.committed) throw new HttpError(409, 'The reward was prepared for a different total. Review the bill.');
@@ -180,18 +191,18 @@ export async function releaseUnusedTableRewards(bid: string, oid: string, sid: s
         !['held','releasing'].includes(claim.state)) continue;
     const lock = base + '/' + group;
     const ref = db.ref(lock);
-    const lease = await ref.transaction(row => row?.requestedAt === claim.requestedAt &&
+    const lease = await changeExisting(ref, row => row?.requestedAt === claim.requestedAt &&
       !row.amountPaise && ['held', 'releasing'].includes(row.state) ? { ...row, state: 'releasing' } : undefined);
     if (!lease.committed) continue;
     const outlet = `businesses/${bid}/outlets/${oid}`;
     const reward = db.ref(`${outlet}/customers/${key(claim.phone)}/rewards/${key(claim.rewardKey)}`);
     const prior = (await reward.get()).val();
-    const released = await reward.transaction(row => row?.tableClaim === lock && row.status === 'table-held'
+    const released = await changeExisting(reward, row => row?.tableClaim === lock && row.status === 'table-held'
       ? { ...row, status: 'active', tableClaim: null, lastTableRelease: lock } : undefined);
     if (!released.committed && prior?.lastTableRelease !== lock) continue;
     const path = outlet + '/tableSessions/' + sid + (group === '_' ? '' : '/orderGroups/' + group);
     await db.ref(path + '/loyaltyPending').remove();
-    await ref.transaction(row => row?.requestedAt === claim.requestedAt && row.state === 'releasing' ? null : undefined);
+    await changeExisting(ref, row => row?.requestedAt === claim.requestedAt && row.state === 'releasing' ? null : undefined);
   }
 }
 
@@ -242,7 +253,7 @@ async function counterReward(who: any, raw: any, hold: boolean) {
     const orderId = key(raw.orderId);
     if (raw.amountPaise !== quote.amountPaise || raw.sourceOutlet !== id || raw.rewardKey !== rewardKey ||
         (await db.ref(outletPath + '/orders/' + orderId).get()).exists()) throw new HttpError(409, 'Review the sale again.');
-    const result = await db.ref(path + '/' + key(rewardKey)).transaction(row =>
+    const result = await changeExisting(db.ref(path + '/' + key(rewardKey)), row =>
       row?.status === 'active' && row.code === raw.code && row.cost === reward.cost
         ? { ...row, status: 'pos-held', posOrder: orderId, posOutlet: oid, posAmount: quote.amountPaise, posAt: Date.now(), posStaff: who.uid }
         : undefined);
@@ -259,7 +270,7 @@ export async function synchronizeCounterReward(bid: string, oid: string, orderId
       paise(order.totalDue) + tender.amountPaise !== paise(order.total))) return;
   const ref = getDB().ref(`businesses/${bid}/outlets/${key(tender.sourceOutlet)}/customers/${order.phone}/rewards/${key(tender.rewardKey)}`);
   await ref.get();
-  await ref.transaction(row => {
+  await changeExisting(ref, row => {
     if (!row || row.posOrder !== orderId || row.posOutlet !== oid || row.posAmount !== tender.amountPaise) return undefined;
     if (reverse) return { ...row, status: 'active', posOrder: null, posOutlet: null, posAmount: null, posAt: null, posStaff: null, usedAt: null };
     return row.status === 'pos-held' ? { ...row, status: 'used', usedAt: Date.now() } : undefined;

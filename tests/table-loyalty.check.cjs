@@ -15,6 +15,7 @@ const ref = name => ({
     async remove() { rows.delete(name); },
     async get() { return { val: () => read(name), exists: () => rows.has(name) }; },
     async transaction(callback) {
+        if (rows.has(name) && callback(null) === undefined) return { committed: false };
         const value = callback(read(name));
         if (value === undefined) return { committed: false };
         removeOrSet(name, value);
