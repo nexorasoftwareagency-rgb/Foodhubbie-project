@@ -113,6 +113,31 @@ async function test() {
     actor.role = 'owner';
     assert.equal((await call('/branches', settings, 'staff')).result.share, true);
     assert.equal((await call('/branches', { outlet: 'other' }, 'staff')).code, 403);
+    const configPath = root + '/loyalty/config';
+    const fields = { earnEnabled:true, dineInEarnEnabled:true, clawbackEnabled:true, tableRedeemEnabled:false,
+        earnRatePaisePerPoint:2000, redeemValuePaisePerPoint:100, minSpendAfterRedemption:50,
+        maxRedeemPercentOfOrder:50, expiryDays:90, reminderDays:7, birthdayPoints:20, anniversaryPoints:15,
+        tiers:{ bronze:{ min:0,multiplier:1 }, silver:{ min:100,multiplier:1.25 }, gold:{ min:500,multiplier:1.5 } } };
+    const submit = { fields, snapshot: JSON.stringify(read(configPath)) };
+    seed('walletBilling/fixture/test/planAccess', { version:1, plan:'starter' });
+    assert.equal((await call('/program', submit, 'staff')).code, 403);
+    assert.equal((await call('/branches', settings, 'staff')).code, 403);
+    seed('walletBilling/fixture/test/planAccess', { version:1, plan:'growth' });
+    actor.role = 'manager';
+    assert.equal((await call('/program', {}, 'staff')).result.editable,false);
+    assert.equal((await call('/program', submit, 'staff')).code,403);
+    actor.role = 'owner';
+    assert.equal((await call('/program', { ...submit,fields:{ ...fields, reminderDays:100 } }, 'staff')).code,422);
+    assert.equal((await call('/program', submit, 'staff')).result.config.birthdayPoints,20);
+    assert.equal((await call('/program', submit, 'staff')).code,409);
+    seed(root + '/customers/9000000001/loyalty', { points:3 });
+    const dates = { phone:'9000000001', birthday:'10-25', anniversary:'' };
+    assert.equal((await call('/dates', dates, 'staff')).code,422);
+    assert.equal((await call('/dates', { ...dates, birthday:'02-31',consent:true }, 'staff')).code,422);
+    assert.equal((await call('/dates', { ...dates,consent:true }, 'staff')).code,200);
+    assert.equal((await call('/dates', { phone:dates.phone,remove:true }, 'staff')).code,200);
+    assert.equal(read('loyaltyDates/fixture/test/' + dates.phone),null);
+    console.log('Program settings: Growth, owner, stale writes, dates and consent passed.');
     const sale = { phone: '9000000001', code: 'LOYAL123456', total: 315, subtotal: 300, discount: 0 };
     const other = 'businesses/fixture/outlets/second/customers/' + sale.phone + '/rewards';
     const reward = { status: 'active', cost: 200, code: sale.code };
@@ -135,16 +160,25 @@ async function test() {
     assert.equal(preview.result.duePaise, 16500);
     const args = { ...sale, ...preview.result.tender, orderId: 'pos-1' };
     assert.equal((await call('/reserve', { ...args, amountPaise: 1 }, 'staff')).code, 409);
-    assert.equal((await call('/reserve', args, 'staff')).code, 200);
+    const reserved = await call('/reserve', args, 'staff');
+    assert.equal(reserved.code, 200);
     assert.equal((await call('/reserve', args, 'staff')).code, 409);
     const reconcile = order => mod.exports.synchronizeCounterReward('fixture', 'test', 'pos-1', {
-        source: 'POS', phone: sale.phone, loyaltyTender: preview.result.tender, total: 315, totalDue: 165,
+        source: 'POS', phone: sale.phone, loyaltyTender: reserved.result.tender, total: 315, totalDue: 165,
         status: 'Delivered', paymentStatus: 'Paid', ...order });
     await reconcile({ totalDue: 166 });
     assert.equal(read(other + '/saved').status, 'pos-held');
+    const entry = reserved.result.tender.entry;
+    assert.equal((await call('/register', { entry }, 'staff')).code, 403);
+    actor.role = 'owner';
+    assert.equal((await call('/register', { entry }, 'staff')).code, 409);
+    seed(root + '/orders/pos-1', { source: 'POS', phone:sale.phone, loyaltyTender: reserved.result.tender,
+        total:315, totalDue:165, status:'Delivered', paymentStatus:'Paid' });
+    assert.equal((await call('/register', { entry }, 'staff')).result.state, 'settled');
     await reconcile({});
     assert.equal(read(other + '/saved').status, 'used');
     await reconcile({ status: 'Refunded' });
+    assert.equal(read('loyaltyCounterLedger/fixture/test/' + entry).state, 'reversed');
     assert.equal(read(other + '/saved').status, 'active');
     console.log('Counter rewards: permissions, branch consent, cap, replay and refund passed.');
     console.log('Table loyalty passed device and staff checks, group isolation, cap, settlement and release after void.');

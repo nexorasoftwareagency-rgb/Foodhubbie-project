@@ -857,38 +857,18 @@ document.addEventListener('click', (e) => {
                 m.initSecurityAuditTab();
             }).catch(e => console.error('[Settings] Security Audit load failed:', e));
         }
-        if (tab === 'branches') {
-            const fields = document.getElementById('branchFields');
-            const status = document.getElementById('branchStatus');
-            const save = document.getElementById('branchSave');
-            const share = document.getElementById('branchShare');
-            const counter = document.getElementById('branchCounter');
-            const outlet = Outlet.current;
-            fields.disabled = true;
-            share.checked = counter.checked = false;
-            async function sync(changes) {
-                if (outlet !== Outlet.current) return;
-                fields.disabled = true;
-                status.textContent = changes ? 'Saving...' : 'Loading branch preferences...';
-                try {
-                    const response = await fetch('https://us-central1-foodhubbie-10.cloudfunctions.net/tableLoyalty/branches', {
-                        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() },
-                        body: JSON.stringify({ outlet, ...changes }), signal: AbortSignal.timeout(15000)
-                    });
-                    const result = await response.json();
-                    if (request !== settingsSubtabRequest || outlet !== Outlet.current) return;
-                    if (!response.ok || result.outlet !== outlet) throw new Error(result.error || 'Check your assigned branch.');
-                    share.checked = result.share;
-                    counter.checked = result.counter;
-                    fields.disabled = !result.editable;
-                    status.textContent = !result.editable ? 'Only owners and administrators can edit these settings.' :
-                        changes ? 'Branch settings saved.' : 'Editing branch ' + outlet;
-                } catch (error) {
-                    if (request === settingsSubtabRequest) status.textContent = 'Could not confirm branch settings. Reopen Branches to retry. ' + error.message;
-                }
+        if (tab === 'branches' || tab === 'loyalty') {
+            const host = document.querySelector('[data-settings-section="' + tab + '"]');
+            const status = tab === 'branches' ? document.getElementById('branchStatus') : host;
+            if (tab === 'branches') {
+                document.getElementById('branchFields').disabled = true;
+                document.getElementById('branchShare').checked = document.getElementById('branchCounter').checked = false;
+                host.querySelector('[data-register]')?.remove();
             }
-            save.onclick = () => sync({ share: share.checked, counter: counter.checked });
-            void sync();
+            status.textContent = 'Checking access...';
+            import('./loyalty-settings.js').then(m => {
+                if (subBtn.classList.contains('active')) return m.mountProgram(host, tab);
+            }).catch(() => { status.textContent = 'Could not load settings. Reopen this section to retry.'; });
         }
         if (tab === 'website') syncRestaurantWebsiteFields();
         if (tab === 'receipt-dev') renderReceiptLivePreview();
@@ -898,6 +878,7 @@ document.addEventListener('click', (e) => {
 // Mark settings as dirty on ANY input change within the settings container
 document.addEventListener('input', (e) => {
     const settingsTab = document.getElementById('tab-settings');
+    if (e.target.closest('#programSettings, #branchFields')) return;
     if (settingsTab && settingsTab.contains(e.target)) {
         if (!state.settingsDirty) {
             console.log("[Settings] State is now DIRTY");

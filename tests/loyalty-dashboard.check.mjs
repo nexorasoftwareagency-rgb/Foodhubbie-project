@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import * as V from '../Admin/js/features/loyalty-view.js';
 import { computeEarnPoints, computeTenderPaise } from '../shared/loyalty-math.js';
-import { loyaltyWallet } from '../menu/js/loyalty-wallet.js';
+import { loyaltyWallet, activityCsv } from '../menu/js/loyalty-wallet.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const calc = { computeEarnPoints, computeTenderPaise };
@@ -267,6 +267,11 @@ const ok = (name) => { n++; console.log('PASS ' + name); };
         config: { earnRatePaisePerPoint: 5000 }, next: { remaining: 900, percent: 10, label: 'Silver' },
         active: [{ label: 'Saved reward', code: 'LOYAL123456', cost: 80 }], rewards: [], rows: [] };
     const app = loyaltyWallet(model);
+    const expiring = { ...model, lastOrderAt: Date.now() - 89 * 86400000, config:{ expiryDays:90, reminderDays:7 } };
+    assert.match(loyaltyWallet(expiring), /Use your points before/);
+    assert.doesNotMatch(loyaltyWallet({ ...expiring, points:0 }), /Use your points before/);
+    assert.match(activityCsv([{ label:'=bad', change:-2, at:1 }]), /"'=bad",-2/);
+    assert.equal(V.tallyOutstanding([{ points:1 }], { redeemValuePaisePerPoint:25 }).valueRs, 0.25);
     assert.match(app, /Available points/);
     assert.match(app, /900 lifetime points to Silver/);
     assert.match(app, /<details><summary>Show at counter<\/summary><code>LOYAL123456<\/code><\/details>/);

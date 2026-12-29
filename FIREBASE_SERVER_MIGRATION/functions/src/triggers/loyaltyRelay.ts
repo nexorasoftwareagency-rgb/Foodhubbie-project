@@ -50,7 +50,7 @@ import { onValueCreated, onValueWritten } from 'firebase-functions/v2/database';
 import { logger } from 'firebase-functions/v2';
 import { initializeAdmin, getDB } from '../shared/firebase/admin';
 import { makeLoyaltyEngine } from '../shared/loyalty/factory';
-import { synchronizeTableReward, synchronizeCounterReward, releaseUnusedTableRewards } from '../api/tableLoyalty';
+import { entitled, synchronizeTableReward, synchronizeCounterReward, releaseUnusedTableRewards } from '../api/tableLoyalty';
 
 const DEMO_BUSINESS_ID = 'foodhubbie-demo';
 const RELAY_FLAG = 'config/loyaltyRelay/enabled';
@@ -109,6 +109,7 @@ export const onOrderLoyaltyStatus = onValueWritten(
     if (order.loyaltyTender?.channel === 'pos') await synchronizeCounterReward(bid, oid, orderId, order);
     if (['served','delivered'].includes(status) && (order.tableSessionId || order.sessionId) &&
         makeLoyaltyEngine(bid, oid).engine.isDineIn(order)) return;
+    if (['served','delivered'].includes(String(order.status).toLowerCase()) && !(await entitled(bid, oid))) return;
     await runEngine(bid, oid, orderId, order, `status:${status}`);
   },
 );
@@ -130,7 +131,8 @@ export const onOrderLoyaltyPayment = onValueWritten(
     // from its Delivered status); skip the engine run for everything else.
     const { engine } = makeLoyaltyEngine(bid, oid);
     if (!engine.isDineIn(order)) return;
-    if (order.paymentStatus !== 'Paid' || !(order.sessionId || order.tableSessionId)) await engine.processLoyalty(orderId, order);
+    if (order.paymentStatus !== 'Paid' || (!(order.sessionId || order.tableSessionId) && await entitled(bid, oid)))
+      await engine.processLoyalty(orderId, order);
     if (order.loyaltyTableSession) await synchronizeTableReward(bid, oid, order);
     logger.info('[LoyaltyRelay] processed', { bid, oid, orderId, why: `payment:${payment}` });
   },
@@ -147,7 +149,7 @@ export const onTableLoyaltyClosed = onValueWritten(
     if (!(await relayEnabled())) return;
     const session = (await getDB().ref(`businesses/${bid}/outlets/${oid}/tableSessions/${sid}`).get()).val();
     await releaseUnusedTableRewards(bid, oid, sid, session);
-    if (session?.status !== 'closed') return;
+    if (session?.status !== 'closed' || !(await entitled(bid, oid))) return;
     const bills: any[] = [session, ...Object.values(session.orderGroups || {})];
     const ids = new Set(bills.flatMap(b => Object.entries(b.orders || {}).map(([k,v]) => v === true ? k : v)));
     const { engine } = makeLoyaltyEngine(bid, oid);
@@ -171,6 +173,10 @@ export const onRedeemRequest = onValueCreated(
     await initializeAdmin();
     if (!(await relayEnabled())) return;
 
+    if (!(await entitled(bid, oid))) {
+      await event.data.ref.remove();
+      return;
+    }
     const { db, resolvePath, redeem } = makeLoyaltyEngine(bid, oid);
     const result = await redeem.redeemRewardRequest({
       db,

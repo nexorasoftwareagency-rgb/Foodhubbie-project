@@ -58,6 +58,84 @@ async function calculate(context: Pick<BillContext, 'db' | 'active' | 'outletPat
   return { amountPaise, grossPaise, duePaise: grossPaise - discountPaise - amountPaise, rule };
 }
 
+export async function entitled(bid: string, oid: string) {
+  const db = getDB();
+  const plan = (await db.ref(`walletBilling/${bid}/${oid}/planAccess`).get()).val();
+  if (plan != null && (plan.version !== 1 || plan.plan !== 'growth')) return false;
+  return (await db.ref(`businesses/${bid}/outlets/${oid}/settings/features/loyalty`).get()).val() !== false;
+}
+
+function owner(who: any) {
+  return !!(who.isSuper || who.isSupreme || ['owner','admin','super admin'].includes(who.role));
+}
+
+async function program(who: any, raw: any) {
+  const { bid, oid } = who;
+  const db = getDB();
+  const ref = db.ref(`businesses/${bid}/outlets/${oid}/loyalty/config`);
+  const editable = owner(who);
+  if (!editable && who.role !== 'manager') throw new HttpError(403, 'Manager access required.');
+  if (raw.fields !== undefined) {
+    if (!editable) throw new HttpError(403, 'Administrator access required.');
+    const input = raw.fields;
+    const fields: any = {};
+    for (const flag of ['earnEnabled','dineInEarnEnabled','clawbackEnabled','tableRedeemEnabled']) {
+      if (typeof input?.[flag] !== 'boolean') throw new HttpError(422, 'Check all program switches.');
+      fields[flag] = input[flag];
+    }
+    for (const [name, min, max] of [
+      ['earnRatePaisePerPoint',1,100000000], ['redeemValuePaisePerPoint',1,100000000],
+      ['minSpendAfterRedemption',0,10000000], ['maxRedeemPercentOfOrder',0,100],
+      ['expiryDays',0,36500], ['reminderDays',0,365], ['birthdayPoints',0,100000], ['anniversaryPoints',0,100000]
+    ] as const) {
+      const n = input[name];
+      if (!Number.isFinite(n) || n < min || n > max ||
+          (!['minSpendAfterRedemption','maxRedeemPercentOfOrder'].includes(name) && !Number.isSafeInteger(n)))
+        throw new HttpError(422, 'Check the limits for ' + name + '.');
+      fields[name] = n;
+    }
+    if (fields.reminderDays > fields.expiryDays) throw new HttpError(422, 'Reminder days cannot exceed the expiry period.');
+    if (fields.tableRedeemEnabled && (await db.ref(`billingV2Wallet/${bid}/${oid}/enrollment/effectiveAt`).get()).val())
+      throw new HttpError(409, 'Table redemption is unavailable on this billing setup.');
+    for (const k of ['bronze','silver','gold']) {
+      const t = input.tiers?.[k];
+      if (!Number.isSafeInteger(t?.min) || t.min < 0 || !Number.isFinite(t.multiplier) || t.multiplier <= 0 || t.multiplier > 100)
+        throw new HttpError(422, 'Review tier thresholds and multipliers.');
+    }
+    const { bronze, silver, gold } = input.tiers;
+    if (bronze.min !== 0 || silver.min <= 0 || silver.min >= gold.min) throw new HttpError(422, 'Review tier thresholds.');
+    const before = (await ref.get()).val();
+    if (JSON.stringify(before) !== raw.snapshot) throw new HttpError(409, 'Program changed. Reopen Loyalty before saving.');
+    const result = await ref.transaction(row => {
+      if (JSON.stringify(row) !== raw.snapshot) return row === null && before !== null ? null : undefined;
+      const tiers: any = {};
+      for (const k of ['bronze','silver','gold']) tiers[k] = { ...row?.tiers?.[k], min: input.tiers[k].min, multiplier: input.tiers[k].multiplier };
+      return { ...row, ...fields, tiers };
+    });
+    if (!result.committed) throw new HttpError(409, 'Program changed. Reopen Loyalty before saving.');
+  }
+  return { config: (await ref.get()).val(), editable, outlet: oid };
+}
+
+async function memberDates(who: any, raw: any) {
+  if (!owner(who)) throw new HttpError(403, 'Administrator access required.');
+  if (!/^[6-9]\d{9}$/.test(raw.phone) || typeof raw.phone !== 'string') throw new HttpError(422, 'Enter a valid mobile number.');
+  const db = getDB();
+  const { bid, oid } = who;
+  const ref = db.ref(`loyaltyDates/${bid}/${oid}/${raw.phone}`);
+  if (raw.remove === true) { await ref.remove(); return { removed: true }; }
+  if (raw.consent !== true || !(raw.birthday || raw.anniversary)) throw new HttpError(422, 'Confirm consent and enter at least one date.');
+  for (const d of [raw.birthday, raw.anniversary]) {
+    if (d === '') continue;
+    if (typeof d !== 'string' || !/^\d\d-\d\d$/.test(d) || !Number.isFinite(Date.parse('2000-' + d)) ||
+        new Date('2000-' + d).toISOString().slice(5,10) !== d) throw new HttpError(422, 'Use MM-DD for each date.');
+  }
+  if (!(await db.ref(`businesses/${bid}/outlets/${oid}/customers/${raw.phone}/loyalty`).get()).exists())
+    throw new HttpError(404, 'No loyalty membership at this branch.');
+  await ref.set({ birthday: raw.birthday, anniversary: raw.anniversary, consentAt: Date.now(), by: who.uid });
+  return { saved: true };
+}
+
 async function requestBill(req: any, raw: any) {
   const token = String(req.headers.authorization || '').match(/^Bearer (.+)$/)?.[1];
   if (!token) throw new HttpError(401, 'Sign in on this device to apply a reward.');
@@ -67,6 +145,7 @@ async function requestBill(req: any, raw: any) {
   if (typeof phone !== 'string' || !/^[6-9]\d{9}$/.test(phone)) throw new HttpError(422, 'Check your mobile number.');
   const bid = key(raw.bid);
   const oid = key(raw.oid);
+  if (!(await entitled(bid, oid))) throw new HttpError(403, 'Loyalty requires an enabled Growth program.');
   const { db, outletPath, billPath, lock, session, active, bill } = await loadBill({
     bid, oid, sessionId: key(raw.sessionId), groupId: raw.groupId ? key(raw.groupId) : '',
   });
@@ -234,6 +313,7 @@ async function counterReward(who: any, raw: any, hold: boolean) {
   const matches: any[] = [];
   for (const id of sources) {
     const source = `businesses/${bid}/outlets/${key(id)}`;
+    if (id !== oid && !(await entitled(bid, id))) continue;
     if (id !== oid && (await db.ref(source + '/disabled').get()).val() === true) continue;
     const path = source + '/customers/' + phone + '/rewards';
     const rows = (await db.ref(path).get()).val() || {};
@@ -248,16 +328,27 @@ async function counterReward(who: any, raw: any, hold: boolean) {
     throw new HttpError(422, 'Invalid sale amounts.');
   const quote = await calculate({ db, outletPath, active }, Number(reward.cost), 0);
   if (!(quote.amountPaise > 0)) throw new HttpError(409, 'This sale does not qualify.');
-  const tender = { channel: 'pos', sourceOutlet: id, rewardKey, amountPaise: quote.amountPaise };
+  const tender = { channel: 'pos', sourceOutlet: id, rewardKey, amountPaise: quote.amountPaise, entry: '' };
   if (hold) {
     const orderId = key(raw.orderId);
     if (raw.amountPaise !== quote.amountPaise || raw.sourceOutlet !== id || raw.rewardKey !== rewardKey ||
         (await db.ref(outletPath + '/orders/' + orderId).get()).exists()) throw new HttpError(409, 'Review the sale again.');
+    const at = Date.now();
+    tender.entry = String(at) + '-' + orderId;
+    key(tender.entry);
+    const ledger = db.ref(`loyaltyCounterLedger/${bid}/${oid}/${tender.entry}`);
+    const start = await ledger.transaction(current => current ? undefined :
+      { orderId, at, source: id, amount: quote.amountPaise, gross: quote.grossPaise, due: quote.duePaise, state: 'checking' });
+    if (!start.committed) throw new HttpError(409, 'This order is already being checked.');
     const result = await changeExisting(db.ref(path + '/' + key(rewardKey)), row =>
       row?.status === 'active' && row.code === raw.code && row.cost === reward.cost
-        ? { ...row, status: 'pos-held', posOrder: orderId, posOutlet: oid, posAmount: quote.amountPaise, posAt: Date.now(), posStaff: who.uid }
+        ? { ...row, status: 'pos-held', posOrder: orderId, posOutlet: oid, posAmount: quote.amountPaise, posAt: at, posEntry: tender.entry, posStaff: who.uid }
         : undefined);
-    if (!result.committed) throw new HttpError(409, 'This reward is no longer available.');
+    if (!result.committed) {
+      await ledger.remove();
+      throw new HttpError(409, 'This reward is no longer available.');
+    }
+    await changeExisting(ledger, row => ({ ...row, state: 'reserved' }));
   }
   return { tender, duePaise: quote.duePaise };
 }
@@ -269,12 +360,45 @@ export async function synchronizeCounterReward(bid: string, oid: string, orderId
   if (!reverse && (order.status !== 'Delivered' || order.paymentStatus !== 'Paid' ||
       paise(order.totalDue) + tender.amountPaise !== paise(order.total))) return;
   const ref = getDB().ref(`businesses/${bid}/outlets/${key(tender.sourceOutlet)}/customers/${order.phone}/rewards/${key(tender.rewardKey)}`);
-  await ref.get();
-  await changeExisting(ref, row => {
+  const entry = key(tender.entry);
+  const ledger = getDB().ref(`loyaltyCounterLedger/${bid}/${oid}/${entry}`);
+  const record = (await ledger.get()).val();
+  if (!record || record.orderId !== orderId || record.source !== tender.sourceOutlet ||
+      record.amount !== tender.amountPaise || (!reverse && (record.gross !== paise(order.total) || record.due !== paise(order.totalDue)))) return;
+  const result = await changeExisting(ref, row => {
+    if (row.posEntry !== entry) return undefined;
     if (!row || row.posOrder !== orderId || row.posOutlet !== oid || row.posAmount !== tender.amountPaise) return undefined;
-    if (reverse) return { ...row, status: 'active', posOrder: null, posOutlet: null, posAmount: null, posAt: null, posStaff: null, usedAt: null };
-    return row.status === 'pos-held' ? { ...row, status: 'used', usedAt: Date.now() } : undefined;
+    if (reverse) return { ...row, status: 'active', posOrder: null, posOutlet: null, posAmount: null, posAt: null, posEntry: null, lastPosReversal: entry, posStaff: null, usedAt: null };
+    return ['pos-held','used'].includes(row.status) ? { ...row, status: 'used', usedAt: row.usedAt || Date.now() } : undefined;
   });
+  if (!result.committed && !(reverse && (await ref.get()).val()?.lastPosReversal === entry)) return;
+  await changeExisting(ledger, row => row.state === 'reversed' ? undefined :
+    { ...row, state: reverse ? 'reversed' : 'settled', checkedAt: Date.now() });
+}
+
+async function register(who: any, raw: any) {
+  if (!owner(who)) throw new HttpError(403, 'Administrator access required.');
+  const { bid, oid } = who;
+  const db = getDB();
+  const base = `loyaltyCounterLedger/${bid}/${oid}`;
+  if (raw.entry) {
+    const entry = key(raw.entry);
+    const ref = db.ref(base + '/' + entry);
+    const record = (await ref.get()).val();
+    if (!record) throw new HttpError(404, 'Reservation not found.');
+    const order = (await db.ref(`businesses/${bid}/outlets/${oid}/orders/${key(record.orderId)}`).get()).val();
+    if (!order || order.loyaltyTender?.entry !== entry) throw new HttpError(409, 'No matching sale. Check for pending sync before contacting support. Reward left unchanged.');
+    await synchronizeCounterReward(bid, oid, record.orderId, order);
+    const state = (await ref.get()).val()?.state;
+    if (!['settled','reversed'].includes(state)) throw new HttpError(409, 'Amounts or reward do not match. Check the receipt.');
+    return { state };
+  }
+  let query = db.ref(base).orderByKey();
+  if (raw.before) query = query.endBefore(key(raw.before));
+  const rows = Object.entries((await query.limitToLast(101).get()).val() || {}).sort(([a],[b]) => b.localeCompare(a));
+  return { more: rows.length > 100, entries: rows.slice(0,100).map(([entry, row]: [string, any]) => ({
+    entry, orderId: row.orderId, source: row.source, at: row.at, amount: row.amount, due: row.due, gross: row.gross, state: row.state
+  })) };
 }
 
 export const tableLoyalty = onRequest({ region: 'us-central1', timeoutSeconds: 30, memory: '256MiB', maxInstances: 4,
@@ -285,14 +409,19 @@ export const tableLoyalty = onRequest({ region: 'us-central1', timeoutSeconds: 3
   if (req.method === 'GET' && route === '/health') { res.json({ ok: true }); return; }
   try {
     await initializeAdmin();
-    if (req.method !== 'POST' || !['/request', '/quote', '/prepare', '/settled', '/void', '/branches', '/counter', '/reserve'].includes(route)) throw new HttpError(404, 'Unavailable.');
-    const raw = await readJsonBody(req, 4000, 'The table request is too large.');
+    if (req.method !== 'POST' || !['/request', '/quote', '/prepare', '/settled', '/void', '/branches', '/counter', '/reserve', '/program', '/dates', '/register'].includes(route)) throw new HttpError(404, 'Unavailable.');
+    const raw = await readJsonBody(req, route === '/program' ? 65536 : 4000, 'The table request is too large.');
     if (route === '/request') { res.json(await requestBill(req, raw)); return; }
     const who = await tenantFromToken(req);
     if (who.isDemo || !['admin', 'owner', 'manager', 'cashier', 'super admin'].includes(who.role) && !who.isSuper && !who.isSupreme) {
       throw new HttpError(403, 'A staff account with table payment access is required.');
     }
     if (raw.outlet && raw.outlet !== who.oid) throw new HttpError(403, 'Switch to your assigned outlet.');
+    if (['/branches','/counter','/reserve','/program','/dates'].includes(route) && !(route === '/dates' && raw.remove === true)
+        && !(await entitled(who.bid, who.oid))) throw new HttpError(403, 'Loyalty requires Growth. Check Settings > Features or upgrade your plan.');
+    if (route === '/register') { res.json(await register(who, raw)); return; }
+    if (route === '/program') { res.json(await program(who, raw)); return; }
+    if (route === '/dates') { res.json(await memberDates(who, raw)); return; }
     if (route === '/branches') { res.json(await branchSettings(who, raw)); return; }
     if (route === '/counter' || route === '/reserve') { res.json(await counterReward(who, raw, route === '/reserve')); return; }
     const context = await loadBill({ bid: who.bid, oid: who.oid, sessionId: key(raw.sessionId), groupId: raw.groupId ? key(raw.groupId) : '' });

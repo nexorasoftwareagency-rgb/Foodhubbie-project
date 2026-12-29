@@ -25,6 +25,7 @@ export const DEFAULTS = {
     dineInEarnEnabled: true,
     clawbackEnabled: true,
     tableRedeemEnabled: false,
+    reminderDays: 0, birthdayPoints: 0, anniversaryPoints: 0,
     tiers: {
         bronze: { min: 0, label: 'Bronze', multiplier: 1 },
         silver: { min: 1000, label: 'Silver', multiplier: 1.25 },
@@ -129,6 +130,9 @@ export function cloneConfig(c) {
         dineInEarnEnabled: c.dineInEarnEnabled !== false,
         clawbackEnabled: c.clawbackEnabled !== false,
         tableRedeemEnabled: c.tableRedeemEnabled === true,
+        reminderDays: Number(c.reminderDays) || 0,
+        birthdayPoints: Number(c.birthdayPoints) || 0,
+        anniversaryPoints: Number(c.anniversaryPoints) || 0,
         tiers,
         rewards: Array.isArray(c.rewards) ? c.rewards.map(r => ({ ...r })) : DEFAULTS.rewards.map(r => ({ ...r }))
     };
@@ -332,7 +336,7 @@ export function tallyOutstanding(rows, config, meta = {}) {
     const valuePaise = (config && config.redeemValuePaisePerPoint) || DEFAULTS.redeemValuePaisePerPoint;
     return {
         points, holders, counted: list.length,
-        valueRs: Math.round((points * valuePaise) / 100),
+        valueRs: points * valuePaise / 100,
         failed: Number(meta.failed) || 0,
         total: Number(meta.total) || list.length,
         at: meta.at || null
@@ -459,7 +463,7 @@ function outstandingFigure({ outstanding, state, progress, membersKnown }) {
     const when = outstanding && outstanding.at && !counting
         ? `<span class="lyd-fig-when">Counted ${esc(fmtDate(outstanding.at))}${outstanding.failed ? `. ${num(outstanding.failed)} could not be read, so this may be low.` : '.'}</span>` : '';
     const btn = `<button type="button" class="btn-secondary btn-small lyd-update" data-action="loyalty-update-outstanding" id="lyd-update-outstanding"${counting || !membersKnown ? ' disabled' : ''}>${counting ? 'Counting\u2026' : (outstanding ? 'Update' : 'Count now')}</button>`;
-    return `<div class="lyd-fig lyd-fig-outstanding"><span class="lyd-fig-num" id="lyd-outstanding-num">${num_}</span><span class="lyd-fig-cap" id="lyd-outstanding-cap">${cap}</span>${when}${btn}</div>`;
+    return `<div class="lyd-fig lyd-fig-outstanding"><span class="lyd-fig-num" id="lyd-outstanding-num">${num_}</span><span class="lyd-fig-cap" id="lyd-outstanding-cap">${cap}</span>${when}${btn}${outstanding && !counting && !outstanding.failed ? '<button type="button" class="btn-secondary btn-small" data-action="loyalty-export-balance">Download summary</button>' : ''}</div>`;
 }
 
 export function renderOverview({ config, stats, adjustments, configured, loading, failed, names, outstanding, outstandingState, progress }) {

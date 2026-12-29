@@ -16,7 +16,7 @@ import * as UI from './ui.js';
 import { esc, buildInstagramUrl, buildWhatsappUrl } from './ui.js';
 import { couponStatus, discountAllowsChannel } from '../shared/discount-rules.js';
 import { loyaltyBalance, loyaltyPointsLapsed } from '../shared/loyalty-math.js';
-import { loyaltyWallet } from './loyalty-wallet.js';
+import { loyaltyWallet, activityCsv } from './loyalty-wallet.js';
 import {
     isIOS, isStandalone, isInstalled, canShowNativeInstallPrompt, promptInstall,
     getStoredPhone, savePhone, subscribeToNotifications,
@@ -2096,6 +2096,17 @@ function bindAccountRatings() {
             renderAccount();
             return;
         }
+        if (e.target.closest('[data-activity-export]')) {
+            if (!hasIdentity() || _access.state !== 'owner') return;
+            const rows = renderLoyaltyPanel(true);
+            if (!Array.isArray(rows)) return;
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob(['\uFEFF', activityCsv(rows)], {type:'text/csv;charset=utf-8'}));
+            link.download = 'loyalty-activity.csv';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            return;
+        }
         const loyaltyView = e.target.closest('[data-loyalty-view]');
         if (loyaltyView) {
             _loyaltyView = loyaltyView.dataset.loyaltyView;
@@ -2237,7 +2248,7 @@ function ordersListHtml() {
 }
 
 // Loyalty card: tier strip, rank, rewards, headline stats.
-function renderLoyaltyPanel() {
+function renderLoyaltyPanel(exportRows = false) {
     if (_access.state === 'taken') return lockedPanelHtml();
     if (hasIdentity() && _profile?.phone !== _balancePhone) return '<p class="account-empty" role="status">Checking your loyalty balance.</p>';
     const direct = document.body.classList.contains('direct-mode');
@@ -2246,15 +2257,16 @@ function renderLoyaltyPanel() {
     const history = (_profile?.phone === _historyPhone && _loyaltyHistory) || { accruals: [], clawbacks: [] };
     const walletRewards = _profile?.phone === _walletPhone ? _walletRewards : [];
     const rows = [
-        ...history.accruals.map(a => ({ label: a.orderId ? 'Points earned · ' + a.orderId : 'Points earned', at: Number(a.earnedAt), change: Number(a.pointsEarned) })),
-        ...history.clawbacks.map(a => ({ label: a.orderId ? 'Points reversed · ' + a.orderId : 'Points reversed', at: Number(a.clawedAt), change: -Number(a.pointsEarned || a.pointsRemoved) })),
-        ...walletRewards.filter(r => ['active', 'used', 'redeemed'].includes(r.status))
+        ...history.accruals.map(a => ({ label: a.orderId ? 'Points earned · ' + a.orderId : 'Points earned', at: Number(a.earnedAt || a.createdAt), change: Number(a.pointsEarned) + Number(a.bonusPoints || 0) })),
+        ...history.clawbacks.map(a => ({ label: a.orderId ? 'Points reversed · ' + a.orderId : 'Points reversed', at: Number(a.clawedAt), change: -Number(a.pointsEarned || a.pointsRemoved) - Number(a.bonusPoints || 0) })),
+        ...walletRewards.filter(r => ['active', 'used', 'redeemed', 'pos-held', 'table-held'].includes(r.status))
             .map(r => ({ label: 'Redeemed · ' + (r.label || 'Reward'), at: Number(r.redeemedAt), change: -Number(r.cost) })),
         ...(_loyalty?.lastAdjustment ? [{ label: 'Restaurant adjustment', at: Number(_loyalty.lastAdjustment.at), change: Number(_loyalty.lastAdjustment.delta) }] : [])
     ].sort((a, b) => b.at - a.at);
     const rewards = (Array.isArray(config?.rewards) ? config.rewards : [])
         .filter(r => r?.id && r.label && Number.isSafeInteger(Number(r.cost)) && Number(r.cost) > 0);
-    return loyaltyWallet({ view: _loyaltyView, guest: !hasIdentity(), channel: direct ? 'app' : _mode === 'delivery' ? 'delivery' : 'table',
+    if (exportRows === true) return rows;
+    return loyaltyWallet({ lastOrderAt: _loyalty?.lastOrderAt, view: _loyaltyView, guest: !hasIdentity(), channel: direct ? 'app' : _mode === 'delivery' ? 'delivery' : 'table',
         config, points, lifetime, tier: config?.tiers?.[tier]?.label || tier[0].toUpperCase() + tier.slice(1),
         next: nextTier.reached ? null : { remaining: nextTier.points, percent: nextTier.pct, label: nextTier.label },
         lapsed: loyaltyPointsLapsed(_loyalty?.lastOrderAt, config?.expiryDays), active: walletRewards.filter(r => r.status === 'active'),

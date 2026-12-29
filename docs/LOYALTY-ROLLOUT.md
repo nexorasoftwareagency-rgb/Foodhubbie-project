@@ -20,6 +20,22 @@ Settings > Branches stores separate switches for accepting counter rewards and s
 
 Deploy the table close trigger with the relay and enable the cloud relay before using this flow. Paid split groups wait until the whole session closes. Unprepared holds on terminal sessions can return to active. Review any prepared payment or POS reservation without a corresponding sale before releasing it. Do not turn on counter redemption until receipt and tender reporting have been reconciled.
 
+## Owner decisions and operations
+
+Settings > Loyalty manages earning, tier thresholds, redemption, expiry and occasions. Owners and admins edit. Managers with access review rules. Existing outlets with no plan record retain legacy access. A managed plan must be Growth. Keep all optional rewards disabled until the owner explicitly enables them. Birthday and anniversary bonuses are spendable adjustments on a qualifying sale and do not change tier progress. Use India time, record consent and month/day only. Members can request removal. In-wallet reminders do not send paid messages.
+
+The branch register records new counter reservations without phones or codes. Export each page separately. Check the status before summing amounts. Recheck only reconciles against an existing matching sale. For missing sales, mismatches or a prepared table hold, confirm offline queue, receipt, actual collection and refund status before any manual intervention. Never take a second payment as a recovery action.
+
+The outstanding points export is a face-value snapshot of counted members. It excludes saved codes and is not an accounting provision. Recent wallet CSV is limited to the latest 50 displayed items. No automatic chain-wide pool or settlement transfers are enabled.
+
+## Release sequence
+
+1. Exercise owner and manager access including inherited RTDB grants and deletion paths. Test program settings, legacy clients, inactive and downgraded outlets, refunds after a plan change and device transfer.
+2. Stage database rules, APIs, close/status/payment triggers and redemption worker together on a private outlet. Keep the old bot writer off when the cloud relay owns accrual.
+3. Pilot with opt-in only. Check cashier collection, cash refunds, completely covered bills, split tables, receipts, GST register, wallet and order reports together.
+4. Compare Firebase usage to a baseline at one outlet before rollout. The branch list is fetched only on demand. A balance count uses a read per member. Occasion checks add a date read only when configured. Do not estimate a per-restaurant invoice from request counts alone.
+5. Roll back by disabling new reservations first, preserving history and completing outstanding settlements. Verify remaining balances before any writer change.
+
 ## Pilot acceptance
 
 - Test Admin, manager and restricted staff accounts, device binding, guest access and tenant isolation. Confirm legacy RTDB parent grants together with the role guard before authorizing production point writes for lower-privilege roles.

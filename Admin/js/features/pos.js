@@ -4,7 +4,7 @@
  */
 
 import { state } from '../state.js';
-import { db, auth, Outlet, tenantRef, serverTimestamp, get, set, runTransaction, ref, update, push, isConnected, onConnectionChange } from '../firebase.js';
+import { db, auth, Outlet, tenantRef, serverTimestamp, increment, get, set, runTransaction, ref, update, push, isConnected, onConnectionChange } from '../firebase.js';
 import { standardizeOrderData, haptic, escapeHtml, playSuccessSound, logAudit, gateManualDiscountPin, clearCounterStaffSession, getCounterStaffUid, debounce } from '../utils.js';
 import { autoDeductStock } from './inventory.js';
 import { ui, loadLucide, canAccessTab, switchTab } from '../ui.js';
@@ -1700,43 +1700,23 @@ export async function submitWalkinSale() {
             }
         }
 
-        // 3. Update Customer LTV if phone provided (transactional, merges POS + bot fields)
+        // 3. Update customer totals with atomic increments.
         if (phone && phone.length >= 10) {
             const custRef = Outlet.ref(`customers/${phone}`);
             const isFirstOrderDiscount = discountSource === 'firstOrder' && discountId;
-            await runTransaction(custRef, c => {
-                if (!c) {
-                    const fresh = { name, phone, registeredAt: Date.now(), orderCount: 1, totalSpent: total, lastSeen: Date.now(), lastAddress: 'Walk-in' };
-                    if (isFirstOrderDiscount) {
-                        fresh.firstOrderDiscountUsed = Date.now();
-                        fresh.firstOrderDiscountId = discountId;
-                    }
-                    if (discountId && !isManualDiscount && discountValue > 0) {
-                        fresh.discountUsage = { [discountId]: 1 };
-                    }
-                    return fresh;
-                }
-                const updated = {
-                    ...c,
-                    name: name || c.name,
-                    address: c.address || "Walk-in",
-                    mapsLink: c.mapsLink || "",
-                    promotionalConsent: c.promotionalConsent !== undefined ? c.promotionalConsent : true,
-                    orderCount: (c.orderCount || 0) + 1,
-                    totalSpent: (c.totalSpent || 0) + total,
-                    lastSeen: Date.now(),
-                    lastAddress: 'Walk-in'
-                };
-                if (isFirstOrderDiscount) {
-                    updated.firstOrderDiscountUsed = Date.now();
-                    updated.firstOrderDiscountId = discountId;
-                }
-                if (discountId && !isManualDiscount && discountValue > 0) {
-                    updated.discountUsage = updated.discountUsage || {};
-                    updated.discountUsage[discountId] = (updated.discountUsage[discountId] || 0) + 1;
-                }
-                return updated;
-            }).catch(e => console.warn('[POS] customer LTV update failed:', e?.message || e));
+            // Only update profile leaves. Never replace loyalty, consent, device or reward records.
+            const profile = { phone, orderCount: increment(1), totalSpent: increment(total),
+                lastSeen: serverTimestamp(), lastAddress: 'Walk-in' };
+            if (name && name !== 'Guest') profile.name = name;
+            if (isFirstOrderDiscount) {
+                profile.firstOrderDiscountUsed = serverTimestamp();
+                profile.firstOrderDiscountId = discountId;
+            }
+            if (discountId && !isManualDiscount && discountValue > 0 && /^[a-zA-Z0-9_-]+$/.test(discountId))
+                profile['discountUsage/' + discountId] = increment(1);
+            await update(custRef, profile).catch(e => console.warn('[POS] customer LTV update failed:', e?.message || e));
+            await runTransaction(Outlet.ref(`customers/${phone}/registeredAt`), value => value || Date.now())
+                .catch(() => {});
         }
 
         playSuccessSound();

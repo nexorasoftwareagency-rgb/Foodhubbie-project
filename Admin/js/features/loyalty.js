@@ -6,7 +6,7 @@
 // ============================================================================
 
 import { showToast, showConfirm } from '../utils.js';
-import { get, set, runTransaction, query, orderByChild, limitToLast, auth, Outlet, BUSINESS_ID } from '../firebase.js';
+import { billingRef, get, set, runTransaction, query, orderByChild, limitToLast, auth, Outlet, BUSINESS_ID } from '../firebase.js';
 import { logger } from '../utils/logger.js';
 import { canEditTab } from '../ui.js';
 import { computeEarnPoints, computeTenderPaise, loyaltyBalance, loyaltyPointsLapsed } from '../../shared/loyalty-math.js';
@@ -142,7 +142,7 @@ function renderBody() {
     return renderOverview({
         config: c, stats: _stats, adjustments: _adjs, configured: _server != null,
         names: _names, outstandingState: _outState, progress: _progress,
-        outstanding: _outstanding ? { ..._outstanding, valueRs: Math.round((_outstanding.points * c.redeemValuePaisePerPoint) / 100) } : null,
+        outstanding: _outstanding ? { ..._outstanding, valueRs: _outstanding.points * c.redeemValuePaisePerPoint / 100 } : null,
         loading: _statsState === 'loading' || _statsState === 'idle',
         failed: _statsState === 'failed'
     });
@@ -188,8 +188,7 @@ async function readServerConfig() {
         const snap = await get(cfgPath());
         return snap && snap.exists() ? snap.val() : null;
     } catch (e) {
-        console.warn('[Loyalty] config read failed:', e);
-        return null;
+        throw e;
     }
 }
 
@@ -248,6 +247,7 @@ async function updateOutstanding() {
     if (_outState === 'counting' || !_phones.length) return;
     const token = ++_runToken;
     const phones = _phones.slice();
+    const branch = Outlet.current;
     _outState = 'counting';
     _progress = { done: 0, total: phones.length };
     if (_view === 'overview') renderPanelOnly();
@@ -273,7 +273,8 @@ async function updateOutstanding() {
     }
     await Promise.all(Array.from({ length: Math.min(COUNT_CONCURRENCY, phones.length) }, worker));
     if (token !== _runToken) return; // reloaded while counting
-    _outstanding = tallyOutstanding(rows, _config, { failed, total: phones.length, at: Date.now() });
+    if (branch !== Outlet.current) return;
+    _outstanding = { ...tallyOutstanding(rows, _config, { failed, total: phones.length, at: Date.now() }), branch };
     _outState = 'idle';
     logger.info('LOYALTY', 'Outstanding counted', { outlet: Outlet.current, members: phones.length, failed });
     if (failed === phones.length) showToast('Could not read any member balances. Check your connection and try again.', 'error');
@@ -284,8 +285,14 @@ async function updateOutstanding() {
 }
 
 async function writeConfig(payload) {
-    await set(cfgPath(), payload);
-    _server = JSON.parse(JSON.stringify(payload));
+    const expected = JSON.stringify(_server);
+    const result = await runTransaction(cfgPath(), row => {
+        if (row === null && _server) return null;
+        if (JSON.stringify(row) !== expected) return;
+        return { ...row, ...payload };
+    });
+    if (!result.committed || !result.snapshot.exists()) throw new Error('Program changed. Reopen Loyalty before saving.');
+    _server = result.snapshot.val();
     _config = cloneConfig(payload);
 }
 
@@ -544,6 +551,20 @@ function bindEvents(container) {
             case 'loyalty-view': setView(btn.getAttribute('data-view'), { focusTab: true }); break;
             case 'loyalty-toggle-earning': await toggleEarning(); break;
             case 'loyalty-refresh': await refreshStats(); break;
+            case 'loyalty-export-balance': {
+                if (!_outstanding || _outstanding.failed || _outState === 'counting' || _outstanding.branch !== Outlet.current) return;
+                const { at, counted, holders, points, branch } = _outstanding;
+                const rate = _config.redeemValuePaisePerPoint;
+                const slug = String(branch).replace(/[^a-zA-Z0-9_-]/g,'_');
+                const csv = 'Branch,As of (UTC),Members counted,Members with points,Outstanding points,Paise per point,Face value (INR)\r\n' +
+                    ['Branch ' + slug, new Date(at).toISOString(), counted, holders, points, rate, (points * rate / 100).toFixed(2)].join(',');
+                const a = document.createElement('a');
+                a.download = 'loyalty-' + slug + '-' + new Date(at).toISOString().slice(0,10) + '.csv';
+                a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                break;
+            }
             case 'loyalty-update-outstanding': await updateOutstanding(); break;
             case 'loyalty-quick-rate': {
                 const input = document.getElementById('loyalty-earn-rate');
@@ -635,16 +656,31 @@ export async function loadLoyalty() {
         return;
     }
     ensureStyles();
+    const outlet = Outlet.current;
+    const load = ++_runToken;
+    container.replaceChildren();
+    try {
+        const plan = (await get(billingRef('planAccess'))).val();
+        if (load !== _runToken || outlet !== Outlet.current) return;
+        if (plan && (plan.version !== 1 || plan.plan !== 'growth')) {
+            container.textContent = 'Upgrade your plan to Growth to use Loyalty.';
+            return;
+        }
+    } catch {
+        if (load === _runToken) container.textContent = 'Could not verify your plan. Reopen Loyalty to retry.';
+        return;
+    }
     container.innerHTML = `<div class="lyd"><p class="lyd-quiet" style="padding:30px 0">Loading your loyalty program…</p></div>`;
     try {
         const server = await readServerConfig();
+        if (load !== _runToken || outlet !== Outlet.current) return;
         _config = cloneConfig(server);
         _server = server ? JSON.parse(JSON.stringify(server)) : null;
         logger.info('LOYALTY', 'Config loaded', { outlet: Outlet.current, configured: !!server });
     } catch (e) {
         console.warn('[Loyalty] initial read failed:', e);
-        _config = cloneConfig(null);
-        _server = null;
+        if (load === _runToken) container.textContent = 'Could not load loyalty rules. Reopen Loyalty to retry.';
+        return;
     }
     _draft = null;
     _runToken++;

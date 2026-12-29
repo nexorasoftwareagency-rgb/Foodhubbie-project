@@ -23,7 +23,8 @@ const parts = (p) => String(p).split('/').filter(Boolean);
 const readAt = (p) => parts(p).reduce((o, k) => (o == null ? undefined : o[k]), DB);
 const writeAt = (p, v) => { const ks = parts(p); let o = DB; ks.slice(0, -1).forEach(k => { o[k] = (o[k] && typeof o[k] === 'object') ? o[k] : {}; o = o[k]; }); o[ks[ks.length - 1]] = v; };
 const snap = (v) => ({ exists: () => v !== undefined && v !== null, val: () => (v === undefined ? null : JSON.parse(JSON.stringify(v))) });
-export const auth = { currentUser: { uid: 'admin-uid' } };
+export const auth = { currentUser: { uid: 'admin-uid', getIdToken: async () => 'fixture' } };
+export const billingRef = p => ({ path:'walletBilling/b/pizza/' + p });
 export const Outlet = { current: 'pizza', ref: (p) => ({ path: 'businesses/b/outlets/pizza/' + p }) };
 export const BUSINESS_ID = () => 'b';
 export const query = (r) => r;
@@ -44,6 +45,8 @@ export async function runTransaction(r, fn) {
   const cur = readAt(r.path);
   const next = fn(cur === undefined ? null : JSON.parse(JSON.stringify(cur)));
   if (next === undefined || next === null) return { committed: false, snapshot: snap(cur) };
+  if (window.__failWrite) throw new Error('write failed');
+  if (r.path.endsWith('/loyalty/config')) window.__writes.push({ path:r.path, value:next });
   writeAt(r.path, next);
   return { committed: true, snapshot: snap(next) };
 }
@@ -56,7 +59,7 @@ const LOGGER_STUB = `export const logger = { info(){}, warn(){}, error(){}, debu
 
 const OVERRIDE = {
     '/Admin/js/firebase.js': FIREBASE_STUB,
-    '/Admin/js/ui.js': `export const canEditTab = () => window.__loyaltyRole !== 'manager';`,
+    '/Admin/js/ui.js': `export const canAccessTab = () => true; export const switchTab = async () => {}; export const canEditTab = () => window.__loyaltyRole !== 'manager';`,
     '/Admin/js/utils.js': UTILS_STUB,
     '/Admin/js/utils/logger.js': LOGGER_STUB
 };
@@ -551,6 +554,32 @@ await scenario('quick picks: one tap sets the earn rate, updates the example and
     await page.fill('#loyalty-redeem-value', '');
     assert.equal(await page.$$eval('.lyd-chip:disabled', c => c.length), 3, 'chips disabled without a point value');
     await shot(page, '15-quick-picks-desktop');
+});
+
+await scenario('mobile program editor, saved settings and read-only manager', MOBILE, async page => {
+    await page.evaluate(async () => {
+        const mod = await import('/Admin/js/features/loyalty-settings.js');
+        const host = document.createElement('section');
+        host.id = 'programSettings';
+        document.body.replaceChildren(host);
+        window.fetch = async (_, opts) => {
+            const data = JSON.parse(opts.body);
+            if (data.fields) window.__saved = data.fields;
+            return { ok:true, json:async () => ({ editable: true, outlet:'pizza', config:window.__saved || null }) };
+        };
+        window.openSettings = () => mod.mountProgram(host, 'loyalty');
+        await window.openSettings();
+    });
+    await page.click('#programSettings [data-group="3"]');
+    await page.fill('#lp-reminderDays','7');
+    await page.fill('#lp-birthdayPoints','30');
+    await page.click('#lp-save');
+    await page.waitForFunction(() => window.__saved?.birthdayPoints === 30);
+    assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth),true);
+    await page.evaluate(async () => { window.__loyaltyRole = 'manager'; await window.openSettings(); });
+    assert.equal(await page.isDisabled('#lp-earnRs'),true);
+    assert.equal(await page.locator('#lp-dates').count(),0);
+    assert.equal(await page.inputValue('#lp-reminderDays'),'7');
 });
 
 await browser.close();

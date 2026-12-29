@@ -13,7 +13,11 @@ function catalog(rewards, points, enabled) {
     }).join('')}</ul>`;
 }
 
-function balance({ config, points, lifetime, tier, next, lapsed, active, channel }) {
+function balance({ config, points, lifetime, tier, next, lapsed, active, channel, lastOrderAt }) {
+    const expires = Number(lastOrderAt) + Number(config?.expiryDays) * 86400000;
+    const days = Math.ceil((expires - Date.now()) / 86400000);
+    const reminder = !lapsed && points > 0 && lastOrderAt > 0 && config?.expiryDays > 0 && days > 0 && days <= config?.reminderDays
+        ? '<p class="lw-note" role="status">Use your points before ' + date.format(expires) + ' or place an eligible order to keep them active.</p>' : '';
     const earn = config?.earnEnabled !== false && (channel !== 'table' || config?.dineInEarnEnabled !== false);
     const timing = channel === 'table' ? 'after the table closes, for paid orders' : 'on eligible completed orders';
     const how = { app: 'Choose the saved reward at checkout.', delivery: 'Use the saved reward at delivery checkout.',
@@ -22,13 +26,20 @@ function balance({ config, points, lifetime, tier, next, lapsed, active, channel
         ${next ? `<div class="lw-progress"><span>${display(next.remaining)} lifetime points to ${escape(next.label)}</span>
             <progress max="100" value="${next.percent}" aria-label="Progress to ${escape(next.label)}"></progress></div>` : ''}
         <p class="lw-note">${lapsed ? 'Your points have expired due to inactivity. ' : ''}${earn ? `Earn 1 point for every ₹${display((config?.earnRatePaisePerPoint || 5000) / 100)} of eligible spend ${timing}.` : 'Earning is paused on this channel.'}</p>
-        <h3>Saved rewards</h3>${active.length ? `<p class="lw-note">${how}</p><ul class="lw-list">${active.map(r => `<li><div><strong>${escape(r.label)}</strong><small>${display(r.cost)} points redeemed</small></div>${r.code ? `<details><summary>Show at counter</summary><code>${escape(r.code)}</code></details>` : ''}</li>`).join('')}</ul>`
+        ${reminder}<h3>Saved rewards</h3>${active.length ? `<p class="lw-note">${how}</p><ul class="lw-list">${active.map(r => `<li><div><strong>${escape(r.label)}</strong><small>${display(r.cost)} points redeemed</small></div>${r.code ? `<details><summary>Show at counter</summary><code>${escape(r.code)}</code></details>` : ''}</li>`).join('')}</ul>`
         : '<p class="lw-empty">Rewards you redeem will appear here.</p>'}`;
 }
 
 function activity(rows) {
     if (!rows.length) return '<p class="lw-empty">Your recent points and reward activity will appear here.</p>';
-    return `<ul class="lw-list">${rows.slice(0, 50).map(r => `<li><div><strong>${escape(r.label)}</strong><small>${r.at > 0 ? date.format(r.at) : ''}</small></div><span class="lw-change">${r.change > 0 ? '+' : ''}${display(r.change)} pts</span></li>`).join('')}</ul>`;
+    return `<button type="button" data-activity-export>Download recent activity (CSV)</button><ul class="lw-list">${rows.slice(0, 50).map(r => `<li><div><strong>${escape(r.label)}</strong><small>${r.at > 0 ? date.format(r.at) : ''}</small></div><span class="lw-change">${r.change > 0 ? '+' : ''}${display(r.change)} pts</span></li>`).join('')}</ul>`;
+}
+
+export function activityCsv(rows) {
+    const quote = value => '"' + String(value).replace(/^[=+@\-\t\r]/, c => "'" + c).replace(/"/g, '""') + '"';
+    return ['Date (IST),Activity,Points', ...rows.slice(0,50).map(row => [
+        quote(row.at > 0 ? date.format(row.at) : ''), quote(row.label), Number(row.change) || 0
+    ].join(','))].join('\r\n');
 }
 
 export function loyaltyWallet(model) {

@@ -303,6 +303,26 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.equal(db.store.get(P('customers/9000000301/loyalty')).points, 20);
   });
 
+  await check('occasion bonus requires consent, pays once in IST and reverses without changing tier progress', async () => {
+    const phone = '9000000302';
+    const key = 'loyaltyDates/' + BIZ + '/' + OUTLET + '/' + phone;
+    const db = makeFakeDb(seed({ [P('loyalty/config')]: { ...CONFIG, birthdayPoints: 50, anniversaryPoints: 20 } }));
+    const engine = engineFor(db);
+    const sale = { status: 'Delivered', phone, subtotal: 200, total: 210 };
+    const member = () => db.store.get(P('customers/' + phone + '/loyalty'));
+    await engine.processLoyalty('before', sale);
+    assert.equal(member().points, 10);
+    const today = new Date(Date.now() + 19800000).toISOString().slice(5,10);
+    db.store.set(key, { consentAt: Date.now(), birthday: today, anniversary: today });
+    await engine.processLoyalty('birthday', sale);
+    await engine.processLoyalty('repeat', sale);
+    assert.equal(member().points, 100);
+    assert.equal(member().lifetimePoints, 30);
+    await engine.processLoyalty('birthday', { ...sale, status: 'Refunded' });
+    assert.equal(member().points, 20);
+    assert.equal(member().lifetimePoints, 20);
+  });
+
   const dbd = makeFakeDb(seed({
     [P('tableSessionsContact/sess-1')]: { customerPhone: '+91 90000 00202' },
   }));
