@@ -504,6 +504,13 @@ function createInboundFlow(o = {}) {
         }
 
         const lower = text.toLowerCase();
+        if (/^(loyalty|rewards|points)$/.test(lower)) {
+            const url = new URL(`${String(webviewHost).replace(/\/$/, '')}/delivery.html`);
+            url.search = new URLSearchParams({ b: businessId, o: outlet, tab: 'loyalty' });
+            await saveSession(p10, session);
+            await say(jid, `Open your loyalty wallet to see points and rewards for this restaurant:\n${url}`);
+            return { handled: true, reason: 'loyalty-link', step: session.step };
+        }
         if (lower === 'cancel' || lower === 'reset') {
             session.step = 'START';
             await saveSession(p10, session);

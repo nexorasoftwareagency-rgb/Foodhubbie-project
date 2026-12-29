@@ -157,9 +157,11 @@ function createLoyaltyEngine(deps) {
             // spent (tier stays on lifetime). Without carrying pointsSpent forward
             // this tx used to WIPE it, handing redeemed points back on every earn.
             const lapsed = redeem.pointsLapsed(c.lastOrderAt, config.expiryDays, now);
-            const spent = lapsed ? (c.lifetimePoints || 0) : (c.pointsSpent || 0);
+            const adjustment = Number(c.pointsAdjustment) || 0;
+            const spent = lapsed ? Math.max(Number(c.pointsSpent) || 0, (Number(c.lifetimePoints) || 0) + adjustment) : (c.pointsSpent || 0);
             const lifetime = (c.lifetimePoints || 0) + pointsEarned;
             return {
+                ...c,
                 pointsSpent: spent,
                 phone,
                 outlet,
@@ -167,7 +169,7 @@ function createLoyaltyEngine(deps) {
                 // points = spendable balance (what the customer app displays).
                 // The tx REPLACES the whole node — omitting this field wiped the
                 // customer's balance on every earn (found in live E2E).
-                points: Math.max(0, lifetime - spent),
+                points: Math.max(0, lifetime + adjustment - spent),
                 lifetimePoints: lifetime,
                 totalSpent: (c.totalSpent || 0) + total,
                 orderCount: (c.orderCount || 0) + 1,
@@ -398,12 +400,13 @@ function createLoyaltyEngine(deps) {
                 // Double-claw guard: a second event for the same clawback aborts
                 // here (the accrual record it validated is already gone).
                 if (c.lastClawedOrderId === String(orderId)) return undefined;
+                const lifetime = Math.max(0, (c.lifetimePoints || 0) - (rec.pointsEarned || 0));
                 return {
                     ...c,
                     // Reverse the earned spendable balance too — the accrual added
                     // pointsEarned to `points`, so the claw must subtract it.
-                    points: Math.max(0, (c.points || 0) - (rec.pointsEarned || 0)),
-                    lifetimePoints: Math.max(0, (c.lifetimePoints || 0) - (rec.pointsEarned || 0)),
+                    points: Math.max(0, lifetime + (Number(c.pointsAdjustment) || 0) - (Number(c.pointsSpent) || 0)),
+                    lifetimePoints: lifetime,
                     totalSpent: Math.max(0, (c.totalSpent || 0) - (Number(rec.total) || 0)),
                     orderCount: Math.max(0, (c.orderCount || 0) - 1),
                     tier: newTier,

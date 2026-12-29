@@ -2,29 +2,26 @@
 // LOYALTY ADMIN — controller for the Loyalty tab (fetch, save, wire events).
 // All markup and display maths live in ./loyalty-view.js (pure, unit-tested).
 //
-// Everything here runs on existing RTDB rules — nothing new to deploy:
-//   loyalty/config               admin write (outlet-scoped)
-//   loyalty/rankings             admin read (whole list) — Overview numbers
-//   loyalty/adjustments          admin read/write — manual point changes
-//   customers/{phone}/loyalty    public read by phone
-//   loyalty/rankings/{phone}     public read by phone (single entry only)
-//   customers/{phone}/rewards    public read by phone
-//   customers/{phone}/orders     public read by phone
-//   customers/{phone}/app        public read by phone
+// The dashboard uses the selected outlet and the shared dashboard role matrix.
 // ============================================================================
 
 import { showToast, showConfirm } from '../utils.js';
 import { get, set, runTransaction, query, orderByChild, limitToLast, auth, Outlet, BUSINESS_ID } from '../firebase.js';
 import { logger } from '../utils/logger.js';
-import { computeEarnPoints, computeTenderPaise } from '../../shared/loyalty-math.js';
+import { canEditTab } from '../ui.js';
+import { computeEarnPoints, computeTenderPaise, loyaltyBalance, loyaltyPointsLapsed } from '../../shared/loyalty-math.js';
 import {
     LOYALTY_CSS, backPct, earnForBackPct, cloneConfig, buildPayload, formFromConfig, validateForm, sameForm,
     buildExample, summarize, pickName, tallyOutstanding, renderShell, renderOverview, renderMembers, renderMemberSheet,
-    renderNoRecord, renderRewards, renderRules, renderBill, esc, fmtPhone
+    renderNoRecord, renderRewards, renderRules, renderBill, renderChannels, esc, fmtPhone
 } from './loyalty-view.js';
 
 const CALC = { computeEarnPoints, computeTenderPaise };
-const VIEW_ORDER = ['overview', 'members', 'rewards', 'rules'];
+const VIEW_ORDER = ['overview', 'members', 'rewards', 'rules', 'channels'];
+const MUTATIONS = new Set(['loyalty-toggle-earning', 'loyalty-quick-rate', 'loyalty-save-config', 'loyalty-edit-reward',
+    'loyalty-save-reward', 'loyalty-add-reward', 'loyalty-delete-reward', 'loyalty-adjust-points']);
+const canEditLoyalty = () => canEditTab('loyalty');
+const editablePanel = html => canEditLoyalty() ? html : `<fieldset class="lyd-readonly" disabled aria-label="View-only loyalty settings">${html}</fieldset>`;
 const STATS_TTL_MS = 60 * 1000;
 const COUNT_CONCURRENCY = 8;   // member balances read at a time while counting outstanding points
 
@@ -136,10 +133,11 @@ function syncRulesUi() {
 function renderBody() {
     const c = _config;
     if (_view === 'members') return renderMembers({ prefill: _prefill });
-    if (_view === 'rewards') return renderRewards({ config: c, editingId: _editingReward });
+    if (_view === 'rewards') return editablePanel(renderRewards({ config: c, editingId: _editingReward }));
+    if (_view === 'channels') return renderChannels(c);
     if (_view === 'rules') {
         const f = currentForm();
-        return renderRules({ form: f, dirty: isDirty(), billRs: _billRs, example: buildExample(f, Number(_billRs), CALC) });
+        return editablePanel(renderRules({ form: f, dirty: isDirty(), billRs: _billRs, example: buildExample(f, Number(_billRs), CALC) }));
     }
     return renderOverview({
         config: c, stats: _stats, adjustments: _adjs, configured: _server != null,
@@ -159,6 +157,7 @@ function renderAll(focusSel) {
         earnOn: _config.earnEnabled !== false,
         dirty: isDirty(),
         outlet: Outlet.current,
+        canEdit: canEditLoyalty(),
         body: renderBody()
     });
     if (focusSel) container.querySelector(focusSel)?.focus();
@@ -400,7 +399,7 @@ async function addReward() {
 
 async function deleteReward(id) {
     const sure = await showConfirm('Remove this reward from the list? Customers who already claimed it can still use it.', 'Delete reward');
-    if (!sure) return;
+    if (!sure || !canEditLoyalty()) return;
     const next = (_config.rewards || []).filter(r => r.id !== id);
     if (await persistRewards(next, 'Reward deleted')) { _editingReward = null; renderPanelOnly(); }
 }
@@ -443,7 +442,7 @@ async function lookupCustomer() {
             rank: rankSnap && rankSnap.exists() ? rankSnap.val() : null,
             rewards: list(rewardsSnap, 'redeemedAt', 50),
             orders: list(ordersSnap, 'createdAt', 5)
-        }, _config);
+        }, _config, canEditLoyalty());
     } catch (e) {
         console.error('[Loyalty] lookup failed:', e);
         container.innerHTML = `<p class="lyd-quiet" role="alert">Could not look this customer up. Check your connection and try again.</p>`;
@@ -458,9 +457,9 @@ async function adjustPoints(phone) {
     const deltaEl = document.getElementById('loyalty-adj-delta');
     const reasonEl = document.getElementById('loyalty-adj-reason');
     if (!deltaEl || !reasonEl) return;
-    const delta = Math.round(parseFloat(deltaEl.value));
+    const delta = Number(deltaEl.value);
     const reason = reasonEl.value.trim();
-    if (!Number.isFinite(delta) || delta === 0) {
+    if (!Number.isSafeInteger(delta) || delta === 0) {
         showToast('Enter a whole number of points, like -50 or 25.', 'error');
         deltaEl.setAttribute('aria-invalid', 'true');
         deltaEl.focus();
@@ -493,13 +492,19 @@ async function adjustPoints(phone) {
             if (btn) btn.disabled = false;
             return;
         }
+        const days = _config.expiryDays;
         const result = await runTransaction(rowRef, (cur) => {
             const c = cur || seed;
-            const curPoints = Number.isFinite(Number(c.points)) ? Number(c.points) : 0;
-            const newPoints = Math.max(0, curPoints + delta);
-            return { ...c, points: newPoints, updatedAt: now, lastAdjustment: { delta, reason, by: uid, at: now } };
+            const balance = loyaltyBalance(c, days, now);
+            if (loyaltyPointsLapsed(c.lastOrderAt, days, now) || balance + delta < 0) return;
+            const allowance = (Number(c.pointsAdjustment) || 0) + delta;
+            return { ...c, pointsAdjustment: allowance, points: loyaltyBalance({ ...c, pointsAdjustment: allowance }),
+                updatedAt: now, lastAdjustment: { delta, reason, by: uid, at: now } };
         });
-        if (!result.committed) throw new Error('transaction aborted — row changed underneath');
+        if (!result.committed) {
+            showToast('The points are expired or the remaining balance is too low. Refresh the member before changing points.', 'error');
+            return;
+        }
         const after = Number((result.snapshot && result.snapshot.val() && result.snapshot.val().points) || 0);
         await set(Outlet.ref(`loyalty/adjustments/${now}_${phone}`), {
             phone, outlet: Outlet.current, business: bid,
@@ -518,6 +523,7 @@ async function adjustPoints(phone) {
             console.error('[Loyalty] adjustment failed:', e);
             showToast('Could not change the points. Try again.', 'error');
         }
+    } finally {
         if (btn) btn.disabled = false;
     }
 }
@@ -532,6 +538,7 @@ function bindEvents(container) {
         const btn = e.target.closest('button[data-action]');
         if (!btn || btn.type === 'submit') return; // submit buttons go through the form's submit event
         const action = btn.getAttribute('data-action');
+        if (MUTATIONS.has(action) && !canEditLoyalty()) return;
         const rewardId = btn.getAttribute('data-reward-id');
         switch (action) {
             case 'loyalty-view': setView(btn.getAttribute('data-view'), { focusTab: true }); break;

@@ -1,0 +1,27 @@
+.loyalty-wallet{display:grid;gap:12px;margin:10px 12px 16px;color:var(--text,#182230)}
+.loyalty-wallet :is(h2,h3,p,ul){margin:0}
+.loyalty-wallet h2{font-size:1.25rem}.loyalty-wallet h3{font-size:1rem}
+.lw-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border:1px solid var(--border,#d8dfe6);border-radius:10px;padding:4px;background:var(--surface,#fff)}
+.lw-tabs button,.lw-primary{min-height:44px;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer}
+.lw-tabs button[aria-pressed=true],.lw-primary{background:#23463e;color:#fff}
+.lw-primary{justify-self:start;padding-inline:14px}
+.lw-tabs button:focus-visible,.lw-primary:focus-visible,.lw-list button:focus-visible{outline:2px solid var(--primary,#336b57);outline-offset:2px}
+.lw-balance{display:grid;gap:3px;padding:16px;border-radius:12px;background:#23463e;color:#fff}
+.lw-balance strong{font-size:clamp(2rem,9vw,3.15rem);line-height:1.12;font-variant-numeric:tabular-nums}
+.lw-balance p{color:#e5f2eb;font-size:.88rem}
+.lw-progress{display:grid;gap:5px;font-size:.88rem}
+.lw-progress progress{width:100%;height:10px;accent-color:#347257}
+.lw-note,.lw-empty{font-size:.88rem;line-height:1.5;color:var(--text-sub,#4b596b)}
+.lw-list{list-style:none;padding:0;display:grid;gap:7px}
+.lw-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border,#d8dfe6);border-radius:8px;background:var(--surface,#fff)}
+.lw-list li div{min-width:0;overflow-wrap:anywhere}
+.lw-list small{display:block;color:var(--text-sub,#4b596b);margin-top:3px}
+.lw-list :is(code,.lw-change,button){flex:none;font-variant-numeric:tabular-nums}
+.lw-list .reward-btn{min-height:44px;white-space:nowrap}
+.promo-tabs:has(#tab-promo-loyalty){flex-wrap:wrap}
+.promo-tabs:has(#tab-promo-loyalty) .promo-tab{min-height:44px}
+.loyalty-wallet-dialog{width:min(90%,420px);border:1px solid var(--border,#d8dfe6);border-radius:12px;background:var(--card,#fff);color:var(--text,#182230);padding:18px}
+.loyalty-wallet-dialog::backdrop{background:#15282bb3}
+.loyalty-wallet-dialog form{display:grid;gap:10px}
+.loyalty-wallet-dialog h2,.loyalty-wallet-dialog p{margin:0}
+.loyalty-wallet-dialog :is(button,select){font:inherit;min-height:44px;padding:8px}

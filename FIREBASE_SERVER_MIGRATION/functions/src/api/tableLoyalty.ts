@@ -1,0 +1,191 @@
+import { onRequest } from 'firebase-functions/v2/https';
+import { getAuth, getDB, initializeAdmin } from '../shared/firebase/admin';
+import { HttpError, readJsonBody, routeOf, tenantFromToken } from '../shared/http/tenant';
+import { join } from 'node:path';
+
+const math = require(join(__dirname, '../vendor/shared/loyalty-math.js'));
+const paise = (value: unknown) => Math.max(0, Math.round((Number(value) || 0) * 100));
+
+function key(value: unknown) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(value)) throw new HttpError(422, 'Invalid table or reward reference.');
+  return value;
+}
+
+async function loadBill({ bid, oid, sessionId, groupId }: { bid: string; oid: string; sessionId: string; groupId: string }) {
+  const db = getDB();
+  const outletPath = `businesses/${bid}/outlets/${oid}`;
+  const sessionPath = `${outletPath}/tableSessions/${sessionId}`;
+  const billPath = groupId ? `${sessionPath}/orderGroups/${groupId}` : sessionPath;
+  const lock = `tableLoyaltyClaims/${bid}/${oid}/${sessionId}/${groupId || '_'}`;
+  const session = (await db.ref(sessionPath).get()).val();
+  const bill = groupId ? session?.orderGroups?.[groupId] : session;
+  if (!bill || (!groupId && Object.keys(session?.orderGroups || {}).length)) throw new HttpError(404, 'The selected table bill is unavailable.');
+  const orderIds = [...new Set(Object.values(bill.orders || {}).map(key))];
+  if (!orderIds.length || orderIds.length > 60) throw new HttpError(422, 'This bill cannot use a reward.');
+  const orders = await Promise.all(orderIds.map(id => db.ref(`${outletPath}/orders/${id}`).get().then(snap => snap.val())));
+  if (orders.some(o => !o || o.sessionId !== sessionId || (o.orderGroupId && groupId && o.orderGroupId !== groupId))) {
+    throw new HttpError(409, 'The bill changed. Open it again.');
+  }
+  const active = orders.filter(o => o.status !== 'Cancelled');
+  return { db, outletPath, billPath, lock, session, bill, active, sessionId, groupId };
+}
+
+type BillContext = Awaited<ReturnType<typeof loadBill>>;
+const paid = ({ groupId, bill }: BillContext) => groupId ? bill.status === 'paid' : bill.status === 'closed' && !!bill.paidAt;
+
+async function calculate(context: Pick<BillContext, 'db' | 'active' | 'outletPath'>, points: number, discountPaise: number) {
+  const { db, active, outletPath } = context;
+  const config = (await db.ref(`${outletPath}/loyalty/config`).get()).val() || {};
+  const grossPaise = active.reduce((total, order) => total + paise(order.total), 0);
+  if (discountPaise > grossPaise) throw new HttpError(422, 'The bill discount exceeds the bill amount.');
+  const subtotalPaise = active.reduce((total, order) => total + paise(math.computeEarnBase(order)), 0);
+  const rule = { points, redeemValuePaisePerPoint: Number(config.redeemValuePaisePerPoint) || 100,
+    minSpendAfterRedemptionPaise: paise(config.minSpendAfterRedemption), subtotalPaise,
+    maxRedeemPercentOfOrder: Number(config.maxRedeemPercentOfOrder) || 0 };
+  const amountPaise = math.computeTenderPaise({ ...rule, totalDuePaise: grossPaise - discountPaise,
+    subtotalPaise: Math.max(0, subtotalPaise - discountPaise) });
+  return { amountPaise, grossPaise, duePaise: grossPaise - discountPaise - amountPaise, rule };
+}
+
+async function requestBill(req: any, raw: any) {
+  const token = String(req.headers.authorization || '').match(/^Bearer (.+)$/)?.[1];
+  if (!token) throw new HttpError(401, 'Sign in on this device to apply a reward.');
+  const auth = await getAuth().verifyIdToken(token).catch(() => null);
+  if (!auth) throw new HttpError(401, 'Sign in on this device to apply a reward.');
+  const phone = raw.phone;
+  if (typeof phone !== 'string' || !/^[6-9]\d{9}$/.test(phone)) throw new HttpError(422, 'Check your mobile number.');
+  const bid = key(raw.bid);
+  const oid = key(raw.oid);
+  const { db, outletPath, billPath, lock, session, active, bill } = await loadBill({
+    bid, oid, sessionId: key(raw.sessionId), groupId: raw.groupId ? key(raw.groupId) : '',
+  });
+  const rewardKey = key(raw.rewardKey);
+  const rewardRef = db.ref(`${outletPath}/customers/${phone}/rewards/${rewardKey}`);
+  const [tableSnap, device, rewardSnap, disabled, enabled] = await Promise.all([
+    db.ref(`${outletPath}/tables/${key(session.tableId)}`).get(),
+    db.ref(`${outletPath}/customers/${phone}/devices/${auth.uid}`).get(), rewardRef.get(), db.ref(`${outletPath}/disabled`).get(),
+    db.ref(`${outletPath}/loyalty/config/tableRedeemEnabled`).get(),
+  ]);
+  const table = tableSnap.val();
+  if (!device.exists() || !table || !raw.tableToken || table.token !== raw.tableToken || table.currentSession !== raw.sessionId
+      || table.active === false || disabled.val() === true) throw new HttpError(403, 'This device or table session could not be verified.');
+  if (enabled.val() !== true) throw new HttpError(403, 'Table rewards are unavailable at this restaurant.');
+  const [effective, captured] = await Promise.all([
+    db.ref(`billingV2Wallet/${bid}/${oid}/enrollment/effectiveAt`).get(),
+    db.ref(`billingV2Wallet/${bid}/${oid}/legacyCapturedAt`).get(),
+  ]);
+  const start = effective.val();
+  if (Number.isSafeInteger(start) && start > 0 && start <= Date.now() && captured.val() === start) {
+    throw new HttpError(409, 'Rewards on this table bill require billing review. Use the Customer App or delivery checkout.');
+  }
+  if (['paid', 'expired', 'closed', 'cancelled'].includes(bill.status) || !active.length || active.some(o => !['Served', 'Delivered'].includes(o.status) || o.paymentStatus === 'Paid')) {
+    throw new HttpError(409, 'Wait until the orders on this bill are served.');
+  }
+  const reward = rewardSnap.val();
+  if (!reward || !['active', 'table-held'].includes(reward.status) || (reward.tableClaim && reward.tableClaim !== lock)) {
+    throw new HttpError(409, 'This reward is already used or held for another bill.');
+  }
+  const quote = await calculate({ db, outletPath, active }, Number(reward.cost), 0);
+  if (quote.amountPaise <= 0) throw new HttpError(422, 'This bill does not meet the reward terms.');
+  const at = Date.now();
+  const claimRef = db.ref(lock);
+  const identity = { phone, rewardKey, requestedBy: auth.uid, requestedAt: at, state: 'held' };
+  const claim = await claimRef.transaction(current => {
+    if (!current) return identity;
+    if (current.phone === phone && current.rewardKey === rewardKey && current.state === 'held') return current;
+    return undefined;
+  });
+  if (!claim.committed) throw new HttpError(409, 'This bill already has a reward.');
+  const held = await rewardRef.transaction(current => {
+    const row = current || reward;
+    if (!row || !['active', 'table-held'].includes(row.status) || (row.tableClaim && row.tableClaim !== lock)) return undefined;
+    return { ...row, status: 'table-held', tableClaim: lock };
+  });
+  if (!held.committed) {
+    await claimRef.transaction(current => current?.requestedAt === at && current.phone === phone ? null : undefined);
+    throw new HttpError(409, 'The reward is no longer available.');
+  }
+  const requestKey = `loyalty_${raw.sessionId}_${raw.groupId || 'whole'}`;
+  await db.ref().update({ [`${billPath}/loyaltyPending`]: true,
+    [`${outletPath}/tableRequests/${requestKey}`]: { tableId: session.tableId, tableNumber: table.number, type: 'bill', status: 'pending', createdAt: at,
+      ...(raw.groupId ? { groupId: raw.groupId } : {}) } });
+  return { amountPaise: quote.amountPaise };
+}
+
+async function staffAction(context: BillContext, route: string, raw: any) {
+  const { db, lock, bill, active, outletPath, billPath } = context;
+  const ref = db.ref(lock);
+  const claim = (await ref.get()).val();
+  if (!claim) return { reward: null };
+  const rewardRef = db.ref(`${outletPath}/customers/${claim.phone}/rewards/${claim.rewardKey}`);
+  const reward = (await rewardRef.get()).val();
+  if (route === '/void') {
+    if (paid(context) || active.some(row => row.paymentStatus === 'Paid')) throw new HttpError(409, 'Void the table payment before releasing its reward.');
+    const lease = await ref.transaction(current => current?.requestedAt === claim.requestedAt ? { ...current, state: 'releasing' } : undefined);
+    if (!lease.committed) return { reward: null };
+    const released = await rewardRef.transaction(current => current?.tableClaim === lock
+      ? { ...current, status: 'active', tableClaim: null, usedAt: null, lastTableRelease: lock } : undefined);
+    if (!released.committed && reward?.lastTableRelease !== lock) throw new HttpError(409, 'The reserved reward needs review.');
+    await db.ref().update({ [`${billPath}/loyaltyPending`]: null, [`${billPath}/loyaltyTender`]: null });
+    await ref.transaction(current => current?.requestedAt === claim.requestedAt && current.state === 'releasing' ? null : undefined);
+    return { reward: null };
+  }
+  if (!reward || reward.tableClaim !== lock) throw new HttpError(409, 'The reserved reward needs review.');
+  if (route === '/settled') {
+    const collected = Object.values(bill.paymentEntries || {}).reduce<number>((sum, entry: any) => sum + paise(entry?.amount), 0);
+    if (!paid(context) || claim.amountPaise !== bill.loyaltyTender?.amountPaise || !claim.amountPaise
+      || collected + claim.amountPaise !== paise(bill.paidAmount)) throw new HttpError(409, 'The recorded bill and reward do not match.');
+    const settled = await rewardRef.transaction(current => current?.tableClaim === lock
+      ? { ...current, status: 'used', usedAt: current.usedAt || Date.now() } : undefined);
+    if (!settled.committed) throw new HttpError(409, 'The reward changed during settlement. Review its status.');
+    const saved = await ref.transaction(current => current?.requestedAt === claim.requestedAt && current.state !== 'releasing'
+      ? { ...current, state: 'settled' } : undefined);
+    if (saved.committed) await db.ref(`${billPath}/loyaltyPending`).remove();
+    return { ok: true };
+  }
+  if (paid(context) || reward.status !== 'table-held') throw new HttpError(409, 'This bill or reward is already settled.');
+  const discountPaise = route === '/prepare' ? Number(raw.discountPaise) : 0;
+  if (!Number.isSafeInteger(discountPaise) || discountPaise < 0) throw new HttpError(422, 'Invalid bill discount.');
+  const quote = await calculate(context, Number(reward.cost), discountPaise);
+  if (route === '/prepare') {
+    if (quote.amountPaise <= 0 || raw.amountPaise !== quote.amountPaise || raw.grossPaise !== quote.grossPaise) {
+      throw new HttpError(409, 'The reward or bill total changed. Open the bill again before taking payment.');
+    }
+    const result = await ref.transaction(current => current && current.state === 'held'
+      && (!current.amountPaise || (current.amountPaise === quote.amountPaise && current.discountPaise === discountPaise))
+      ? { ...current, amountPaise: quote.amountPaise, discountPaise } : undefined);
+    if (!result.committed) throw new HttpError(409, 'The reward was prepared for a different total. Review the bill.');
+  }
+  return { reward: { label: reward.label || 'Loyalty reward', ...quote } };
+}
+
+export async function synchronizeTableReward(bid: string, oid: string, order: any) {
+  const marker = order?.loyaltyTableSession;
+  if (!marker || marker.sessionId !== order.sessionId) return;
+  const context = await loadBill({ bid, oid, sessionId: key(marker.sessionId), groupId: marker.groupId ? key(marker.groupId) : '' });
+  if (paid(context)) await staffAction(context, '/settled', {});
+  else if (context.bill.loyaltyTender && !context.active.some(row => row.paymentStatus === 'Paid')) await staffAction(context, '/void', {});
+}
+
+export const tableLoyalty = onRequest({ region: 'us-central1', timeoutSeconds: 30, memory: '256MiB', maxInstances: 4,
+  cors: ['https://app.foodhubbie.in', 'https://menu.foodhubbie.in', 'https://foodhubbie-admins.web.app', 'https://foodhubbie-menu.web.app'],
+  secrets: ['FIREBASE_DATABASE_URL'] }, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const route = routeOf(req, 'tableLoyalty');
+  if (req.method === 'GET' && route === '/health') { res.json({ ok: true }); return; }
+  try {
+    await initializeAdmin();
+    if (req.method !== 'POST' || !['/request', '/quote', '/prepare', '/settled', '/void'].includes(route)) throw new HttpError(404, 'Unavailable.');
+    const raw = await readJsonBody(req, 4000, 'The table request is too large.');
+    if (route === '/request') { res.json(await requestBill(req, raw)); return; }
+    const who = await tenantFromToken(req);
+    if (who.isDemo || !['admin', 'owner', 'manager', 'cashier', 'super admin'].includes(who.role) && !who.isSuper && !who.isSupreme) {
+      throw new HttpError(403, 'A staff account with table payment access is required.');
+    }
+    const context = await loadBill({ bid: who.bid, oid: who.oid, sessionId: key(raw.sessionId), groupId: raw.groupId ? key(raw.groupId) : '' });
+    res.json(await staffAction(context, route, raw));
+  } catch (error) {
+    if (error instanceof HttpError) { res.status(error.status).json({ error: error.message }); return; }
+    res.status(500).json({ error: 'The loyalty request could not be completed. Retry with the same bill and reward.' });
+  }
+});

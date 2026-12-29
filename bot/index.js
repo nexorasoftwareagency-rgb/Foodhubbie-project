@@ -2692,6 +2692,14 @@ async function sendDailyReportSafely(dateOverride = null) {
                     return;
                 }
 
+                if (/^(loyalty|rewards|points)$/i.test(text.trim())) {
+                    const bid = await resolveBusinessIdFor(OUTLET);
+                    if (!bid) return sock.sendMessage(sender, { text: 'The loyalty wallet is temporarily unavailable.' });
+                    const url = new URL(`${WEBVIEW_DELIVERY_HOST}/delivery.html`);
+                    url.search = new URLSearchParams({ b: bid, o: OUTLET, tab: 'loyalty' });
+                    return sock.sendMessage(sender, { text: `Open your loyalty wallet to see points and rewards for this restaurant:\n${url}` });
+                }
+
                 if (text.toLowerCase() === "cancel" || text.toLowerCase() === "reset") {
                     user.step = "START"; user.current = {}; user.cart = [];
                     return sock.sendMessage(sender, { text: "❌ *Order Reset.* Reply with any message to start again." });

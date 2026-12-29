@@ -50,6 +50,7 @@ import { onValueCreated, onValueWritten } from 'firebase-functions/v2/database';
 import { logger } from 'firebase-functions/v2';
 import { initializeAdmin, getDB } from '../shared/firebase/admin';
 import { makeLoyaltyEngine } from '../shared/loyalty/factory';
+import { synchronizeTableReward } from '../api/tableLoyalty';
 
 const DEMO_BUSINESS_ID = 'foodhubbie-demo';
 const RELAY_FLAG = 'config/loyaltyRelay/enabled';
@@ -127,6 +128,7 @@ export const onOrderLoyaltyPayment = onValueWritten(
     const { engine } = makeLoyaltyEngine(bid, oid);
     if (!engine.isDineIn(order)) return;
     await engine.processLoyalty(orderId, order);
+    if (order.loyaltyTableSession) await synchronizeTableReward(bid, oid, order);
     logger.info('[LoyaltyRelay] processed', { bid, oid, orderId, why: `payment:${payment}` });
   },
 );

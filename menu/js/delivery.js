@@ -18,7 +18,8 @@ import { computeOrderTotals } from '../../shared/money-math.js';
 import { validateCoupon } from './discount.js';
 import { placeDeliveryOrder } from './delivery-order.js';
 import { calculateDistance, getFeeFromSlabs } from './geo.js';
-import { initCustomer, maybeStartOnboarding, renderCustomerPromotions, rememberIdentity, getProfile, openNotificationsTab, validateRewardCode, redeemValuePaisePerPoint, minSpendAfterRedemptionRs, maxRedeemPercentOfOrder } from './customer.js';
+import { initCustomer, maybeStartOnboarding, renderCustomerPromotions, rememberIdentity, getProfile, openNotificationsTab, openLoyaltyTab,
+    validateRewardCode, listActiveRewards, loadLoyaltyConfig, redeemValuePaisePerPoint, minSpendAfterRedemptionRs, maxRedeemPercentOfOrder } from './customer.js';
 
 // Deploy watcher: shows the "Update app" popup when this site's version.json changes.
 import '../../shared/app-update.js';
@@ -98,12 +99,14 @@ async function boot() {
             if (phoneInput && !phoneInput.value) phoneInput.value = profile.phone || '';
         }
         const params = new URLSearchParams(window.location.search);
-        if (params.get('tab') === 'notifications' || params.get('order')) {
-            openNotificationsTab();
+        const deepTab = params.get('tab');
+        if (deepTab === 'loyalty' || deepTab === 'notifications' || params.get('order')) {
+            if (deepTab === 'loyalty') openLoyaltyTab();
+            else openNotificationsTab();
             UI.showScreen('screenPromotions');
             renderPromotionsScreen();
         }
-        if (!params.get('order') && params.get('tab') !== 'notifications') {
+        if (!params.get('order') && deepTab !== 'notifications' && deepTab !== 'loyalty') {
             maybeStartOnboarding({ mode: 'delivery' });
         }
     } catch (e) {
@@ -579,7 +582,7 @@ function renderCartScreen() {
     updatePlaceOrderAvailability();
 }
 
-function openCart() { renderCartScreen(); UI.showScreen('screenCart'); ensureDeliveryFee(); }
+function openCart() { renderCartScreen(); UI.showScreen('screenCart'); ensureDeliveryFee(); void loadCheckoutRewards(); }
 document.getElementById('btnOpenCartFromMenu')?.addEventListener('click', openCart);
 document.getElementById('btnViewCartBar')?.addEventListener('click', openCart);
 document.getElementById('btnBackFromCart')?.addEventListener('click', () => UI.showScreen('screenMenu'));
@@ -654,6 +657,80 @@ function _refreshCartTotals() {
     UI.updateCartTotals(cartSubtotal(), 0, '', taxEnabled, false, '', 0, M.appliedDiscount, rates, _deliveryFee, tender);
 }
 
+const checkoutPhone = () => (document.getElementById('checkoutPhone')?.value || '').replace(/\D/g, '').slice(-10);
+let rewardFetch = 0;
+
+async function loadCheckoutRewards() {
+    const request = ++rewardFetch;
+    const phone = checkoutPhone();
+    const slot = document.getElementById('discountInputWrap');
+    if (!slot) return;
+    let list = document.getElementById('deliverySavedRewards');
+    if (!list) {
+        list = document.createElement('div');
+        list.id = 'deliverySavedRewards';
+        list.className = 'loyalty-wallet';
+        slot.before(list);
+    }
+    list.replaceChildren();
+    if (!phone || phone !== getProfile()?.phone) return;
+    await loadLoyaltyConfig();
+    const rewards = await listActiveRewards(phone);
+    if (request !== rewardFetch || phone !== checkoutPhone() || !rewards.length) return;
+    const heading = document.createElement('h3');
+    heading.textContent = 'Saved rewards';
+    const choices = document.createElement('div');
+    choices.className = 'co-reward-chips';
+    for (const reward of rewards) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'co-reward-chip';
+        button.classList.toggle('active', M.appliedReward?.key === reward.key);
+        button.textContent = `${reward.label} · ${reward.cost} pts`;
+        button.setAttribute('aria-pressed', String(M.appliedReward?.key === reward.key));
+        button.addEventListener('click', () => {
+            if (M.appliedReward?.key === reward.key) {
+                M.appliedReward = null;
+                UI.resetDiscountInput();
+                _refreshCartTotals();
+            } else {
+                if (M.appliedDiscount) { UI.showDiscountMsg('Remove the coupon before using a reward.', 'error'); return; }
+                if (!applyCheckoutReward(reward, phone)) return;
+            }
+            for (const item of choices.children) {
+                const selected = item === button && !!M.appliedReward;
+                item.setAttribute('aria-pressed', String(selected));
+                item.classList.toggle('active', selected);
+            }
+        });
+        choices.append(button);
+    }
+    list.append(heading, choices);
+}
+
+function applyCheckoutReward(reward, phone) {
+    if (phone !== checkoutPhone()) return false;
+    const amount = _tenderFor(reward.cost);
+    if (amount <= 0) {
+        UI.showDiscountMsg('This reward does not apply to this bill.', 'error');
+        return false;
+    }
+    M.appliedReward = { key: reward.key, code: reward.code, label: reward.label || 'Loyalty reward', points: reward.cost, amount, phone };
+    _refreshCartTotals();
+    UI.showAppliedReward(M.appliedReward.label, amount, M.appliedReward.points);
+    updatePlaceOrderAvailability();
+    return true;
+}
+
+document.getElementById('checkoutPhone')?.addEventListener('change', () => {
+    if (M.appliedReward && M.appliedReward.phone !== checkoutPhone()) {
+        M.appliedReward = null;
+        UI.resetDiscountInput();
+        _refreshCartTotals();
+    }
+    void loadCheckoutRewards();
+});
+
 document.getElementById('btnApplyDiscount')?.addEventListener('click', async () => {
     const input = document.getElementById('discountCodeInput');
     if (!input) return;
@@ -679,8 +756,7 @@ document.getElementById('btnApplyDiscount')?.addEventListener('click', async () 
         // R2: not a coupon — try the customer's own loyalty reward code as
         // payment tender (delivery checkout only; dine-in has no reward input
         // by design — staff handle redemption at the table).
-        const phone = (document.getElementById('checkoutPhone')?.value || '').replace(/\D/g, '').slice(-10)
-            || (getProfile() && getProfile().phone) || '';
+        const phone = checkoutPhone();
         if (!/^[6-9]\d{9}$/.test(phone)) {
             UI.showDiscountMsg('Enter your mobile number below first, then apply the code', 'error');
             UI.setDiscountInputLoading(false);
@@ -688,18 +764,8 @@ document.getElementById('btnApplyDiscount')?.addEventListener('click', async () 
         }
         const hit = await validateRewardCode(code, phone);
         if (hit) {
-            M.appliedDiscount = null; // one redemption slot — reward wins
-            const amount = _tenderFor(hit.cost);
-            if (amount <= 0) {
-                UI.showDiscountMsg('This reward does not apply to this bill', 'error');
-                UI.setDiscountInputLoading(false);
-                return;
-            }
-            M.appliedReward = { key: hit.key, code: hit.code, label: hit.label || 'Loyalty reward', points: hit.cost, amount };
-            _refreshCartTotals();
-            UI.showAppliedReward(M.appliedReward.label, amount, M.appliedReward.points);
+            applyCheckoutReward(hit, phone);
             UI.setDiscountInputLoading(false);
-            updatePlaceOrderAvailability();
             return;
         }
         UI.showDiscountMsg('Invalid or expired discount code', 'error');
@@ -923,6 +989,13 @@ document.getElementById('btnPlaceOrder')?.addEventListener('click', async (e) =>
     if (!name) { UI.showToast('Please enter your name', 'error'); return; }
     const phone = phoneRaw.replace(/\D/g, '').slice(-10);
     if (phone.length !== 10) { UI.showToast('Please enter a valid 10-digit mobile number', 'error'); return; }
+    if (M.appliedReward && M.appliedReward.phone !== phone) {
+        M.appliedReward = null;
+        UI.resetDiscountInput();
+        _refreshCartTotals();
+        UI.showToast('The mobile number changed. Review the updated total before placing your order.', 'error');
+        return;
+    }
     if (!address) { UI.showToast('Please enter your delivery address', 'error'); return; }
 
     // Direct mode (bare URL, no bot-issued token): mint an anonymous one-time
@@ -1125,7 +1198,7 @@ async function dhBuildHamburgerMenu() {
             const target = btn.dataset.hamburgerTab;
             dhCloseHamburger();
             haptic(10);
-            if (target === 'screenCart') { renderCartScreen(); ensureDeliveryFee(); }
+            if (target === 'screenCart') { renderCartScreen(); ensureDeliveryFee(); void loadCheckoutRewards(); }
             if (target === 'screenPromotions') { renderPromotionsScreen(); }
             UI.showScreen(target);
         });

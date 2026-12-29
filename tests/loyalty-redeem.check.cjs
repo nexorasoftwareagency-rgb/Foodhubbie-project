@@ -89,6 +89,19 @@ const PH = '9876543210';
     await fire('child_added', 'k6');
     assert.equal(get(`o/customers/${PH}/rewards/k6`).reason, 'points expired');
 
+    // The same adjusted balance is shown by checkout and used by the server.
+    put(`o/customers/${PH}/loyalty`, { lifetimePoints: 150, pointsAdjustment: 80, pointsSpent: 0, points: 230, lastOrderAt: Date.now() });
+    put('o/bot/redeemQueue/k7', { phone: PH, rewardId: 'r1', requestedAt: 7, outlet: 'o1', appUid: 'uid1' });
+    await fire('child_added', 'k7');
+    assert.equal(get(`o/customers/${PH}/rewards/k7`).status, 'active');
+    assert.equal(get(`o/customers/${PH}/loyalty`).points, 30);
+    assert.equal(get(`o/customers/${PH}/loyalty`).lifetimePoints, 150);
+
+    put(`o/customers/${PH}/loyalty`, { lifetimePoints: 250, pointsAdjustment: -80, pointsSpent: 0, points: 170, lastOrderAt: Date.now() });
+    put('o/bot/redeemQueue/k8', { phone: PH, rewardId: 'r1', requestedAt: 8, outlet: 'o1', appUid: 'uid1' });
+    await fire('child_added', 'k8');
+    assert.equal(get(`o/customers/${PH}/rewards/k8`).reason, 'insufficient points');
+
     // 7) source guard: the earn transaction must carry pointsSpent forward
     // (it used to rebuild the node without it, refunding redeemed points).
     // The accrual lives in the socket-free loyalty engine (batch 23g) so the
@@ -97,7 +110,7 @@ const PH = '9876543210';
     const fs = require('fs'), path = require('path');
     const engine = fs.readFileSync(path.join(__dirname, '../bot/loyalty-engine.js'), 'utf8');
     assert.match(engine, /pointsSpent: spent,/, 'accrual tx keeps pointsSpent');
-    assert.match(engine, /points: Math\.max\(0, lifetime - spent\)/, 'balance = lifetime - spent');
+    assert.match(engine, /points: Math\.max\(0, lifetime \+ adjustment - spent\)/, 'balance includes manual adjustments');
     const bot = fs.readFileSync(path.join(__dirname, '../bot/index.js'), 'utf8');
     assert.match(bot, /loyalty-engine/, 'bot/index.js builds the shared loyalty engine');
 

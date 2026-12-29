@@ -56,6 +56,7 @@ const LOGGER_STUB = `export const logger = { info(){}, warn(){}, error(){}, debu
 
 const OVERRIDE = {
     '/Admin/js/firebase.js': FIREBASE_STUB,
+    '/Admin/js/ui.js': `export const canEditTab = () => window.__loyaltyRole !== 'manager';`,
     '/Admin/js/utils.js': UTILS_STUB,
     '/Admin/js/utils/logger.js': LOGGER_STUB
 };
@@ -95,16 +96,16 @@ const seed = () => {
     for (const [ph, lp, sp, tier, rank] of ranks) put(`${O}/loyalty/rankings/${ph}`, { phone: ph, outlet: 'pizza', business: 'b', lifetimePoints: lp, totalSpent: sp, tier, rank, updatedAt: 1 });
     put(`${O}/loyalty/adjustments/1730000000000_9811122233`, { phone: '9811122233', delta: 50, pointsAfter: 700, reason: 'Goodwill after a late delivery', createdBy: 'admin-uid', createdAt: 1730000000000 });
     put(`${O}/loyalty/adjustments/1730100000000_9876543210`, { phone: '9876543210', delta: -30, pointsAfter: 250, reason: 'Corrected a double credit', createdBy: 'admin-uid', createdAt: 1730100000000 });
-    put(`${O}/customers/9876543210/loyalty`, { phone: '9876543210', points: 280, lifetimePoints: 5400, pointsSpent: 200, totalSpent: 108000, orderCount: 36, tier: 'gold', updatedAt: 1 });
+    put(`${O}/customers/9876543210/loyalty`, { phone: '9876543210', points: 280, lifetimePoints: 5400, pointsSpent: 5120, totalSpent: 108000, orderCount: 36, tier: 'gold', updatedAt: 1 });
     put(`${O}/customers/9876543210/app`, { name: 'Anita Rao', phone: '9876543210' });
     put(`${O}/customers/9876543210/rewards/r1`, { label: 'Free Samosa', code: 'SAM-4821', redeemedAt: 1730200000000, status: 'used' });
     put(`${O}/customers/9876543210/orders/o1`, { orderId: 'FH-1042', createdAt: 1730300000000, total: 640, status: 'Delivered' });
     put(`${O}/customers/9876543210/orders/o2`, { orderId: 'FH-1031', createdAt: 1730000000000, total: 420, status: 'Delivered' });
-    put(`${O}/customers/9811122233/loyalty`, { phone: '9811122233', points: 700, lifetimePoints: 2150, totalSpent: 43000, orderCount: 14, tier: 'silver', updatedAt: 1 });
+    put(`${O}/customers/9811122233/loyalty`, { phone: '9811122233', points: 700, lifetimePoints: 2150, pointsSpent: 1450, totalSpent: 43000, orderCount: 14, tier: 'silver', updatedAt: 1 });
     put(`${O}/customers/9811122233/name`, 'Vikram Shah'); // WhatsApp-side name (no app profile)
-    put(`${O}/customers/9822233344/loyalty`, { phone: '9822233344', points: 150, lifetimePoints: 1320, tier: 'silver' });
-    put(`${O}/customers/9833344455/loyalty`, { phone: '9833344455', points: 0, lifetimePoints: 640, tier: 'bronze' });
-    put(`${O}/customers/9844455566/loyalty`, { phone: '9844455566', points: 60, lifetimePoints: 380, tier: 'bronze' });
+    put(`${O}/customers/9822233344/loyalty`, { phone: '9822233344', points: 150, lifetimePoints: 1320, pointsSpent: 1170, tier: 'silver' });
+    put(`${O}/customers/9833344455/loyalty`, { phone: '9833344455', points: 0, lifetimePoints: 640, pointsSpent: 640, tier: 'bronze' });
+    put(`${O}/customers/9844455566/loyalty`, { phone: '9844455566', points: 60, lifetimePoints: 380, pointsSpent: 320, tier: 'bronze' });
     // 9855566677 has a ranking row but no loyalty row: counts as 0
     return db;
 };
@@ -254,7 +255,7 @@ await scenario('members: open from the leaderboard, read the sheet, adjust point
     const txt = await page.$eval('.lyd-member', e => e.innerText.replace(/\s+/g, ' '));
     assert.match(txt, /Anita Rao/); assert.match(txt, /98765 43210/); assert.match(txt, /Gold/);
     assert.match(txt, /280 points to spend, worth ₹280/); assert.match(txt, /Top tier reached/);
-    assert.match(txt, /Free Samosa Code SAM-4821/); assert.match(txt, /FH-1042/);
+    assert.match(txt, /Free Samosa/); assert.match(txt, /FH-1042/);
     assert.ok(txt.indexOf('FH-1042') < txt.indexOf('FH-1031'), 'newest order first');
     await shot(page, '6-member-desktop');
     await page.fill('#loyalty-adj-delta', '-500');
@@ -395,7 +396,7 @@ await scenario('points outstanding: Update counts balances in the browser, write
     assert.match(await page.$eval('.lyd-fig-when', e => e.textContent), /^Counted /);
     await shot(page, '11-outstanding-desktop');
     // a balance changes -> Update picks it up
-    await page.evaluate(() => { window.__DB.businesses.b.outlets.pizza.customers['9833344455'].loyalty.points = 100; });
+    await page.evaluate(() => { window.__DB.businesses.b.outlets.pizza.customers['9833344455'].loyalty.pointsAdjustment = 100; });
     await page.click('#lyd-update-outstanding');
     await page.waitForFunction(() => document.getElementById('lyd-outstanding-num')?.textContent === '1,290');
     // one member's read fails -> counted, labelled as possibly low, error toast
@@ -456,25 +457,23 @@ await scenario('mobile: names, outstanding and touch sizes at 390, 360 and 320 w
     await shot(page, '12-overview-mobile-final');
 });
 
-await scenario('glass look: frosted panels, backdrop, readable text, receipt stays sticky', DESKTOP, async (page) => {
+await scenario('document layout: readable text and sticky receipt', DESKTOP, async (page) => {
     await page.waitForSelector('.lyd-health');
     const g = await page.evaluate(() => {
         const cs = (sel) => getComputedStyle(document.querySelector(sel));
         const lum = (rgb) => { const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
         const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
         const out = { blur: cs('.lyd-block').backdropFilter || cs('.lyd-block').webkitBackdropFilter, orbs: document.querySelectorAll('.lyd-orbs i').length, stage: cs('.lyd').overflow };
-        // worst case: text on a glass panel over the BRIGHTEST orb colour behind it (panel alpha .58 over #ffb48a)
-        const panel = cs('.lyd-block').backgroundColor.match(/[\d.]+/g).map(Number); const a = panel[3];
-        const mix = (bg) => `rgb(${bg.map((c, i) => Math.round(c * (1 - a) + 255 * a)).join(',')})`;
-        const worst = mix([255, 180, 138]);
-        out.inkOnWorst = ratio(cs('.lyd-h').color, worst); out.subOnWorst = ratio(cs('.lyd-sub').color, worst);
+        const paper = cs('.lyd-block').backgroundColor;
+        out.inkOnPaper = ratio(cs('.lyd-h').color, paper);
+        out.subOnPaper = ratio(cs('.lyd-sub').color, paper);
         return out;
     });
-    assert.notEqual(g.blur, 'none', 'backdrop-filter is applied to panels'); assert.match(g.blur, /blur\(/);
-    assert.equal(g.orbs, 3);
-    assert.ok(g.inkOnWorst >= 7, 'headings stay readable on the glass over the brightest colour: ' + g.inkOnWorst.toFixed(1));
-    assert.ok(g.subOnWorst >= 4.5, 'grey helper text meets 4.5:1 on the glass over the brightest colour: ' + g.subOnWorst.toFixed(1));
-    await shot(page, '13-glass-overview-desktop');
+    assert.equal(g.blur, 'none');
+    assert.equal(g.orbs, 0);
+    assert.ok(g.inkOnPaper >= 7);
+    assert.ok(g.subOnPaper >= 4.5);
+    await shot(page, '13-loyalty-overview-desktop');
     // The real Admin scrolls inside <main class="main"> (overflow-y:auto in a full-height flex shell), not the window.
     // Rebuild that shell around the dashboard so position:sticky is tested where it really runs.
     await page.evaluate(() => {

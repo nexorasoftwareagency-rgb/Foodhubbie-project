@@ -15,6 +15,8 @@ import { query, orderByChild, limitToLast, equalTo } from 'https://www.gstatic.c
 import * as UI from './ui.js';
 import { esc, buildInstagramUrl, buildWhatsappUrl } from './ui.js';
 import { couponStatus, discountAllowsChannel } from '../shared/discount-rules.js';
+import { loyaltyBalance, loyaltyPointsLapsed } from '../shared/loyalty-math.js';
+import { loyaltyWallet } from './loyalty-wallet.js';
 import {
     isIOS, isStandalone, isInstalled, canShowNativeInstallPrompt, promptInstall,
     getStoredPhone, savePhone, subscribeToNotifications,
@@ -54,9 +56,15 @@ let _ratings = {};
 let _ratingsDocBound = false;
 let _ratingPending = { orderId: null, rating: null };
 let _loyaltyConfig = null;   // { earnRatePaisePerPoint, tiers, rewards }
+let _loyaltyView = 'wallet';
+let _walletRewards = [];
+let _walletPhone = '';
+let _balancePhone = '';
+let _redeemBusy = false;
 let _loyalty = null;         // { lifetimePoints, totalSpent, orderCount, tier, ... }
 let _customerRank = null;    // customer's rank in outlet leaderboard
 let _loyaltyHistory = null;  // { accruals: [...], clawbacks: [...] } — points history
+let _historyPhone = '';
 let _claimedCoupons = null;  // { [couponId]: true } — coupons claimed by this customer
 let _needsReEnable = false;  // notifications were enabled but subscription removed (dead token)
 let _initialized = false;
@@ -660,7 +668,7 @@ async function handlePrimary() {
 
 function promoTabFromQuery() {
     const tab = new URLSearchParams(window.location.search).get('tab');
-    return ['offers', 'notifications', 'account'].includes(tab) ? tab : '';
+    return ['offers', 'notifications', 'loyalty', 'account'].includes(tab) ? tab : '';
 }
 
 function bindPromoTabs() {
@@ -668,14 +676,45 @@ function bindPromoTabs() {
     const nav = document.querySelector('.promo-tabs');
     if (!nav) return;
     _tabsBound = true;
+    const account = nav.querySelector('[data-promo-tab="account"]');
+    const accountPane = document.getElementById('promoPaneAccount');
+    if (account && accountPane) {
+        const tab = account.cloneNode(false);
+        tab.id = 'tab-promo-loyalty';
+        tab.dataset.promoTab = 'loyalty';
+        tab.setAttribute('aria-controls', 'promoPaneLoyalty');
+        tab.textContent = 'Loyalty';
+        account.before(tab);
+        const pane = document.createElement('div');
+        pane.id = 'promoPaneLoyalty';
+        pane.className = 'promo-pane hidden';
+        pane.setAttribute('role', 'tabpanel');
+        pane.setAttribute('aria-labelledby', tab.id);
+        const wrapper = document.createElement('div');
+        wrapper.id = 'promoLoyaltyBody';
+        wrapper.className = 'account-wrap';
+        pane.append(wrapper);
+        accountPane.before(pane);
+    }
     nav.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-promo-tab]');
         if (btn) setPromoTab(btn.dataset.promoTab);
     });
+    nav.addEventListener('keydown', event => {
+        const current = event.target.closest('[data-promo-tab]');
+        if (!current || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        const tabs = [...nav.querySelectorAll('[data-promo-tab]')];
+        const index = tabs.indexOf(current);
+        const positions = { Home: 0, End: tabs.length - 1, ArrowLeft: (index - 1 + tabs.length) % tabs.length, ArrowRight: (index + 1) % tabs.length };
+        event.preventDefault();
+        const tab = tabs[positions[event.key]];
+        setPromoTab(tab.dataset.promoTab);
+        tab.focus();
+    });
 }
 
 function setPromoTab(tab) {
-    _activeTab = ['offers', 'notifications', 'account'].includes(tab) ? tab : 'offers';
+    _activeTab = ['offers', 'notifications', 'loyalty', 'account'].includes(tab) ? tab : 'offers';
     document.querySelectorAll('.promo-tab').forEach(btn => {
         const active = btn.dataset.promoTab === _activeTab;
         btn.classList.toggle('active', active);
@@ -685,6 +724,7 @@ function setPromoTab(tab) {
     document.querySelectorAll('.promo-pane').forEach(pane => pane.classList.add('hidden'));
     document.getElementById(`promoPane${_activeTab[0].toUpperCase()}${_activeTab.slice(1)}`)?.classList.remove('hidden');
     if (_activeTab === 'notifications') markInboxSeen();
+    if (_activeTab === 'loyalty') renderTabPanels();
 }
 
 function seenKey() {
@@ -1524,6 +1564,10 @@ export function initCustomer({ mode = 'dine-in' } = {}) {
         _prefs = readPrefs();
         _profile = readProfile();
         _initialized = true;
+        const style = document.createElement('link');
+        style.rel = 'stylesheet';
+        style.href = new URL('../css/loyalty.css', import.meta.url);
+        document.head.append(style);
         ensureOnboardingDOM();
         bindPromoTabs();
 
@@ -1549,15 +1593,6 @@ export function openNotificationsTab() {
 // Customer order history, loyalty and ratings
 // ---------------------------------------------------------------
 
-function customerStats() {
-    const orders = _orders || [];
-    const valid = orders.filter(o => o && o.status !== 'Cancelled' && o.status !== 'Refunded');
-    const totalSpent = valid.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-    const points = loyaltyPoints();
-    const tier = _loyalty && _loyalty.tier ? _loyalty.tier : currentTier();
-    return { orders: orders.length, totalSpent, points, tier };
-}
-
 async function loadCustomerData() {
     if (!hasIdentity()) {
         _orders = [];
@@ -1565,6 +1600,7 @@ async function loadCustomerData() {
         _loyalty = null;
         _customerRank = null;
         _loyaltyHistory = null;
+        _walletRewards = [];
         _claimedCoupons = null;
         renderAccount();
         return;
@@ -1583,7 +1619,7 @@ async function loadCustomerData() {
         await loadLoyaltyConfig();
         await loadCustomerLoyalty();
         await computeCustomerRank();
-        await loadLoyaltyHistory();
+        await Promise.all([loadLoyaltyHistory(), loadWalletRewards()]);
         await loadClaimedCoupons();
         const [oSnap, rSnap] = await Promise.all([
             get(outletRef(`customers/${_profile.phone}/orders`)),
@@ -1607,11 +1643,7 @@ async function loadCustomerData() {
 
 const TIER_ORDER = ['bronze', 'silver', 'gold'];
 
-const TIER_DISPLAY = {
-    bronze: { label: 'Bronze', color: '#8a6d3b', bg: 'rgba(138,109,59,.12)', icon: '🥉' },
-    silver: { label: 'Silver', color: '#a8a8a8', bg: 'rgba(168,168,168,.12)', icon: '🥈' },
-    gold:   { label: 'Gold',   color: '#c5a005', bg: 'rgba(197,160,5,.12)', icon: '🥇' }
-};
+
 
 export async function loadLoyaltyConfig() {
     try {
@@ -1630,23 +1662,24 @@ export async function loadLoyaltyConfig() {
                 silver: { min: 1000, label: 'Silver', multiplier: 1.25 },
                 gold:   { min: 5000, label: 'Gold',   multiplier: 1.5 }
             },
-            rewards: [
-                { id: 'free-samosa', label: 'Free Samosa', cost: 200, type: 'item' },
-                { id: '10pct-off',   label: '10% Off Next Order', cost: 500, type: 'discount' },
-                { id: 'free-dessert',label: 'Free Dessert', cost: 800, type: 'item' }
-            ]
+            rewards: []
+
         };
     }
 }
 
 async function loadCustomerLoyalty() {
     if (!hasIdentity()) { _loyalty = null; return; }
+    const phone = _profile.phone;
     try {
-        const snap = await get(outletRef(`customers/${_profile.phone}/loyalty`));
+        const snap = await get(outletRef(`customers/${phone}/loyalty`));
+        if (_profile?.phone !== phone) return;
         _loyalty = snap && snap.exists() ? snap.val() : null;
     } catch (e) {
+        if (_profile?.phone !== phone) return;
         _loyalty = null;
     }
+    _balancePhone = phone;
     // Points-earned toast: compare current lifetime points with the last
     // stored value. If they increased, the customer just earned points on a
     // delivered/served order. Toast once per increase.
@@ -1677,6 +1710,8 @@ async function loadLoyaltyHistory() {
             get(query(outletRef('loyalty/accruals'), orderByChild('phone'), equalTo(phone))),
             get(query(outletRef('loyalty/clawbacks'), orderByChild('phone'), equalTo(phone))),
         ]);
+        if (_profile?.phone !== phone) return;
+        _historyPhone = phone;
         const accrualsRaw = aSnap.val() || {};
         const clawbacksRaw = cSnap.val() || {};
         _loyaltyHistory = {
@@ -1798,9 +1833,7 @@ async function computeCustomerRank() {
     }
 }
 
-function tierDisplay(tier) {
-    return TIER_DISPLAY[tier] || TIER_DISPLAY.bronze;
-}
+
 
 function currentTier() {
     if (_loyalty && _loyalty.tier) return _loyalty.tier;
@@ -1817,14 +1850,7 @@ function currentTier() {
 }
 
 function loyaltyPoints() {
-    if (!_loyalty) return 0;
-    const lifetime = Number(_loyalty.lifetimePoints) || 0;
-    const spent = Number(_loyalty.pointsSpent) || 0;
-    // Same inactivity rule as the bot: lapsed points show as 0.
-    const days = Number(_loyaltyConfig && _loyaltyConfig.expiryDays) || 0;
-    const last = Number(_loyalty.lastOrderAt) || 0;
-    if (days > 0 && last > 0 && Date.now() - last > days * 86400000) return 0;
-    return Math.max(0, lifetime - spent);
+    return _loyalty ? loyaltyBalance(_loyalty, _loyaltyConfig?.expiryDays) : 0;
 }
 
 function pointsToNextTier() {
@@ -1836,12 +1862,17 @@ function pointsToNextTier() {
         if (td && td.min > (tiers[tier]?.min || 0)) { next = td; break; }
     }
     if (!next) return { reached: true, points: 0, needed: 0, pct: 100 };
-    const pts = loyaltyPoints();
+    const pts = Number(_loyalty?.lifetimePoints) || 0;
     const needed = next.min - pts;
     const curMin = tiers[tier]?.min || 0;
     const range = next.min - curMin;
-    const pct = range > 0 ? Math.min(100, Math.floor(((pts - curMin) / range) * 100)) : 100;
-    return { reached: false, points: Math.max(0, needed), needed: Math.max(0, needed), pct };
+    const pct = range > 0 ? Math.max(0, Math.min(100, Math.floor(((pts - curMin) / range) * 100))) : 100;
+    return { reached: false, label: next.label || nextTierLabel(tiers, next), points: Math.max(0, needed), needed: Math.max(0, needed), pct };
+}
+
+function nextTierLabel(tiers, next) {
+    const name = TIER_ORDER.find(key => tiers[key] === next) || 'tier';
+    return name[0].toUpperCase() + name.slice(1);
 }
 
 export function getLoyalty() {
@@ -2065,9 +2096,22 @@ function bindAccountRatings() {
             renderAccount();
             return;
         }
+        const loyaltyView = e.target.closest('[data-loyalty-view]');
+        if (loyaltyView) {
+            _loyaltyView = loyaltyView.dataset.loyaltyView;
+            const surface = loyaltyView.closest('#loyaltyScreenBody, #promoLoyaltyBody')?.id;
+            renderTabPanels();
+            document.getElementById(surface)?.querySelector('[aria-pressed="true"]')?.focus();
+            return;
+        }
+        if (e.target.closest('[data-loyalty-account]')) {
+            UI.showScreen('screenPromotions');
+            setPromoTab('account');
+            return;
+        }
         const rewardBtn = e.target.closest('.reward-btn');
         if (rewardBtn) {
-            if (rewardBtn.disabled) return;
+            if (rewardBtn.disabled || _redeemBusy) return;
             const rewardId = rewardBtn.dataset.rewardId;
             const reward = ((_loyaltyConfig && _loyaltyConfig.rewards) || []).find(r => r.id === rewardId);
             if (!reward) return;
@@ -2079,8 +2123,9 @@ function bindAccountRatings() {
                 'Redeem reward',
                 'Redeem'
             );
-            if (!confirmed) return;
+            if (!confirmed || _redeemBusy) return;
 
+            _redeemBusy = true;
             rewardBtn.disabled = true;
             rewardBtn.textContent = 'Redeeming…';
             try {
@@ -2101,7 +2146,8 @@ function bindAccountRatings() {
                 // points deducted); the reply lands on this request's own key.
                 const rec = await waitForReward(_profile.phone, reqRef.key, v => v.status === 'active' || v.status === 'rejected', 20000);
                 if (rec.status === 'rejected') throw new Error('rejected');
-                await loadCustomerLoyalty();
+                await Promise.all([loadCustomerLoyalty(), loadWalletRewards()]);
+                _loyaltyView = 'wallet';
                 renderAccount();
                 // The app applies rewards as checkout chips, so no code is ever
                 // shown there. QR / WhatsApp surfaces still print it: dine-in has
@@ -2116,6 +2162,7 @@ function bindAccountRatings() {
                     : e && e.message === 'device' ? 'Could not verify this phone. Check your connection and try again.'
                     : 'Redemption failed. Try again.', 'error');
             } finally {
+                _redeemBusy = false;
                 rewardBtn.disabled = false;
                 rewardBtn.textContent = 'Redeem';
             }
@@ -2124,108 +2171,17 @@ function bindAccountRatings() {
     });
 }
 
-function renderLoyaltyStrip() {
-    const stats = customerStats();
-    const tier = stats.tier;
-    const disp = tierDisplay(tier);
-    const next = pointsToNextTier();
-    const hasIdentity = !!_profile?.phone;
-    const lifetime = _loyalty ? Number(_loyalty.lifetimePoints || 0) : 0;
-    const spent = _loyalty ? Number(_loyalty.pointsSpent || 0) : 0;
-    const spendable = stats.points; // lifetime - spent, lapsed-aware
-
-    return `
-    <div class="loyalty-strip">
-        <div class="loyalty-tier">
-            <span class="tier-badge" style="color:${disp.color};border-color:${disp.color}">
-                ${disp.icon} ${disp.label}
-            </span>
-            <span class="tier-points"><span class="pts-spendable">${spendable}</span> <span class="pts-label">spendable</span><span class="pts-separator">·</span><span class="pts-lifetime">${lifetime}</span> <span class="pts-label">lifetime</span></span>
-            ${spent > 0 ? `<span class="pts-spent" title="Points redeemed on past orders">−${spent} redeemed</span>` : ''}
-        </div>
-        <div class="loyalty-progress">
-            <div class="progress-label">${disp.label}${next.reached ? ' — Max tier' : ' → ' + tierDisplay(next.reached ? tier : nextTierName(tier)).label}</div>
-            <div class="progress-bar"><div class="progress-fill" style="width:${next.pct}%"></div></div>
-            <span class="progress-needed">${next.reached ? 'You reached the top tier!' : next.points + ' points to next tier'}</span>
-        </div>
-        ${_loyaltyConfig ? `<div class="loyalty-earn"><span style="font-size:12px;color:var(--text-tertiary);">Earn 1 point per ₹${(_loyaltyConfig.earnRatePaisePerPoint/100).toFixed(0)} spent</span></div>` : ''}
-        <div class="loyalty-stats">
-            ${hasIdentity ? `<span>₹${stats.totalSpent} spent</span>` : ''}
-            <span>${stats.orders} orders</span>
-            ${_customerRank ? `<span>Rank #${_customerRank}</span>` : ''}
-        </div>
-    </div>`;
-}
-
-function nextTierName(current) {
-    const idx = TIER_ORDER.indexOf(current);
-    if (idx >= 0 && idx < TIER_ORDER.length - 1) return TIER_ORDER[idx + 1];
-    return current;
-}
-
-function renderRankings() {
-    if (!hasIdentity() || _customerRank === null) return '';
-    return `
-    <div class="rank-achievement">
-        <span class="rank-badge">🏆 Rank #${_customerRank}</span>
-        <p class="rank-sub">among regular customers at this kitchen</p>
-    </div>`;
-}
-
-function renderRewards() {
-    const rewards = (_loyaltyConfig && _loyaltyConfig.rewards) || [];
-    const pts = loyaltyPoints();
-    if (!rewards.length) return `
-    <div class="account-section">
-        <div class="account-section-head">Rewards</div>
-        <div class="account-empty">No rewards available yet. Check back soon!</div>
-    </div>`;
-    const cards = rewards.map(r => {
-        const affordable = pts >= r.cost;
-        return `
-        <div class="reward-card">
-            <span class="reward-cost">${r.cost} pts</span>
-            <span class="reward-label">${esc(r.label)}</span>
-            <span class="reward-type">${esc(r.type || 'item')}</span>
-            <button class="reward-btn" ${!affordable ? 'disabled' : ''} data-reward-id="${esc(r.id)}">
-                ${affordable ? 'Redeem' : 'Not enough points'}
-            </button>
-        </div>`;
-    }).join('');
-    return `
-    <div class="account-section">
-        <div class="account-section-head">Rewards</div>
-        <div class="rewards-grid">${cards}</div>
-    </div>`;
-}
-
-// Points history panel: earn rows (accruals) and clawback rows.
-function renderLoyaltyHistoryPanel() {
-    if (!hasIdentity()) return '';
-    const h = _loyaltyHistory || { accruals: [], clawbacks: [] };
-    const all = [...h.accruals, ...h.clawbacks]
-        .sort((a, b) => (Number(b.earnedAt || b.clawedAt || 0) || 0) - (Number(a.earnedAt || a.clawedAt || 0) || 0));
-    if (all.length === 0) return '';
-    const rows = all.map(item => {
-        const when = item.earnedAt || item.clawedAt;
-        const isEarn = item.type === 'earn';
-        const cls = isEarn ? 'history-earn' : 'history-clawback';
-        const sign = isEarn ? '+' : '−';
-        const label = isEarn
-            ? `Points earned — Order ${esc(item.orderId || '')}`
-            : `Points reversed — ${esc(item.reason || 'order cancelled')}`;
-        return `
-        <div class="history-row ${cls}">
-            <span class="history-when">${whenText(when)}</span>
-            <span class="history-label">${esc(label)}</span>
-            <span class="history-pts ${isEarn ? 'history-pts-earn' : 'history-pts-clawback'}">${sign}${Number(item.pointsEarned || item.pointsRemoved || 0)} pts</span>
-        </div>`;
-    }).join('');
-    return `
-    <div class="account-section">
-        <div class="account-section-head">Points History</div>
-        <div class="history-list">${rows}</div>
-    </div>`;
+async function loadWalletRewards() {
+    const phone = _profile?.phone;
+    if (!phone || _access.state === 'taken') return;
+    try {
+        const snap = await get(query(outletRef(`customers/${phone}/rewards`), orderByChild('redeemedAt'), limitToLast(50)));
+        if (_profile?.phone !== phone) return;
+        _walletRewards = Object.values(snap.val() || {}).filter(Boolean).sort((a, b) => (Number(b.redeemedAt) || 0) - (Number(a.redeemedAt) || 0));
+        _walletPhone = phone;
+    } catch {
+        if (_profile?.phone === phone) _walletRewards = [];
+    }
 }
 
 // Live tracking for the dedicated app: steps differ for delivery and pickup.
@@ -2283,16 +2239,26 @@ function ordersListHtml() {
 // Loyalty card: tier strip, rank, rewards, headline stats.
 function renderLoyaltyPanel() {
     if (_access.state === 'taken') return lockedPanelHtml();
-    const stats = customerStats();
-    if (!hasIdentity()) {
-        return `<div class="account-empty">Save your mobile number to see order history, loyalty points and ratings for this kitchen.</div>`;
-    }
-    return renderLoyaltyStrip() + renderRankings() + renderRewards() + renderLoyaltyHistoryPanel() + `
-    <div class="account-stats">
-        <div class="stat"><div class="stat-value">${UI.fmtMoney(stats.totalSpent)}</div><div class="stat-label">Total spent</div></div>
-        <div class="stat"><div class="stat-value">${stats.orders}</div><div class="stat-label">Orders</div></div>
-        <div class="stat"><div class="stat-value">${stats.points}</div><div class="stat-label">Loyalty points</div></div>
-    </div>`;
+    if (hasIdentity() && _profile?.phone !== _balancePhone) return '<p class="account-empty" role="status">Checking your loyalty balance.</p>';
+    const direct = document.body.classList.contains('direct-mode');
+    const { points, config, tier, nextTier } = getLoyalty();
+    const lifetime = Number(_loyalty?.lifetimePoints) || 0;
+    const history = (_profile?.phone === _historyPhone && _loyaltyHistory) || { accruals: [], clawbacks: [] };
+    const walletRewards = _profile?.phone === _walletPhone ? _walletRewards : [];
+    const rows = [
+        ...history.accruals.map(a => ({ label: a.orderId ? 'Points earned · ' + a.orderId : 'Points earned', at: Number(a.earnedAt), change: Number(a.pointsEarned) })),
+        ...history.clawbacks.map(a => ({ label: a.orderId ? 'Points reversed · ' + a.orderId : 'Points reversed', at: Number(a.clawedAt), change: -Number(a.pointsEarned || a.pointsRemoved) })),
+        ...walletRewards.filter(r => ['active', 'used', 'redeemed'].includes(r.status))
+            .map(r => ({ label: 'Redeemed · ' + (r.label || 'Reward'), at: Number(r.redeemedAt), change: -Number(r.cost) })),
+        ...(_loyalty?.lastAdjustment ? [{ label: 'Restaurant adjustment', at: Number(_loyalty.lastAdjustment.at), change: Number(_loyalty.lastAdjustment.delta) }] : [])
+    ].sort((a, b) => b.at - a.at);
+    const rewards = (Array.isArray(config?.rewards) ? config.rewards : [])
+        .filter(r => r?.id && r.label && Number.isSafeInteger(Number(r.cost)) && Number(r.cost) > 0);
+    return loyaltyWallet({ view: _loyaltyView, guest: !hasIdentity(), channel: direct ? 'app' : _mode === 'delivery' ? 'delivery' : 'table',
+        config, points, lifetime, tier: config?.tiers?.[tier]?.label || tier[0].toUpperCase() + tier.slice(1),
+        next: nextTier.reached ? null : { remaining: nextTier.points, percent: nextTier.pct, label: nextTier.label },
+        lapsed: loyaltyPointsLapsed(_loyalty?.lastOrderAt, config?.expiryDays), active: walletRewards.filter(r => r.status === 'active'),
+        rewards, enabled: _access.state === 'owner', rows });
 }
 
 // Order history: every order placed with this phone number at this kitchen.
@@ -2313,7 +2279,7 @@ function renderOrdersPanel() {
 function renderCustomerStatsAndHistory() {
     // Dedicated app: Orders and Loyalty have their own tabs; Account stays profile-only.
     if (document.body.classList.contains('direct-mode')) return '';
-    return renderLoyaltyPanel() + renderOrdersPanel();
+    return renderOrdersPanel();
 }
 
 // ── Payment history ────────────────────────────────────────────────
@@ -2385,12 +2351,18 @@ function renderTabPanels() {
     document.querySelectorAll('[data-orders-view]').forEach(b => b.classList.toggle('active', b.dataset.ordersView === _ordersView));
     if (o) o.innerHTML = _ordersView === 'payments' ? renderPaymentsPanel() : renderOrdersPanel();
     const l = document.getElementById('loyaltyScreenBody');
-    if (l) l.innerHTML = renderLoyaltyPanel();
+    const promo = document.getElementById('promoLoyaltyBody');
+    if (l || promo) {
+        const wallet = renderLoyaltyPanel();
+        if (l) l.innerHTML = wallet;
+        if (promo) promo.innerHTML = wallet;
+    }
 }
 
 export async function renderOrdersTab() { await loadCustomerData(); }
 export async function renderLoyaltyTab() { await loadCustomerData(); }
 export function openAccountTab() { setPromoTab('account'); }
+export function openLoyaltyTab() { setPromoTab('loyalty'); }
 
 export async function renderCustomerPromotions(store, mode = 'dine-in') {
     _mode = mode;

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import * as V from '../Admin/js/features/loyalty-view.js';
 import { computeEarnPoints, computeTenderPaise } from '../shared/loyalty-math.js';
+import { loyaltyWallet } from '../menu/js/loyalty-wallet.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const calc = { computeEarnPoints, computeTenderPaise };
@@ -162,7 +163,7 @@ const ok = (name) => { n++; console.log('PASS ' + name); };
 // 9 ── accessibility + structure of the shell
 {
     const html = V.renderShell({ view: 'rules', earnOn: false, dirty: true, outlet: 'pizza', body: 'B' });
-    assert.equal((html.match(/role="tab"/g) || []).length, 4);
+    assert.equal((html.match(/role="tab"/g) || []).length, 5);
     assert.equal((html.match(/aria-selected="true"/g) || []).length, 1);
     assert.ok(html.includes('role="tabpanel"') && html.includes('aria-labelledby="lyd-tab-rules"'));
     assert.ok(html.includes('role="switch"') && html.includes('aria-checked="false"') && html.includes('Earning is paused'));
@@ -205,7 +206,7 @@ const ok = (name) => { n++; console.log('PASS ' + name); };
 // 11 ── points outstanding (spendable balances, computed in the browser) + names
 {
     const c = V.cloneConfig(null); // 1 point = 100 paise
-    const t = V.tallyOutstanding([{ points: 280, lifetimePoints: 5400 }, { points: 700 }, { points: 0 }, {}, { points: -5 }, null, 'x', { points: '40' }], c, { failed: 2, total: 10, at: 123 });
+    const t = V.tallyOutstanding([{ points: 999, lifetimePoints: 5400, pointsSpent: 5120 }, { points: 700 }, { points: 0 }, {}, { points: -5 }, null, 'x', { points: '40' }], c, { failed: 2, total: 10, at: 123 });
     assert.equal(t.points, 1020, 'sums spendable `points`, not lifetime points; negatives and junk count as 0');
     assert.equal(t.holders, 3); assert.equal(t.counted, 6); assert.equal(t.valueRs, 1020);
     assert.deepEqual([t.failed, t.total, t.at], [2, 10, 123]);
@@ -256,10 +257,23 @@ const ok = (name) => { n++; console.log('PASS ' + name); };
     assert.ok(/data-pct="2"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-pct="2"/.test(q) || q.indexOf('2% back') > 0);
     assert.ok(q.includes('about 2% back'));
     assert.ok(V.renderQuickPicks({ ...f, redeemRs: '' }).includes('disabled'), 'no chips without a point value');
-    // the stylesheet must keep glass, a no-blur fallback, reduced motion and the 44px mobile rules
-    assert.ok(/backdrop-filter:var\(--g-blur\)/.test(V.LOYALTY_CSS) && /@supports not/.test(V.LOYALTY_CSS) && /prefers-reduced-motion/.test(V.LOYALTY_CSS));
+    assert.ok(/prefers-reduced-motion/.test(V.LOYALTY_CSS));
     assert.ok(/overflow:clip/.test(V.LOYALTY_CSS), 'overflow:clip so the sticky receipt keeps working');
-    ok('health checks (ok / 6 attention / actions), cheapest-reward maths, quick picks, glass + fallback CSS present');
+    ok('health checks, cheapest-reward maths, quick picks and reduced motion');
 }
 
+{
+    const model = { view: 'wallet', guest: false, channel: 'app', points: 20, lifetime: 100, tier: 'Bronze',
+        config: { earnRatePaisePerPoint: 5000 }, next: { remaining: 900, percent: 10, label: 'Silver' },
+        active: [{ label: 'Saved reward', code: 'LOYAL123456', cost: 80 }], rewards: [], rows: [] };
+    const app = loyaltyWallet(model);
+    assert.match(app, /Available points/);
+    assert.match(app, /900 lifetime points to Silver/);
+    assert.doesNotMatch(app, /LOYAL123456/);
+    assert.match(loyaltyWallet({ ...model, channel: 'delivery' }), /LOYAL123456/);
+    assert.match(loyaltyWallet({ ...model, guest: true }), /Open account/);
+    assert.doesNotMatch(loyaltyWallet({ ...model, guest: true }), /Saved reward/);
+    assert.match(loyaltyWallet({ ...model, view: 'rewards', enabled: true, rewards: [{ id: 'r', label: '<unsafe>', cost: 40 }] }), /&lt;unsafe&gt;.*20 more needed/s);
+    ok('wallet handles guest, balance, tier progress, reward privacy and affordability');
+}
 console.log(`\nloyalty-dashboard OK (${n} checks)`);
