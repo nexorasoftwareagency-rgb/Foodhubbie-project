@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>GST Records | FoodHubbie</title>
+  <link rel="stylesheet" href="./gst-records.css">
+  <script src="./firebase-config.js" defer></script>
+  <script src="./js/features/gst-records.js" type="module"></script>
+</head>
+<body>
+  <header class="book-header"><div><a href="./index.html#reports" class="back">← Back to Admin</a><h1>GST Records</h1><p id="gst-supplier"></p></div></header>
+  <main>
+    <p id="gst-status" class="status" role="status" aria-live="polite">Loading the restaurant’s records…</p>
+    <div id="gst-workspace" hidden>
+      <nav class="toolbar" aria-label="Register actions">
+        <button type="button" class="primary" id="new-document">Record document</button>
+        <button type="button" id="new-payment">Record receipt or refund</button>
+        <button type="button" id="show-orders">Review POS and online orders</button>
+      </nav>
+      <section class="panel" aria-labelledby="register-title">
+        <h2 id="register-title">Registers</h2>
+        <form id="period" class="filters">
+          <label>From<input type="date" name="from" required></label>
+          <label>To<input type="date" name="to" required></label>
+          <label>Register<select id="register" name="register">
+            <option value="sales">Sales documents</option><option value="payments">Receipts and refunds</option><option value="tax">GST rate summary</option>
+            <option value="hsn">HSN / SAC summary</option><option value="items">HSN / SAC detail</option><option value="series">Document series</option>
+            <option value="marketplace">Marketplace under section 9(5)</option><option value="reconciliation">Reconciliation by sale</option>
+          </select></label>
+          <button type="submit">Apply dates</button>
+        </form>
+        <p id="period-summary" class="muted"></p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="GST register table"><table id="gst-table"></table></div>
+        <div class="toolbar export-toolbar">
+          <button type="button" id="export-csv">Download CSV</button><button type="button" id="export-xlsx">Download Excel workbook</button><button type="button" id="print-register">Print register</button>
+        </div>
+        <p class="muted">Use these registers to reconcile documents and payments before preparing returns.</p>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="document-dialog" aria-labelledby="document-title">
+    <form id="document-form">
+      <div class="dialog-heading"><h2 id="document-title">Record an issued document</h2><button type="button" data-close aria-label="Close document form">Close</button></div>
+      <p class="muted">Copy the number, date, amounts and tax components from the issued document. Use a linked note for a credit or debit.</p>
+      <fieldset><legend>Document details</legend><div class="form-grid">
+        <label>Type<select name="kind"><option value="tax-invoice">Tax invoice</option><option value="bill-of-supply">Bill of supply</option><option value="sales-receipt">Unregistered sales receipt</option><option value="credit-note">Credit note</option><option value="debit-note">Debit note</option><option value="eco-record">Marketplace invoice · section 9(5)</option></select></label>
+        <label>Issued number<input name="number" maxlength="16" required autocomplete="off"></label>
+        <label>Issue date<input type="date" name="date" required></label>
+        <label>Sales channel<select name="source"><option value="pos">Counter POS</option><option value="dine-in">Dine-in / QR</option><option value="delivery">Direct delivery</option><option value="takeaway">Takeaway</option><option value="marketplace">Marketplace</option><option value="other">Other</option></select></label>
+        <label>Order or bill reference<input name="reference" maxlength="120"></label>
+        <label>Supplier state<select name="supplierState" data-state required></select></label>
+        <label>Place of supply<select name="pos" data-state required></select></label>
+        <label>Status<select name="cancelled"><option value="no">Issued</option><option value="yes">Cancelled in source</option></select></label>
+        <label class="tick"><input name="reverseCharge" type="checkbox"> Reverse charge applies</label>
+      </div></fieldset>
+      <fieldset id="eco-fields" hidden><legend>Marketplace issuer</legend><div class="form-grid">
+        <label>Marketplace legal name<input name="ecoName" maxlength="180"></label><label>Marketplace GSTIN<input name="ecoGstin" maxlength="15"></label>
+      </div></fieldset>
+      <fieldset id="note-fields" hidden><legend>Original tax invoice</legend><div class="form-grid">
+        <label>Original invoice number<input name="originalNumber" maxlength="16"></label><label>Original invoice date<input name="originalDate" type="date"></label>
+      </div></fieldset>
+      <label id="reason-field" hidden>Note or cancellation reason<input name="reason" maxlength="300"></label>
+      <fieldset><legend>Recipient details</legend><div class="form-grid">
+        <label>GSTIN, if registered<input name="customerGstin" maxlength="15"></label><label>Legal name<input name="customerName" maxlength="180"></label>
+        <label>Billing address<input name="customerAddress" maxlength="500"></label><label>Delivery address<input name="deliveryAddress" maxlength="500"></label>
+        <label>Recipient state<select name="customerState" data-state></select></label>
+      </div></fieldset>
+      <fieldset><legend>Invoice lines</legend><div id="lines"></div><button type="button" id="add-line">Add line</button></fieldset>
+      <fieldset><legend>Document totals and IRN</legend><div class="form-grid">
+        <label>Round-off (₹)<input name="roundOff" inputmode="decimal" placeholder="0.00"></label>
+        <label>Issued total (₹)<input name="total" inputmode="decimal" required></label>
+        <label class="tick"><input name="irnRequired" type="checkbox"> E-invoicing applies</label><label>IRN from issued e-invoice<input name="irn" maxlength="64"></label>
+      </div></fieldset>
+      <p id="document-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" data-close>Close</button><button class="primary" type="submit">Save document record</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="payment-dialog" aria-labelledby="payment-title">
+    <form id="payment-form">
+      <div class="dialog-heading"><h2 id="payment-title">Record a receipt or refund</h2><button type="button" data-close>Close</button></div>
+      <p class="muted">Use the invoice and the money received or refunded. For marketplace sales, record the actual customer payment or refund here and reconcile payouts separately.</p>
+      <fieldset><legend>Link to the sale</legend><div class="form-grid">
+        <label>Issuer GSTIN<input name="issuer" maxlength="15" placeholder="Leave blank for an unregistered receipt"></label>
+        <label>Issued number<input name="invoiceNumber" maxlength="16" required></label>
+        <label>Issue date<input type="date" name="invoiceDate" required></label>
+      </div></fieldset>
+      <fieldset><legend>Movement details</legend><div class="form-grid">
+        <label>Type<select name="kind"><option value="receipt">Receipt</option><option value="refund">Refund</option></select></label>
+        <label>Payment date<input type="date" name="date" required></label>
+        <label>Amount (₹)<input name="amount" inputmode="decimal" required></label>
+        <label>Method<select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank transfer</option><option value="cheque">Cheque</option><option value="marketplace">Marketplace</option><option value="other">Other</option></select></label>
+        <label>Payment reference or UTR<input name="reference" maxlength="100"></label>
+        <label>Refund reason<input name="reason" maxlength="300"></label>
+      </div></fieldset>
+      <p id="payment-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" data-close>Close</button><button class="primary" type="submit">Save payment record</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="orders-dialog" aria-labelledby="orders-title">
+    <div class="dialog-heading"><h2 id="orders-title">Order references</h2><button type="button" data-close>Close</button></div>
+    <p class="muted">Match orders with the final bill or invoice. A table bill can cover several orders.</p>
+    <form id="orders-form" class="toolbar"><label>Order date<input type="date" name="date" required></label><button type="submit">Find orders</button></form>
+    <p id="order-status" class="status" role="status"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Order references"><table id="order-table"></table></div>
+  </dialog>
+
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <div class="dialog-heading"><h2 id="detail-title">Document record</h2><button type="button" data-close>Close</button></div>
+    <article id="document-copy"></article>
+    <div class="dialog-actions"><button type="button" id="detail-cancel">Record cancellation</button><button type="button" id="detail-payment">Record receipt or refund</button><button type="button" id="print-document">Print record copy</button></div>
+  </dialog>
+  <dialog id="cancel-dialog" aria-labelledby="cancel-title">
+    <form id="cancel-form">
+      <div class="dialog-heading"><h2 id="cancel-title">Record an existing cancellation</h2><button type="button" data-close>Close</button></div>
+      <p class="muted">Use the original issue period and the cancellation from the source system. The original record stays in the document series.</p>
+      <fieldset><legend>Source cancellation</legend><div class="form-grid">
+        <label>Cancellation date<input type="date" name="date" required></label>
+        <label>Reason from source<input name="reason" maxlength="300" required></label>
+      </div></fieldset>
+      <p id="cancel-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" data-close>Close</button><button type="submit" class="primary">Save cancellation</button></div>
+    </form>
+  </dialog>
+  <div id="reportPrintArea"></div>
+  <template id="line-template"><div class="line">
+    <div class="line-heading"><strong>Line</strong><button type="button" data-remove>Remove line</button></div>
+    <div class="form-grid">
+      <label>Description<input name="description" maxlength="225" required></label><label>HSN / SAC<input name="code" inputmode="numeric" maxlength="8"></label>
+      <label>Quantity<input name="quantity" inputmode="decimal" value="1" required></label><label>Unit code<input name="uqc" value="OTH" maxlength="3" required></label>
+      <label>Tax treatment<select name="treatment"><option value="taxable">Taxable</option><option value="nil">Nil-rated</option><option value="exempt">Exempt</option><option value="non-gst">Non-GST</option><option value="composition">Composition</option></select></label>
+      <label>GST rate (%)<input name="rate" inputmode="decimal" required></label>
+      <label>Value before discount (₹)<input name="gross" inputmode="decimal" required></label><label>Discount (₹)<input name="discount" inputmode="decimal" placeholder="0.00"></label>
+      <label>CGST (₹)<input name="cgst" inputmode="decimal" placeholder="0.00"></label><label>SGST / UTGST (₹)<input name="sgst" inputmode="decimal" placeholder="0.00"></label>
+      <label>IGST (₹)<input name="igst" inputmode="decimal" placeholder="0.00"></label><label>Cess (₹)<input name="cess" inputmode="decimal" placeholder="0.00"></label>
+    </div>
+  </div></template>
+</body>
+</html>

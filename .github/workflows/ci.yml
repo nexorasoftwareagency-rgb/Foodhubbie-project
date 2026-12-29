@@ -193,6 +193,11 @@ jobs:
       - name: Platform health decision table + push copy (compiled module)
         run: npm --prefix FIREBASE_SERVER_MIGRATION/functions run test:health
 
+      - name: GST records and exports
+        run: |
+          node tests/gst-records.check.cjs
+          node tests/gst-records.browser.mjs
+
       - name: Platform health guard (the verdict names its subject; the copy tells the truth)
         run: node tests/platform-health.check.cjs
 
