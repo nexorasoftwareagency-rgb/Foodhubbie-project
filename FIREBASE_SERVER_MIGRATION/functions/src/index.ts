@@ -168,6 +168,7 @@ export {
   onOrderLoyaltyPayment,
   onRedeemRequest,
 } from './triggers/loyaltyRelay';
+export { onTableLoyaltyClosed } from './triggers/loyaltyRelay';
 export { tableLoyalty } from './api/tableLoyalty';
 // Batch 23h: rider pushes — assignment and the pickup/cancellation statuses.
 // `config/riderRelay/enabled === true` is the ONE switch: while it is not

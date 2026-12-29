@@ -15,14 +15,14 @@ function catalog(rewards, points, enabled) {
 
 function balance({ config, points, lifetime, tier, next, lapsed, active, channel }) {
     const earn = config?.earnEnabled !== false && (channel !== 'table' || config?.dineInEarnEnabled !== false);
-    const timing = channel === 'table' ? 'on eligible paid table bills' : 'on eligible completed orders';
+    const timing = channel === 'table' ? 'after the table closes, for paid orders' : 'on eligible completed orders';
     const how = { app: 'Choose the saved reward at checkout.', delivery: 'Use the saved reward at delivery checkout.',
         table: config?.tableRedeemEnabled === true ? 'Choose your saved reward when you request the bill.' : 'Use this saved reward in the app or at delivery checkout.' }[channel];
     return `<div class="lw-balance"><span>Available points</span><strong>${display(points)}</strong><p>${escape(tier)} · ${display(lifetime)} lifetime points</p></div>
         ${next ? `<div class="lw-progress"><span>${display(next.remaining)} lifetime points to ${escape(next.label)}</span>
             <progress max="100" value="${next.percent}" aria-label="Progress to ${escape(next.label)}"></progress></div>` : ''}
         <p class="lw-note">${lapsed ? 'Your points have expired due to inactivity. ' : ''}${earn ? `Earn 1 point for every ₹${display((config?.earnRatePaisePerPoint || 5000) / 100)} of eligible spend ${timing}.` : 'Earning is paused on this channel.'}</p>
-        <h3>Saved rewards</h3>${active.length ? `<p class="lw-note">${how}</p><ul class="lw-list">${active.map(r => `<li><div><strong>${escape(r.label)}</strong><small>${display(r.cost)} points redeemed</small></div>${channel !== 'app' ? `<code>${escape(r.code)}</code>` : ''}</li>`).join('')}</ul>`
+        <h3>Saved rewards</h3>${active.length ? `<p class="lw-note">${how}</p><ul class="lw-list">${active.map(r => `<li><div><strong>${escape(r.label)}</strong><small>${display(r.cost)} points redeemed</small></div>${r.code ? `<details><summary>Show at counter</summary><code>${escape(r.code)}</code></details>` : ''}</li>`).join('')}</ul>`
         : '<p class="lw-empty">Rewards you redeem will appear here.</p>'}`;
 }
 

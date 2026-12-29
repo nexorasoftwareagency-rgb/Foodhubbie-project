@@ -415,8 +415,8 @@ export function renderChannels(config) {
     const rows = [
         ['Customer App', earn ? 'After delivery or pickup' : 'Paused', 'Choose a saved reward at checkout.'],
         ['WhatsApp ordering', earn ? 'After the order is fulfilled' : 'Paused', 'Open the ordering link, then use a saved reward at delivery checkout.'],
-        ['QR table ordering', earn && config.dineInEarnEnabled !== false ? 'After the bill is paid' : 'Paused', config.tableRedeemEnabled === true ? 'The guest selects a saved reward when requesting the bill.' : 'Table rewards are currently unavailable.'],
-        ['Counter POS', earn ? 'For eligible linked orders' : 'Paused', 'Staff handle redemptions at the counter.']
+        ['QR table ordering', earn && config.dineInEarnEnabled !== false ? 'After the table closes, for paid orders' : 'Paused', config.tableRedeemEnabled === true ? 'The guest selects a saved reward when requesting the bill.' : 'Table rewards are currently unavailable.'],
+        ['Counter POS', earn ? 'For eligible linked orders' : 'Paused', 'Enable counter rewards in Settings > Branches. Enter the guest phone and saved code at POS.']
     ];
     return `<section class="lyd-block"><h3 class="lyd-h">Loyalty by ordering channel</h3><ul class="lyd-channel-list">${rows.map(([name, timing, use]) =>
         `<li><strong>${name}</strong><span>Earn · ${timing}</span><span>Redeem · ${use}</span></li>`).join('')}</ul></section>`;
@@ -782,7 +782,7 @@ export function renderRules({ form, dirty, billRs, example }) {
                 ${fieldInput({ id: 'loyalty-earn-rate', label: 'Customer spends (₹) to earn 1 point', value: form.earnRs, step: 1, min: 1, short: true })}
                 ${renderQuickPicks(form)}
                 ${check('loyalty-earn-enabled', form.earnOn, 'Points earning', 'Turn off to pause all earning.')}
-                ${check('loyalty-dinein-earn-enabled', form.dineOn, 'Dine-in earning', 'Give points when a table bill is paid.')}
+                ${check('loyalty-dinein-earn-enabled', form.dineOn, 'Dine-in earning', 'Award points for paid orders once the table closes.')}
                 ${check('loyalty-clawback-enabled', form.clawOn, 'Take points back on cancel or void', 'Reverse the points when an order is cancelled or a paid bill is voided.')}
             </fieldset>
             <fieldset class="lyd-set">

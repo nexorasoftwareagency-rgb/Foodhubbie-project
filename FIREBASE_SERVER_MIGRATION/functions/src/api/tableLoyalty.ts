@@ -167,6 +167,105 @@ export async function synchronizeTableReward(bid: string, oid: string, order: an
   else if (context.bill.loyaltyTender && !context.active.some(row => row.paymentStatus === 'Paid')) await staffAction(context, '/void', {});
 }
 
+// A cancelled session can already have cleared its order list. Release only
+// unprepared holds. A prepared amount may represent an interrupted payment.
+export async function releaseUnusedTableRewards(bid: string, oid: string, sid: string, session: any) {
+  if (!['closed', 'expired', 'cancelled'].includes(session?.status)) return;
+  const db = getDB();
+  const base = `tableLoyaltyClaims/${bid}/${oid}/${sid}`;
+  const claims = (await db.ref(base).get()).val() || {};
+  for (const [group, claim] of Object.entries<any>(claims)) {
+    const bill = group === '_' ? session : session.orderGroups?.[group];
+    if (!bill || bill.status === 'paid' || bill.paidAt || bill.loyaltyTender || claim.amountPaise ||
+        !['held','releasing'].includes(claim.state)) continue;
+    const lock = base + '/' + group;
+    const ref = db.ref(lock);
+    const lease = await ref.transaction(row => row?.requestedAt === claim.requestedAt &&
+      !row.amountPaise && ['held', 'releasing'].includes(row.state) ? { ...row, state: 'releasing' } : undefined);
+    if (!lease.committed) continue;
+    const outlet = `businesses/${bid}/outlets/${oid}`;
+    const reward = db.ref(`${outlet}/customers/${key(claim.phone)}/rewards/${key(claim.rewardKey)}`);
+    const prior = (await reward.get()).val();
+    const released = await reward.transaction(row => row?.tableClaim === lock && row.status === 'table-held'
+      ? { ...row, status: 'active', tableClaim: null, lastTableRelease: lock } : undefined);
+    if (!released.committed && prior?.lastTableRelease !== lock) continue;
+    const path = outlet + '/tableSessions/' + sid + (group === '_' ? '' : '/orderGroups/' + group);
+    await db.ref(path + '/loyaltyPending').remove();
+    await ref.transaction(row => row?.requestedAt === claim.requestedAt && row.state === 'releasing' ? null : undefined);
+  }
+}
+
+// Settings live outside business-level grants. Each branch must opt in independently.
+async function branchSettings(who: any, raw: any) {
+  const ref = getDB().ref(`loyaltyBranches/${who.bid}/${who.oid}`);
+  const editable = who.isSuper || who.isSupreme || ['owner', 'admin', 'super admin'].includes(who.role);
+  if (raw.share !== undefined) {
+    if (!editable) throw new HttpError(403, 'Only an owner or administrator can change branch settings.');
+    if (typeof raw.share !== 'boolean' || typeof raw.counter !== 'boolean') throw new HttpError(422, 'Select both options.');
+    await ref.set({ share: raw.share, counter: raw.counter, updatedBy: who.uid, updatedAt: Date.now() });
+  }
+  const row = (await ref.get()).val();
+  return { share: row?.share === true, counter: row?.counter === true, editable, outlet: who.oid };
+}
+
+async function counterReward(who: any, raw: any, hold: boolean) {
+  const db = getDB();
+  const { bid, oid } = who;
+  const outletPath = `businesses/${bid}/outlets/${oid}`;
+  const phone = String(raw.phone || '');
+  if (!/^[6-9]\d{9}$/.test(phone) || !/^LOYAL\d{6}$/.test(raw.code)) throw new HttpError(422, 'Enter the customer phone and reward code.');
+  const settings = (await db.ref(`loyaltyBranches/${bid}`).get()).val() || {};
+  if (settings[oid]?.counter !== true || (await db.ref(outletPath + '/disabled').get()).val() === true)
+    throw new HttpError(403, 'Counter rewards are off for this branch.');
+  if ((await db.ref(`billingV2Wallet/${bid}/${oid}/enrollment/effectiveAt`).get()).val())
+    throw new HttpError(409, 'Counter rewards require mixed payment billing support.');
+  const sources = [oid, ...Object.keys(settings).filter(id => id !== oid && settings[oid].share === true && settings[id]?.share === true)];
+  const matches: any[] = [];
+  for (const id of sources) {
+    const source = `businesses/${bid}/outlets/${key(id)}`;
+    if (id !== oid && (await db.ref(source + '/disabled').get()).val() === true) continue;
+    const path = source + '/customers/' + phone + '/rewards';
+    const rows = (await db.ref(path).get()).val() || {};
+    for (const [rewardKey, reward] of Object.entries<any>(rows)) {
+      if (reward?.code === raw.code && reward.status === 'active') matches.push({ id, rewardKey, reward, path });
+    }
+  }
+  if (matches.length !== 1) throw new HttpError(409, 'No unique active reward found. Check the phone, code and participating branches.');
+  const { id, rewardKey, reward, path } = matches[0];
+  const active = [{ total: raw.total, subtotal: raw.subtotal, discount: raw.discount }];
+  if (![raw.total, raw.subtotal, raw.discount].every(v => Number.isFinite(v) && v >= 0) || raw.discount > raw.subtotal)
+    throw new HttpError(422, 'Invalid sale amounts.');
+  const quote = await calculate({ db, outletPath, active }, Number(reward.cost), 0);
+  if (!(quote.amountPaise > 0)) throw new HttpError(409, 'This sale does not qualify.');
+  const tender = { channel: 'pos', sourceOutlet: id, rewardKey, amountPaise: quote.amountPaise };
+  if (hold) {
+    const orderId = key(raw.orderId);
+    if (raw.amountPaise !== quote.amountPaise || raw.sourceOutlet !== id || raw.rewardKey !== rewardKey ||
+        (await db.ref(outletPath + '/orders/' + orderId).get()).exists()) throw new HttpError(409, 'Review the sale again.');
+    const result = await db.ref(path + '/' + key(rewardKey)).transaction(row =>
+      row?.status === 'active' && row.code === raw.code && row.cost === reward.cost
+        ? { ...row, status: 'pos-held', posOrder: orderId, posOutlet: oid, posAmount: quote.amountPaise, posAt: Date.now(), posStaff: who.uid }
+        : undefined);
+    if (!result.committed) throw new HttpError(409, 'This reward is no longer available.');
+  }
+  return { tender, duePaise: quote.duePaise };
+}
+
+export async function synchronizeCounterReward(bid: string, oid: string, orderId: string, order: any) {
+  const tender = order.loyaltyTender;
+  if (order.source !== 'POS' || tender?.channel !== 'pos' || !/^[6-9]\d{9}$/.test(order.phone)) return;
+  const reverse = ['cancelled','canceled','refunded'].includes(String(order.status).toLowerCase());
+  if (!reverse && (order.status !== 'Delivered' || order.paymentStatus !== 'Paid' ||
+      paise(order.totalDue) + tender.amountPaise !== paise(order.total))) return;
+  const ref = getDB().ref(`businesses/${bid}/outlets/${key(tender.sourceOutlet)}/customers/${order.phone}/rewards/${key(tender.rewardKey)}`);
+  await ref.get();
+  await ref.transaction(row => {
+    if (!row || row.posOrder !== orderId || row.posOutlet !== oid || row.posAmount !== tender.amountPaise) return undefined;
+    if (reverse) return { ...row, status: 'active', posOrder: null, posOutlet: null, posAmount: null, posAt: null, posStaff: null, usedAt: null };
+    return row.status === 'pos-held' ? { ...row, status: 'used', usedAt: Date.now() } : undefined;
+  });
+}
+
 export const tableLoyalty = onRequest({ region: 'us-central1', timeoutSeconds: 30, memory: '256MiB', maxInstances: 4,
   cors: ['https://app.foodhubbie.in', 'https://menu.foodhubbie.in', 'https://foodhubbie-admins.web.app', 'https://foodhubbie-menu.web.app'],
   secrets: ['FIREBASE_DATABASE_URL'] }, async (req, res) => {
@@ -175,13 +274,16 @@ export const tableLoyalty = onRequest({ region: 'us-central1', timeoutSeconds: 3
   if (req.method === 'GET' && route === '/health') { res.json({ ok: true }); return; }
   try {
     await initializeAdmin();
-    if (req.method !== 'POST' || !['/request', '/quote', '/prepare', '/settled', '/void'].includes(route)) throw new HttpError(404, 'Unavailable.');
+    if (req.method !== 'POST' || !['/request', '/quote', '/prepare', '/settled', '/void', '/branches', '/counter', '/reserve'].includes(route)) throw new HttpError(404, 'Unavailable.');
     const raw = await readJsonBody(req, 4000, 'The table request is too large.');
     if (route === '/request') { res.json(await requestBill(req, raw)); return; }
     const who = await tenantFromToken(req);
     if (who.isDemo || !['admin', 'owner', 'manager', 'cashier', 'super admin'].includes(who.role) && !who.isSuper && !who.isSupreme) {
       throw new HttpError(403, 'A staff account with table payment access is required.');
     }
+    if (raw.outlet && raw.outlet !== who.oid) throw new HttpError(403, 'Switch to your assigned outlet.');
+    if (route === '/branches') { res.json(await branchSettings(who, raw)); return; }
+    if (route === '/counter' || route === '/reserve') { res.json(await counterReward(who, raw, route === '/reserve')); return; }
     const context = await loadBill({ bid: who.bid, oid: who.oid, sessionId: key(raw.sessionId), groupId: raw.groupId ? key(raw.groupId) : '' });
     res.json(await staffAction(context, route, raw));
   } catch (error) {

@@ -236,7 +236,7 @@ function createLoyaltyEngine(deps) {
             const statusLower = String(status || order.status || '').toLowerCase();
             if (statusLower !== 'delivered' && statusLower !== 'served') return;
             // Dine-in earns at table settlement instead (see accrueDineInPaidOrder).
-            if (isDineInOrder(order)) return;
+            if (isDineInOrder(order) || (order.source === 'POS' && order.tableNo)) return;
 
             const phone = customerPhone(order);
             if (!phone) return;
@@ -305,8 +305,7 @@ function createLoyaltyEngine(deps) {
         }
     }
 
-    // Dine-in earn: fires when the order's paymentStatus flips to 'Paid' (table
-    // settlement / group settlement). Gated by loyalty/config.dineInEarnEnabled.
+    // Table orders earn on closure, including groups paid earlier. Gated by loyalty/config.dineInEarnEnabled.
     async function accrueDineInPaidOrder(orderId, order) {
         try {
             if (!order) return;
@@ -316,6 +315,17 @@ function createLoyaltyEngine(deps) {
             const bid = businessIdFor(outlet);
             const config = await getLoyaltyConfig(outlet);
             if (config.earnEnabled === false || config.dineInEarnEnabled === false) return;
+            if (!['served', 'delivered'].includes(String(order.status || '').toLowerCase())) return;
+            const sid = order.sessionId || order.tableSessionId;
+            if (sid) {
+                if (!/^[\w-]{1,120}$/.test(sid)) return;
+                const session = (await db.ref(resolvePath('tableSessions/' + sid, outlet)).once('value')).val();
+                if (session?.status !== 'closed') return;
+                const groups = Object.values(session.orderGroups || {});
+                const bills = groups.length ? groups : [session];
+                if (!bills.some(b => (!groups.length || b.status === 'paid') &&
+                    (Object.values(b.orders || {}).includes(orderId) || b.orders?.[orderId] === true))) return;
+            }
             const phone = await dineInPhoneFor(order, outlet);
             if (!phone) return; // anonymous table guest — nothing to attach points to
             const earnBase = await dineInEarnBaseRs(orderId, order, outlet);
@@ -337,7 +347,7 @@ function createLoyaltyEngine(deps) {
         try {
             const tender = order && order.loyaltyTender;
             const tenderPhone = order && order.phone ? String(order.phone).replace(/\D/g, '').slice(-10) : '';
-            if (!tender || !tender.rewardKey || !/^[6-9]\d{9}$/.test(tenderPhone)) return;
+            if (tender?.channel === 'pos' || !tender || !tender.rewardKey || !/^[6-9]\d{9}$/.test(tenderPhone)) return;
             // Cold-tx seed (redeem.js pattern) - null-first attempt otherwise
             // aborts the resurrect silently.
             const resRef = db.ref(resolvePath(`customers/${tenderPhone}/rewards/${String(tender.rewardKey)}`, outlet));

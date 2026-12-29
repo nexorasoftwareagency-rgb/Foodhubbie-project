@@ -11,6 +11,7 @@ const seed = (path, value) => rows.set(path, structuredClone(value));
 const read = path => structuredClone(rows.get(path) ?? null);
 const removeOrSet = (path, value) => value === null ? rows.delete(path) : seed(path, value);
 const ref = name => ({
+    async set(value) { seed(name, value); },
     async remove() { rows.delete(name); },
     async get() { return { val: () => read(name), exists: () => rows.has(name) }; },
     async transaction(callback) {
@@ -96,6 +97,55 @@ async function test() {
     assert.equal((await call('/void', staff, 'staff')).code, 200);
     assert.equal(read(rewardPath).status, 'active');
     assert.equal(read(rewardPath).tableClaim, null);
+    const locks = 'tableLoyaltyClaims/fixture/test/s1';
+    seed(locks, { g1: { state: 'held', requestedAt: 1, phone: body.phone, rewardKey: 'r1' } });
+    seed(locks + '/g1', read(locks).g1);
+    seed(rewardPath, { status: 'table-held', tableClaim: locks + '/g1' });
+    const release = status => mod.exports.releaseUnusedTableRewards('fixture', 'test', 's1', { status, orderGroups: { g1 } });
+    await release('active');
+    assert.equal(read(rewardPath).status, 'table-held');
+    await release('expired');
+    assert.equal(read(rewardPath).status, 'active');
+    assert.equal(read(locks + '/g1'), null);
+    const settings = { share: true, counter: true };
+    assert.equal((await call('/branches', settings, 'staff')).code, 403);
+    actor.role = 'owner';
+    assert.equal((await call('/branches', settings, 'staff')).result.share, true);
+    assert.equal((await call('/branches', { outlet: 'other' }, 'staff')).code, 403);
+    const sale = { phone: '9000000001', code: 'LOYAL123456', total: 315, subtotal: 300, discount: 0 };
+    const other = 'businesses/fixture/outlets/second/customers/' + sale.phone + '/rewards';
+    const reward = { status: 'active', cost: 200, code: sale.code };
+    const branches = { test: settings, second: { share: false } };
+    seed('loyaltyBranches/fixture', branches);
+    seed(other, { saved: reward });
+    seed(other + '/saved', reward);
+    actor.role = 'cashier';
+    assert.equal((await call('/counter', sale, 'staff')).code, 409);
+    branches.second.share = true;
+    seed('loyaltyBranches/fixture', branches);
+    assert.equal((await call('/counter', sale, 'staff')).code, 409);
+    seed(rollout + '/enrollment/effectiveAt', null);
+    branches.second.share = false;
+    seed('loyaltyBranches/fixture', branches);
+    assert.equal((await call('/counter', sale, 'staff')).code, 409);
+    branches.second.share = true;
+    seed('loyaltyBranches/fixture', branches);
+    const preview = await call('/counter', sale, 'staff');
+    assert.equal(preview.result.duePaise, 16500);
+    const args = { ...sale, ...preview.result.tender, orderId: 'pos-1' };
+    assert.equal((await call('/reserve', { ...args, amountPaise: 1 }, 'staff')).code, 409);
+    assert.equal((await call('/reserve', args, 'staff')).code, 200);
+    assert.equal((await call('/reserve', args, 'staff')).code, 409);
+    const reconcile = order => mod.exports.synchronizeCounterReward('fixture', 'test', 'pos-1', {
+        source: 'POS', phone: sale.phone, loyaltyTender: preview.result.tender, total: 315, totalDue: 165,
+        status: 'Delivered', paymentStatus: 'Paid', ...order });
+    await reconcile({ totalDue: 166 });
+    assert.equal(read(other + '/saved').status, 'pos-held');
+    await reconcile({});
+    assert.equal(read(other + '/saved').status, 'used');
+    await reconcile({ status: 'Refunded' });
+    assert.equal(read(other + '/saved').status, 'active');
+    console.log('Counter rewards: permissions, branch consent, cap, replay and refund passed.');
     console.log('Table loyalty passed device and staff checks, group isolation, cap, settlement and release after void.');
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });

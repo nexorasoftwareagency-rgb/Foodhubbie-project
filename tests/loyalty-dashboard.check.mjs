@@ -269,7 +269,7 @@ const ok = (name) => { n++; console.log('PASS ' + name); };
     const app = loyaltyWallet(model);
     assert.match(app, /Available points/);
     assert.match(app, /900 lifetime points to Silver/);
-    assert.doesNotMatch(app, /LOYAL123456/);
+    assert.match(app, /<details><summary>Show at counter<\/summary><code>LOYAL123456<\/code><\/details>/);
     assert.match(loyaltyWallet({ ...model, channel: 'delivery' }), /LOYAL123456/);
     assert.match(loyaltyWallet({ ...model, guest: true }), /Open account/);
     assert.doesNotMatch(loyaltyWallet({ ...model, guest: true }), /Saved reward/);

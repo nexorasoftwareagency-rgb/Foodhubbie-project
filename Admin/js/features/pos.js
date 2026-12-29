@@ -778,6 +778,7 @@ export async function clearWalkinCart({ confirm = true } = {}) {
     state.walkinAutoDiscount = null;
     state.walkinCouponCode = null;
     state.walkinPinnedDiscountId = null;
+    if (document.getElementById('counterCode')) document.getElementById('counterCode').value = '';
     if (document.getElementById('walkinCustPhone')) document.getElementById('walkinCustPhone').value = "";
     if (document.getElementById('walkinCustName')) document.getElementById('walkinCustName').value = "";
     if (document.getElementById('walkinTableNo')) document.getElementById('walkinTableNo').value = "";
@@ -1541,6 +1542,28 @@ export async function submitWalkinSale() {
         if (!await gateManualDiscountPin({ discountValue, subtotal, discountId, staffUid: counterStaffUid })) return;
 
         const total = totals.total;
+        const code = document.getElementById('counterCode')?.value.trim().toUpperCase();
+        const saleOutlet = Outlet.current;
+        const method = state.walkinPayMethod || 'Cash';
+        const counter = async (action, extra = {}) => {
+            const response = await fetch('https://us-central1-foodhubbie-10.cloudfunctions.net/tableLoyalty/' + action, {
+                method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() },
+                body: JSON.stringify({ outlet: saleOutlet, code, phone, subtotal, discount: discountValue, total, ...extra }),
+                signal: AbortSignal.timeout(15000)
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Reward unavailable.');
+            return result;
+        };
+        let quote;
+        if (code) {
+            quote = await counter('counter');
+            const money = p => 'Rs ' + (p / 100).toFixed(2);
+            if (!await ui.showConfirm('Collect ' + money(quote.duePaise) + (quote.duePaise ? ' by ' + method : ''),
+                'Bill ' + money(Math.round(total * 100)) + ' less loyalty ' + money(quote.tender.amountPaise) +
+                '. This uses the entire saved reward. Confirm after collection.', 'Record sale', 'Back')) return;
+            if (Outlet.current !== saleOutlet) throw new Error('Outlet changed. Review the sale.');
+        }
 
         const today = new Date();
         const dd = today.getDate().toString().padStart(2, '0');
@@ -1593,6 +1616,15 @@ export async function submitWalkinSale() {
 
         // 1. Save Order
         logger.firebase('POS', `Saving order to Firebase: orders/${orderId}`);
+        if (quote) {
+            const { tender, duePaise } = await counter('reserve', { orderId, ...quote.tender });
+            if (Outlet.current !== saleOutlet) throw new Error('Outlet changed. Review the reserved reward.');
+            orderData.loyaltyTender = tender;
+            orderData.totalDue = duePaise / 100;
+            orderData.paymentMethod = 'Loyalty Rs ' + (tender.amountPaise / 100).toFixed(2) +
+                (duePaise ? ' + ' + method + ' Rs ' + (duePaise / 100).toFixed(2) : '');
+            orderData.paymentEntries = duePaise ? [{ method, amount: duePaise / 100 }] : [];
+        }
         await set(Outlet.ref(`orders/${orderId}`), orderData);
         savedOrderId = orderId;
         logger.firebase('POS', `Order saved: ${orderId}`);
