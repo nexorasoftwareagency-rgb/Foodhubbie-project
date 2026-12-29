@@ -1,0 +1,70 @@
+:root{color-scheme:light;--paper:#fff;--canvas:#f2f4f6;--ink:#182230;--muted:#4b596b;--line:#d4dbe3;--navy:#244361}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+[hidden]{display:none!important}
+.book-header{background:var(--paper);border-bottom:1px solid var(--line)}
+.book-header>div,main{width:min(1180px,calc(100% - 32px));margin:auto}
+.book-header>div{padding:22px 0 18px}
+main{padding:20px 0 48px}
+h1,h2,h3,p{margin:0 0 10px}
+h1{font-size:clamp(24px,5vw,34px);letter-spacing:-.025em;line-height:1.2;margin-top:7px}
+h2{font-size:1.25rem;line-height:1.25}
+h3{font-size:1rem}
+a{color:var(--navy)}
+.back{font-size:.9rem;font-weight:600}
+.muted,#gst-supplier{color:var(--muted);font-size:.92rem}
+#gst-supplier{margin:0}
+.status:not(:empty),.form-error:not(:empty){background:#ebeff4;border-left:3px solid var(--navy);padding:9px 12px;margin:0 0 14px}
+.form-error:not(:empty){background:#fcf3f1;color:#852817;border-color:#852817}
+.panel{background:var(--paper);padding:clamp(13px,2.4vw,24px);border:1px solid var(--line);border-radius:8px}
+.toolbar,.filters,.dialog-actions{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.export-toolbar{margin:14px 0 9px}
+.filters{border-bottom:1px solid var(--line);padding:5px 0 16px}
+button,input,select{font:inherit}
+button{min-height:42px;border:1px solid #aebac7;border-radius:5px;background:var(--paper);color:var(--ink);font-weight:600;padding:7px 13px;cursor:pointer}
+button:hover{background:#eaf0f6}
+.primary{background:var(--navy);color:#fff;border-color:var(--navy)}
+.primary:hover{background:#19324a}
+button:disabled{opacity:.55;cursor:not-allowed}
+:is(button,a,input,select,[tabindex]):focus-visible{outline:3px solid #317bb1;outline-offset:2px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.875rem;font-weight:600;min-width:0}
+input,select{width:100%;min-height:42px;border:1px solid #aebac7;border-radius:5px;padding:6px 8px;background:#fff;color:var(--ink);max-width:100%;font-size:1rem}
+input[type=date]{min-width:128px}
+.tick{flex-direction:row;align-items:center;gap:8px;min-height:42px}
+.tick input{width:18px;min-height:18px}
+.form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.table-scroll{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:4px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;background:#fff}
+th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.8rem;background:#eef1f5;color:#27384b;white-space:nowrap}
+td{font-size:.88rem}
+tr:last-child td{border-bottom:0}
+tbody tr:nth-child(even){background:#f8f9fa}
+.money{text-align:right;white-space:nowrap}
+.table-scroll button{min-height:34px;padding:4px 8px}
+dialog{width:min(840px,calc(100% - 24px));max-height:calc(100dvh - 26px);padding:20px;border:1px solid #aebac7;border-radius:8px;color:var(--ink);background:white}
+dialog::backdrop{background:#13203388}
+.dialog-heading,.line-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.dialog-heading h2{margin:0}
+fieldset{border:1px solid var(--line);border-radius:5px;margin:12px 0;padding:12px;min-width:0}
+legend{padding:0 5px;font-size:.94rem;font-weight:700}
+.line+.line{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+.line{margin-bottom:12px}
+.dialog-actions{justify-content:flex-end;margin:16px 0 0}
+.copy-detail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+dt{color:var(--muted);font-size:.84rem}
+dd{margin:0 0 8px;font-weight:600;overflow-wrap:anywhere}
+#reportPrintArea{display:none}
+@media(max-width:630px){.form-grid,.copy-detail{grid-template-columns:repeat(2,minmax(0,1fr))}dialog{padding:13px}.toolbar>button{flex:1 1 auto}}
+@media(max-width:370px){.form-grid,.copy-detail{grid-template-columns:1fr}}
+@media print{
+  @page{size:A4;margin:13mm}
+  body{background:white;color:#000;font-size:11px}
+  body.printing-report>*:not(#reportPrintArea){display:none!important}
+  body.printing-report #reportPrintArea{display:block!important}
+  body.printing-report th,body.printing-report td{padding:4px 5px;font-size:9px;white-space:normal;overflow-wrap:anywhere}
+  .table-scroll{overflow:visible;border:0}
+  thead{display:table-header-group}
+  tr{break-inside:avoid}
+  .rp-money{text-align:right}
+}
