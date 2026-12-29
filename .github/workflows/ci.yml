@@ -171,6 +171,9 @@ jobs:
       - name: Loyalty dashboard guard (view math, a11y, config shape)
         run: node tests/loyalty-dashboard.check.mjs
 
+      - name: Verify loyalty dashboard in Chromium
+        run: node tests/loyalty-dashboard.browser.mjs
+
       - name: Menu sub-tabs guard (one sidebar entry, three sub-tabs)
         run: node tests/admin-menu-subtabs.check.mjs
 
