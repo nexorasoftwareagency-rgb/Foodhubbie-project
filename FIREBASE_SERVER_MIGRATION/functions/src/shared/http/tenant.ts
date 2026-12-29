@@ -36,7 +36,15 @@ export interface TenantIdentity {
  * → business (stored value first, then the canonical `outletIndex`, then the
  * legacy full-tree scan) → the outlet must really exist under that business.
  */
-export async function tenantFromToken(req: any, boundedLookup = false): Promise<TenantIdentity> {
+export async function tenantFromToken(req: any): Promise<TenantIdentity> {
+  return resolveTenant(req, false);
+}
+
+export async function loyaltyTenantFromToken(req: any): Promise<TenantIdentity> {
+  return resolveTenant(req, true);
+}
+
+async function resolveTenant(req: any, boundedLookup: boolean): Promise<TenantIdentity> {
   const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) throw new HttpError(401, 'Missing bearer token');

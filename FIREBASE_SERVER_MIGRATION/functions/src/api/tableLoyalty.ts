@@ -1,6 +1,6 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { getAuth, getDB, initializeAdmin } from '../shared/firebase/admin';
-import { HttpError, readJsonBody, routeOf, tenantFromToken } from '../shared/http/tenant';
+import { HttpError, readJsonBody, routeOf, loyaltyTenantFromToken } from '../shared/http/tenant';
 import { join } from 'node:path';
 
 const math = require(join(__dirname, '../vendor/shared/loyalty-math.js'));
@@ -433,7 +433,7 @@ export const tableLoyalty = onRequest({ region: 'us-central1', timeoutSeconds: 3
     if (req.method !== 'POST' || !['/request', '/quote', '/prepare', '/settled', '/void', '/branches', '/counter', '/reserve', '/program', '/dates', '/register', '/release'].includes(route)) throw new HttpError(404, 'Unavailable.');
     const raw = await readJsonBody(req, route === '/program' ? 65536 : 4000, 'The table request is too large.');
     if (route === '/request') { res.json(await requestBill(req, raw)); return; }
-    const who = await tenantFromToken(req, true);
+    const who = await loyaltyTenantFromToken(req);
     if (who.isDemo || !['admin', 'owner', 'manager', 'cashier', 'super admin'].includes(who.role) && !who.isSuper && !who.isSupreme) {
       throw new HttpError(403, 'A staff account with table payment access is required.');
     }

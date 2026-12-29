@@ -41,7 +41,7 @@ mod.require = name => {
     if (name === '../shared/firebase/admin') return { initializeAdmin: async () => {}, getDB: () => ({ ref }),
         getAuth: () => ({ verifyIdToken: async value => value === 'guest' ? { uid: 'guest1' } : { uid: 'unknown' } }) };
     if (name === '../shared/http/tenant') return { HttpError, routeOf: req => req.path, readJsonBody: async req => req.body,
-        tenantFromToken: async req => { if (!req.headers.authorization) throw new HttpError(401, 'Sign in'); return actor; } };
+        loyaltyTenantFromToken: async req => { if (!req.headers.authorization) throw new HttpError(401, 'Sign in'); return actor; } };
     if (name === 'node:path') return require(name);
     if (name.endsWith('vendor/shared/loyalty-math.js') || name.endsWith('vendor\\shared\\loyalty-math.js')) return require('../shared/loyalty-math.js');
     throw new Error(`Unexpected test dependency ${name}`);
