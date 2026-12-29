@@ -10,6 +10,7 @@ put('Admin/js/state.js', 'export const state = { locked: false };');
 put('Admin/js/ui.js', "import { supportWaText } from './support-wa.js'; export const supportWa = (t) => 'https://wa.me/919724649971?text=' + encodeURIComponent(t); export const supportWaFor = (k, o = {}) => supportWa(supportWaText(k, { bid: 'b1', oid: 'o1', email: 'owner@example.com', ...o })); export const canAccessTab = () => true; export const switchTab = async (t) => { (globalThis.__TABS ||= []).push(t); };");
 put('Admin/js/firebase.js', `export const Outlet = { ref: (p) => p, current: 'o1' };
 export const billingRef = () => 'billing';
+export const auth = { get currentUser() { return globalThis.DATA?.authUser || null; } };
 export const limitToLast = () => null, query = (p) => p;
 export const get = async (p) => { const v = globalThis.DATA[p]; if (v === 'ERR') throw new Error('x'); return { exists: () => v != null, val: () => v ?? null }; };
 export const onValue = (p, cb) => { cb({ val: () => globalThis.DATA[p] ?? null }); return () => {}; };
@@ -19,7 +20,7 @@ put('package.json', '{"type":"module"}');
 put('wallet.mjs', `import assert from 'assert';
 const els = {}; const el = (id) => els[id] || (els[id] = { id, textContent: '', innerHTML: '', style: {}, addEventListener() {}, querySelector() { return null; }, classList: { toggle() {}, add() {}, remove() {} } });
 globalThis.document = { getElementById: el, querySelectorAll: () => [], querySelector: () => null };
-globalThis.window = { open() {} };
+globalThis.window = { open() {}, addEventListener() {} };
 const { state } = await import('./Admin/js/state.js');
 const run = async (data, locked = false) => {
   globalThis.DATA = data; state.locked = locked; for (const k in els) delete els[k]; el('walletBalance'); el('walletHistoryBody');
@@ -60,7 +61,7 @@ console.log('ALL PASSED');
 `);
 put('alert.mjs', `import assert from 'assert';
 const els = { walletAlert: { style: {}, innerHTML: '', querySelector() { return null; } } };
-globalThis.document = { getElementById: (id) => els[id] }; globalThis.window = { open() {} };
+globalThis.document = { getElementById: (id) => els[id] }; globalThis.window = { open() {}, addEventListener() {} };
 const { state } = await import('./Admin/js/state.js');
 const run = async (data, locked = false) => { globalThis.DATA = data; state.locked = locked; els.walletAlert.style = {}; els.walletAlert.innerHTML = ''; const m = await import('./Admin/js/features/wallet-alert.js?' + Math.random()); await m.loadWalletAlert(); return els.walletAlert; };
 const pay = (a) => ({ billing: { payments: { p: { amount: a } } } });
@@ -98,7 +99,7 @@ root.querySelectorAll = (sel) => {
   });
 };
 globalThis.document = { getElementById: () => root, querySelector: (s) => nodes[s] || null, querySelectorAll: () => [] };
-globalThis.window = { open() {} };
+globalThis.window = { open() {}, addEventListener() {} };
 const { state } = await import('./Admin/js/state.js');
 const { loadSetupChecklist } = await import('./Admin/js/features/setup-checklist.js');
 const run = async (data, locked = true) => {
@@ -117,12 +118,12 @@ const menu = { categories: { c: {} }, dishes: { d: {} } };
 const full = { ...profile, ...menu, tables: { t: {} }, orders: { o: {} }, 'whatsapp/status': 'active', billing: { payments: { p: { amount: 1000 } } } };
 
 let e = await run({});
-assert(e.innerHTML.includes('0 of 7 done'), 'seven dependency-ordered steps');
-assert(e.innerHTML.includes('setup-hero__title">Add your restaurant name and address'), 'hero leads with the first step');
+assert(e.innerHTML.includes('0 of 4 done'), 'four essentials when no sign-in email is recorded');
+assert(e.innerHTML.includes('setup-hero__title">Confirm your restaurant details'), 'hero leads with the first step');
 assert(e.innerHTML.includes('Next step'), 'hero carries a next-step label');
-assert(e.innerHTML.includes('Open settings'), 'first step deep-links to the store settings');
+assert(e.innerHTML.includes('Open restaurant details'), 'first step deep-links to the store settings');
 assert(!e.innerHTML.includes('data-state="unknown"'), 'a missing Store node is "todo", never "unknown"');
-console.log('PASS new locked outlet: 0 of 7, hero leads with the first step');
+console.log('PASS new locked outlet: 0 of 4, hero leads with the first step');
 
 e = await run({ ...profile, ...menu });
 assert(e.innerHTML.includes('Add ₹1,000 to your wallet'), 'top-up becomes the next required step once the menu exists');
@@ -139,21 +140,20 @@ e = await run({ ...profile, ...menu, 'bot/transport': 'baileys', billing: { paym
 assert(e.innerHTML.includes('Add ₹1,500 to your wallet'), 'a WhatsApp outlet needs the ₹1,500 minimum');
 console.log('PASS WhatsApp outlet: ₹1,000 does not satisfy the ₹1,500 minimum');
 
-assert(e.innerHTML.includes('data-setup-goto="order" disabled'), 'first order not actionable while locked');
-assert(e.innerHTML.includes('after go-live'), 'the blocked step says why');
-console.log('PASS first order not offered while locked');
+assert(!e.innerHTML.includes('Take your first order') && !e.innerHTML.includes('Connect WhatsApp ordering'), 'optional tools stay outside setup');
+console.log('PASS only go-live essentials appear in setup');
 
 e = await run(full);
-assert(e.innerHTML.includes('Everything is set up'), 'paid and complete -> activation message');
+assert(e.innerHTML.includes('Ready for activation'), 'paid and complete -> activation message');
 assert(!e.innerHTML.includes('aria-current="step"'), 'no step is highlighted when nothing is blocking');
-assert(e.innerHTML.includes('7 of 7 done'), 'progress matches the hero');
+assert(e.innerHTML.includes('4 of 4 done'), 'progress matches the hero');
 console.log('PASS paid but still locked: activation message, no contradictory highlight');
 
-e = await run({ ...full, tables: null, 'whatsapp/status': null });
-assert(e.innerHTML.includes('Everything is set up') && e.innerHTML.includes('6 of 7 done') === false, 'optional steps left do not block go-live');
-assert(e.innerHTML.includes('All required steps done'));
-assert(e.innerHTML.includes('aria-valuenow="100"'), 'goal met -> full progress bar');
-console.log('PASS optional steps left -> still "everything set up"');
+e = await run({ ...full, authUser: { email: 'owner@example.com', emailVerified: false } });
+assert(e.innerHTML.includes('Verify your sign-in email') && e.innerHTML.includes('4 of 5 done'), 'unverified owners have an explicit step');
+e = await run({ ...full, authUser: { email: 'owner@example.com', emailVerified: true } });
+assert(e.innerHTML.includes('Ready for activation') && e.innerHTML.includes('5 of 5 done'), 'verified email completes setup');
+console.log('PASS email verification is a tracked activation requirement');
 
 e = await run(full, false);
 assert.equal(e.style.display, 'none', 'a live outlet never shows the setup checklist');
@@ -165,16 +165,16 @@ assert(e.innerHTML.includes('could not be checked'), 'unknown blocking step is s
 console.log('PASS billing read error -> unknown, panel stays');
 
 // --- deep-link contract ---------------------------------------------------
-// Profile -> Settings > General, focus the store-name field.
-const storeName = fakeEl('#settingStoreName'); nodes['#settingStoreName'] = storeName;
+// Profile -> Settings > General, focus the store-address field.
+const storeName = fakeEl('#settingStoreAddress'); nodes['#settingStoreAddress'] = storeName;
 const general = fakeEl('[data-subtab="general"]'); nodes['[data-subtab="general"]'] = general;
 await run({});
 await click('profile');
 assert.deepEqual(globalThis.__TABS, ['settings'], 'switches to the settings tab');
 assert.equal(general.clicked, 1, 'lands on the general subtab');
-assert.equal(storeName.focused, 1, 'focuses the store-name field');
+assert.equal(storeName.focused, 1, 'focuses the store-address field');
 assert.ok(storeName.scrolled >= 1, 'scrolls the field into view');
-console.log('PASS deep-link: profile -> Settings > General > #settingStoreName');
+console.log('PASS deep-link: profile -> Settings > General > #settingStoreAddress');
 
 // Category -> Categories tab, opens the create-category drawer trigger.
 const addCat = fakeEl('#btnOpenCatDrawer'); nodes['#btnOpenCatDrawer'] = addCat;
@@ -196,13 +196,6 @@ assert.ok(topupText.includes('for A and go live'), 'prefilled message names the 
 assert.ok(topupText.includes('Business ID: b1') && topupText.includes('Outlet ID: o1') && topupText.includes('Admin email: owner@example.com'),
   'hand-off identifies the tenant (business + outlet + admin email) so Supreme Admin can find it');
 assert.deepEqual(globalThis.__TABS, [], 'support steps do not switch tabs');
-opened = null;
-await click('whatsapp');
-const connectText = decodeURIComponent(opened || '');
-assert.ok(connectText.includes('connect WhatsApp ordering for A'), 'connect hand-off names the restaurant');
-assert.ok(connectText.includes('Business ID: b1') && connectText.includes('Outlet ID: o1') && connectText.includes('Admin email: owner@example.com'),
-  'connect hand-off identifies the tenant too');
-assert.deepEqual(globalThis.__TABS, [], 'connect hand-off does not switch tabs');
 await click('topup', true);
 assert.deepEqual(globalThis.__TABS, ['costs'], 'secondary link opens the wallet');
 console.log('PASS deep-link: top-up -> support hand-off + wallet secondary');

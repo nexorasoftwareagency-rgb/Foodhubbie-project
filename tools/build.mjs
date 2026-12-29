@@ -142,6 +142,17 @@ async function buildTarget(name, { src: srcDir, dist: distDir, shared }) {
 
   // User manual (admin only): markdown is the source of truth in docs/
   if (name === 'admin') {
+    const signupSource = join(root, 'website');
+    const signupDir = join(distDir, 'register');
+    await mkdir(join(signupDir, 'shared'), { recursive: true });
+    const signup = await readFile(join(signupSource, 'signup.html'), 'utf8');
+    await writeFile(join(signupDir, 'index.html'), signup
+      .replace('id="signupForm"', 'id="signupForm" data-keep-session')
+      .replaceAll('href="/', 'href="https://www.foodhubbie.in/')
+      .replace('<meta charset="UTF-8">', '<meta charset="UTF-8"><meta name="robots" content="noindex">'));
+    for (const asset of ['shared.css', 'signup-auth.js', 'shared/nav.js', 'shared/ga4.js']) {
+      await copyFile(join(signupSource, asset), join(signupDir, asset));
+    }
     const mdPath = join(root, 'docs', 'MANAGER-PIN-USER-MANUAL.md');
     if (existsSync(mdPath)) {
       await writeFile(join(distDir, 'manual.html'), manualPage(mdToHtml(await readFile(mdPath, 'utf8'))));

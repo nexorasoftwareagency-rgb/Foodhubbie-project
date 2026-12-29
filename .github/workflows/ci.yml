@@ -64,6 +64,24 @@ jobs:
       - name: Signup guard (no plaintext password, the hand-over is a link)
         run: node tests/signup-onboarding.check.mjs
 
+      - name: Verify the go-live checklist
+        run: node tests/admin-wallet-checklist.check.mjs
+
+      - name: Verify the signup Functions compile
+        run: |
+          npm ci --prefix FIREBASE_SERVER_MIGRATION/functions
+          npm run build --prefix FIREBASE_SERVER_MIGRATION/functions
+
+      - name: Check the published restaurant page
+        run: |
+          node --input-type=module <<'NODE'
+          const url = 'https://www.foodhubbie.in/restaurant/roshani-pizza';
+          const res = await fetch(url + '?release_check=' + Date.now(), { signal: AbortSignal.timeout(10000) });
+          const html = await res.text();
+          console.log(JSON.stringify({ status: res.status, compactMenu: html.includes('class="menu-categories"'), theme: html.includes('data-website-theme=') }));
+          NODE
+        continue-on-error: true
+
       - name: Admin login pre-fill guard (?email= hand-over, no DB-password sign-in)
         run: node tests/admin-login-prefill.check.cjs
 

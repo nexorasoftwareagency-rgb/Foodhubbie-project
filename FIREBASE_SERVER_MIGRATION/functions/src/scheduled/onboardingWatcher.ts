@@ -234,7 +234,7 @@ async function runCleanup(db: any, cfg: any, now: number): Promise<CleanupSummar
  */
 export async function runOnboardingWatcher(
   db: any,
-  opts: { now?: number } = {}
+  opts: { now?: number; requestKey?: string } = {}
 ): Promise<WatcherSummary> {
   const now = opts.now || Date.now();
   const cfg = (await db.ref(ROOT).get()).val() || {};
@@ -260,8 +260,12 @@ export async function runOnboardingWatcher(
     .map((t: any) => Number(t))
     .filter((t: number) => Number.isFinite(t) && now - t < HOUR_MS);
 
-  const pendingSnap = await db.ref('onboardingRequests').orderByChild('status').equalTo('pending').get();
-  const pending = Object.entries(pendingSnap.val() || {}) as Array<[string, any]>;
+  const pendingSnap = opts.requestKey
+    ? await db.ref(`onboardingRequests/${opts.requestKey}`).get()
+    : await db.ref('onboardingRequests').orderByChild('status').equalTo('pending').get();
+  const pending = (opts.requestKey
+    ? [[opts.requestKey, pendingSnap.val()]]
+    : Object.entries(pendingSnap.val() || {})) as Array<[string, any]>;
   summary.pending = pending.length;
 
   if (!enabled) {
@@ -297,13 +301,21 @@ export async function runOnboardingWatcher(
       }
 
       try {
+        // Both entry points share a transaction on the rolling hourly limit.
+        const slot = await db.ref(`${ROOT}/recent`).transaction((raw: unknown) => {
+          const withinHour = (Array.isArray(raw) ? raw : [])
+            .map(Number)
+            .filter(t => Number.isFinite(t) && now - t < HOUR_MS);
+          if (withinHour.length >= cap) return undefined;
+          return [...withinHour, now];
+        });
+        if (!slot.committed) {
+          summary.overCap.push(key);
+          continue;
+        }
+        recent.push(now);
         const out = await approveOnboardingRequest(key, r, 'auto-onboarding');
         summary.approved.push(key);
-        recent.push(Date.now());
-        await db
-          .ref(`${ROOT}/recent`)
-          .set(recent)
-          .catch((e: any) => logger.warn('[OnboardingWatcher] cap window write failed (non-fatal)', { error: e.message }));
         await pushInquiry(
           db,
           `New restaurant: ${r.businessName}`,
@@ -351,6 +363,7 @@ export async function runOnboardingWatcher(
     }
   }
 
+  if (opts.requestKey) return summary;
   summary.cleanup = enabled
     ? await runCleanup(db, cfg, now)
     : {
