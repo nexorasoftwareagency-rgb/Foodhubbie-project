@@ -65,6 +65,9 @@ await page.route('**/*', r => {
     calls.push(m + ' tokens');
     return r.abort();
   }
+  if (u.startsWith('https://foodhubbie.in/signup?')) {
+    return r.fulfill({ contentType: 'text/html', body: fs.readFileSync('website/signup.html', 'utf8') });
+  }
   if (u.startsWith('https://app.foodhubbie.in/register/index.html')) {
     const html = fs.readFileSync('website/signup.html', 'utf8').replace('id="signupForm"', 'id="signupForm" data-keep-session');
     return r.fulfill({ contentType: 'text/html', body: html });
@@ -191,6 +194,10 @@ await page.evaluate(() => window.__fhFinishSignup(true));
 await page.waitForURL('https://app.foodhubbie.in/index.html#dashboard');
 ok(await page.getByRole('heading',{ name:'Dashboard' }).isVisible(), 'ready workspace opens under the same origin');
 ok(!page.url().includes('?'), 'dashboard handoff has no credential or email parameters');
+
+await page.goto('https://foodhubbie.in/signup?plan=growth&ignored=private');
+await page.waitForURL('https://app.foodhubbie.in/register/index.html?plan=growth');
+ok(await page.locator('input[value="growth"]').isChecked(), 'public signup opens the dashboard-origin form with the selected plan');
 
 await browser.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

@@ -245,6 +245,13 @@
   }
 
   var requestedPlan = new URLSearchParams(location.search).get('plan');
+  if (['https://foodhubbie.in', 'https://www.foodhubbie.in'].includes(location.origin)) {
+    var dashboardRegistration = new URL('https://app.foodhubbie.in/register/index.html');
+    if (requestedPlan === 'starter' || requestedPlan === 'growth') {
+      dashboardRegistration.searchParams.set('plan', requestedPlan);
+    }
+    location.replace(dashboardRegistration.href);
+  }
   if (requestedPlan === 'starter' || requestedPlan === 'growth') {
     planGroup.querySelector('[value="' + requestedPlan + '"]').checked = true;
   }
