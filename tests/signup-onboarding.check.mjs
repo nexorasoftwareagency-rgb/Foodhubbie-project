@@ -5,6 +5,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright'); // CJS resolution honours NODE_PATH / global installs
 import path from 'path';
+import fs from 'node:fs';
 import { pathToFileURL } from 'url';
 
 const url = pathToFileURL(path.resolve('website/signup.html')).href;
@@ -25,6 +26,11 @@ await page.addInitScript(() => {
         const e = new Error('email in use'); e.code = 'auth/email-already-in-use'; throw e;
       }
       return { uid: 'uid-new' };
+    },
+    existingDashboard: async () => false,
+    prepareDashboard: async (uid, key) => {
+      window.__fhPreparedSignup = [uid, key];
+      return new Promise(resolve => { window.__fhFinishSignup = resolve; });
     },
     signInExisting: async (email, password) => {
       window.__fhSignupAuth.calls.push(['signin', email, password]);
@@ -58,6 +64,13 @@ await page.route('**/*', r => {
     // hands over with ?email=... instead.
     calls.push(m + ' tokens');
     return r.abort();
+  }
+  if (u.startsWith('https://app.foodhubbie.in/register/index.html')) {
+    const html = fs.readFileSync('website/signup.html', 'utf8').replace('id="signupForm"', 'id="signupForm" data-keep-session');
+    return r.fulfill({ contentType: 'text/html', body: html });
+  }
+  if (u.startsWith('https://app.foodhubbie.in/index.html')) {
+    return r.fulfill({ contentType: 'text/html', body: '<h1>Dashboard</h1>' });
   }
   if (u.startsWith('https://app.foodhubbie.in/')) {
     calls.push('GET admin-login ' + u);
@@ -165,6 +178,19 @@ ok(last.authUid === 'uid-existing', 'a resumed signup reuses the existing accoun
 ok(last.plan === 'growth' && last.whatsappConnect === 'meta', 'Growth records an explicit Meta setup request');
 ok((await page.textContent('#successInitialTopUp')) === '₹1,500', 'the signup handoff keeps the selected wallet requirement');
 ok(bodies.filter(b => b.adminEmail === 'a@sg.com').length === 3, 'still exactly one request write per submit attempt');
+
+await page.goto('https://app.foodhubbie.in/register/index.html?plan=starter');
+await fillForm();
+await page.evaluate(() => document.getElementById('signupForm').requestSubmit());
+await page.waitForFunction(() => Boolean(window.__fhFinishSignup));
+ok((await page.evaluate(() => window.__fhPreparedSignup)).join('|') === 'uid-new|-Kreq1', 'dashboard signup waits on the signed-in owner and saved request');
+ok(!(await page.locator('#successLoginLink').isVisible()), 'dashboard signup skips the login screen');
+ok(await page.locator('#fPassword').inputValue() === '', 'password is cleared while the new workspace provisions');
+ok(await page.locator('#signupDashboardStatus').isVisible(), 'processing state remains visible until the dashboard exists');
+await page.evaluate(() => window.__fhFinishSignup(true));
+await page.waitForURL('https://app.foodhubbie.in/index.html#dashboard');
+ok(await page.getByRole('heading',{ name:'Dashboard' }).isVisible(), 'ready workspace opens under the same origin');
+ok(!page.url().includes('?'), 'dashboard handoff has no credential or email parameters');
 
 await browser.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

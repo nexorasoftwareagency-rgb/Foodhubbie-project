@@ -211,10 +211,14 @@ export async function approveOnboardingRequest(
   if (curAdmin && (curAdmin.businessId !== bid || curAdmin.outlet !== oid)) {
     throw new HttpError(409, 'This login already belongs to another outlet. Sign up with a different email.');
   }
-  await db.ref(`admins/${uid}`).update({
-    email: adminEmail, outlet: oid, businessId: bid, role: 'owner',
-    ...(curAdmin ? {} : { name: adminName || outletName }),
+  const ownerClaim = await db.ref(`admins/${uid}`).transaction(owner => {
+    if (owner && (owner.businessId !== bid || owner.outlet !== oid)) return;
+    return {
+      ...(owner || { name: adminName || outletName }),
+      email: adminEmail, outlet: oid, businessId: bid, role: 'owner',
+    };
   });
+  if (!ownerClaim.committed) throw new HttpError(409, 'This login already belongs to another outlet. Sign up with a different email.');
 
   const now = serverTimestamp;
   await db.ref().update({
@@ -239,6 +243,7 @@ export async function approveOnboardingRequest(
           adminLogin: { email: adminEmail, updatedAt: now },
           settings: {
             ...(tplDefaults?.settings || {}),
+            Store: { ...(tplDefaults?.settings?.Store || {}), storeName: outletName },
             features: { ...(tplDefaults?.settings?.features || {}), discountApproval: false },
           },
         },
@@ -268,6 +273,36 @@ export async function approveOnboardingRequest(
 }
 
 // ---- handlers ---------------------------------------------------------------
+async function handleProvision(req: any, res: any): Promise<void> {
+  const token = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ''))?.[1];
+  if (!token) throw new HttpError(401, 'Sign in to finish signup');
+  let user;
+  try {
+    user = await getAuth().verifyIdToken(token, true);
+  } catch {
+    throw new HttpError(401, 'Sign in again to finish signup');
+  }
+  const { requestKey } = await readJsonBody(req, 1024, 'Request body is too large') || {};
+  if (typeof requestKey !== 'string' || !/^[-A-Za-z0-9_]{20}$/.test(requestKey)) {
+    throw new HttpError(400, 'Invalid signup request');
+  }
+  const db = getDB();
+  const row = (await db.ref('onboardingRequests/' + requestKey).get()).val();
+  if (!row || row.authUid !== user.uid || !user.email || user.email.toLowerCase() !== String(row.adminEmail || '').toLowerCase()) {
+    throw new HttpError(404, 'Signup request was not found');
+  }
+  if (!['starter', 'growth'].includes(row.plan) || row.source !== 'website') {
+    throw new HttpError(409, 'This signup uses assisted setup');
+  }
+  if (row.status === 'approved') { res.json({ ready: true }); return; }
+  if (row.status !== 'pending') throw new HttpError(409, 'This signup needs review');
+  // The scheduled watcher uses the same approval core in this module.
+  const { runOnboardingWatcher } = await import('../scheduled/onboardingWatcher');
+  const result = await runOnboardingWatcher(db, { requestKey });
+  const ready = result.approved.includes(requestKey);
+  res.status(ready ? 200 : 202).json({ ready });
+}
+
 async function handleStatus(req: any, res: any): Promise<void> {
   await supremeFromToken(req); // read-only: support accounts may check
   const bid = String((req.query && req.query.bid) || '');
@@ -344,6 +379,7 @@ async function handlePassword(req: any, res: any): Promise<void> {
 }
 
 const KNOWN_ROUTES = new Set([
+  '/api/signup/provision',
   '/api/admin/outlet-admin-status',
   '/api/admin/approve-onboarding',
   '/api/admin/update-password',
@@ -372,6 +408,10 @@ export const tenantOnboarding = onRequest(
         return;
       }
       await initializeAdmin();
+      if (route === '/api/signup/provision' && req.method === 'POST') {
+        await handleProvision(req, res);
+        return;
+      }
       if (route === '/api/admin/outlet-admin-status' && req.method === 'GET') {
         await handleStatus(req, res);
         return;

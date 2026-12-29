@@ -48,6 +48,7 @@
   .form-card.is-done .form-fields{display:none}
   .success{display:none;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:12px;padding:18px 20px;line-height:1.6;font-size:15px}
   .success.show{display:block}
+  .success [hidden]{display:none!important}
   .success-cta{display:inline-block;margin-top:14px;padding:12px 20px;border-radius:12px;background:#065f46;color:#fff;text-decoration:none;font-weight:600}
   .success-cta:hover{background:#047857}
 
@@ -193,13 +194,15 @@
   </div>
 
     <div class="success" id="successMsg" role="status" tabindex="-1">
-      ✅ <b>Registration received!</b><br>
-      <ol class="signup-steps">
+      <b id="signupSuccessTitle">Registration received!</b><br>
+      <p id="signupDashboardStatus" hidden>Creating your dashboard. This page will open it automatically when it's ready.</p>
+      <ol class="signup-steps" id="signupLegacySteps">
         <li>Allow a few minutes for your <span id="successPlanName"></span> dashboard to be created, then sign in with the login you chose.</li>
         <li>Verify your email using the link sent on your first login. You can set up your menu and tables while the outlet is getting ready.</li>
         <li>To start taking online orders, add at least <strong id="successInitialTopUp"></strong> from Billing and check your activation status.</li>
       </ol>
       <a class="success-cta" id="successLoginLink" href="#">Continue to the login screen</a>
+      <button type="button" class="submit-btn" id="checkDashboard" hidden>Check dashboard status</button>
     </div>
   </form>
 </div>
@@ -252,6 +255,8 @@
   var DB_URL = 'https://foodhubbie-10-default-rtdb.firebaseio.com';
   // The Admin login screen, with the applicant's email pre-filled.
   var ADMIN_LOGIN_URL = 'https://app.foodhubbie.in/?email=';
+  var DASHBOARD_SIGNUP = location.origin === 'https://app.foodhubbie.in'
+    && document.getElementById('signupForm').hasAttribute('data-keep-session');
 
   // The one-time login token is gone: it carried the PLAINTEXT password into
   // RTDB (readable by anyone holding the token id, and the token travelled in
@@ -279,6 +284,24 @@
     if (window.__fhSignupAuth) return window.__fhSignupAuth;
     return import('./signup-auth.js');
   }
+
+  async function openWhenReady() {
+    var message = document.getElementById('signupDashboardStatus');
+    var check = document.getElementById('checkDashboard');
+    check.hidden = true;
+    message.textContent = "Creating your dashboard. This page will open it automatically when it's ready.";
+    try {
+      var mod = await signupAuthModule();
+      if (await mod.prepareDashboard(_accountUid, _reqKey)) {
+        sessionStorage.removeItem('fh:signupRequest:' + _accountUid);
+        location.replace('/index.html#dashboard');
+        return;
+      }
+    } catch (_) { /* Keep the owner's session so they can check again. */ }
+    message.textContent = 'Your registration is saved. Check again to see if your dashboard is ready.';
+    check.hidden = false;
+  }
+  document.getElementById('checkDashboard').addEventListener('click', openWhenReady);
 
   async function ensureAdminAccount(v) {
     if (_accountUid) return _accountUid;
@@ -399,6 +422,17 @@
       // deliberately NOT written to the database.
       await ensureAdminAccount(v);
 
+      if (DASHBOARD_SIGNUP) {
+        var mod = await signupAuthModule();
+        if (await mod.existingDashboard(_accountUid)) {
+          document.getElementById('fPassword').value = '';
+          document.getElementById('fPassword2').value = '';
+          location.replace('/index.html#dashboard');
+          return false;
+        }
+        _reqKey = _reqKey || sessionStorage.getItem('fh:signupRequest:' + _accountUid);
+      }
+
       // Step 2: the public request. Only a uid pointer, never a credential.
       if (!_reqKey) {
         var res = await fetch(DB_URL + '/onboardingRequests.json', {
@@ -426,9 +460,10 @@
         var saved = await res.json();
         if (!saved || !saved.name) throw new Error('Save returned no key');
         _reqKey = saved.name;
+        if (DASHBOARD_SIGNUP) sessionStorage.setItem('fh:signupRequest:' + _accountUid, _reqKey);
       }
     } catch (err) {
-      console.warn('Signup failed', err && err.code ? err.code : err);
+      console.warn('Signup failed', err && err.code ? err.code : 'request-failed');
       var isAuth = err && typeof err.code === 'string' && err.code.indexOf('auth/') === 0;
       var isTaken = err && err.code === 'signup/email-taken';
       status.textContent = (isAuth || isTaken)
@@ -471,6 +506,14 @@
     document.getElementById('successInitialTopUp').textContent = v.whatsappConnect ? '₹1,500' : '₹1,000';
     ok.classList.add('show');
     ok.focus();
+
+    if (DASHBOARD_SIGNUP) {
+      document.getElementById('signupSuccessTitle').textContent = 'Setting up your restaurant';
+      document.getElementById('signupDashboardStatus').hidden = false;
+      document.getElementById('signupLegacySteps').hidden = true;
+      document.getElementById('successLoginLink').hidden = true;
+      void openWhenReady();
+    }
 
     return false;
   }

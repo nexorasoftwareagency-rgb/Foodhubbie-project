@@ -5,16 +5,13 @@
  * It leads with the ONE step that unblocks go-live and links straight to the
  * control that performs it — no dead ends, no buttons that only open a paywall.
  *
- * Progress is DERIVED from data that already exists (store profile, categories,
- * dishes, tables, WhatsApp link, wallet, orders), so there is no new schema,
- * nothing to save, and it resumes correctly after refresh or re-login.
+ * Progress is derived from the owner email, store profile, menu and wallet.
+ * It resumes correctly after refresh or re-login.
  * Read-only: it never writes.
  *
- * Locked-outlet WhatsApp connection is done by the FoodHubbie team (Supreme Admin),
- * so that step hands off to support instead of linking to a tab the owner cannot use.
  */
 import { state } from '../state.js';
-import { Outlet, billingRef, get, query, limitToLast } from '../firebase.js';
+import { auth, Outlet, billingRef, get, query, limitToLast } from '../firebase.js';
 import { canAccessTab, switchTab, supportWaFor } from '../ui.js';
 import { computeWallet, MIN_TOPUP } from '../../shared/cost-math.js';
 
@@ -22,7 +19,6 @@ const PANEL_ID = 'setupChecklist';
 // Published minimum: ₹1,000, or ₹1,500 once the outlet has a WhatsApp bot. Recomputed
 // per load from the bot node, so the copy and the pay request always agree.
 let WALLET_AMOUNT = `\u20B9${MIN_TOPUP.toLocaleString('en-IN')}`;
-const WA_CONNECTED = ['active', 'connected'];
 
 async function exists(path) {
     try {
@@ -34,32 +30,29 @@ async function exists(path) {
 }
 
 async function collectTasks() {
-    const [storeSnap, hasCategories, hasDishes, hasTables, hasOrders, waSnap, billingSnap, botSnap] = await Promise.all([
+    const [storeSnap, hasCategories, hasDishes, billingSnap, botSnap, requestedBot] = await Promise.all([
         get(Outlet.ref('settings/Store')).catch(() => null),
         exists('categories'),
         exists('dishes'),
-        exists('tables'),
-        exists('orders'),
-        get(Outlet.ref('whatsapp/status')).catch(() => null),
         get(billingRef()).catch(() => null),
         get(Outlet.ref('bot/transport')).catch(() => null),
+        get(Outlet.ref('whatsapp/requestedConnect')).catch(() => null),
     ]);
     // A brand-new outlet simply has no Store node yet — that is "not done", not "unknown".
     // `null` is reserved for a read that actually failed.
     const store = storeSnap ? (storeSnap.exists() ? storeSnap.val() : {}) : null;
-    const waStatus = waSnap && waSnap.exists() ? String(waSnap.val()) : '';
     // null = could not read billing (never claim done / not done)
-    const hasWhatsApp = !!(botSnap && botSnap.exists());
+    const hasWhatsApp = Boolean(botSnap?.exists() || requestedBot?.val() === 'meta');
     const wallet = billingSnap ? computeWallet({ billing: billingSnap.val() || {}, hasWhatsApp }) : null;
     const topUpDone = wallet ? wallet.topUpDone : null;
     WALLET_AMOUNT = `\u20B9${(wallet ? wallet.minTopUp : MIN_TOPUP).toLocaleString('en-IN')}`;
-    const waConnected = waSnap ? WA_CONNECTED.includes(waStatus) : null;
+    const user = auth.currentUser;
 
     const tasks = [
         { id: 'profile', required: true, done: store ? !!(store.storeName && store.address) : null,
-          title: 'Add your restaurant name and address',
-          hint: 'Shown on bills and on your customer menu.',
-          cta: { label: 'Open settings', tab: 'settings', subtab: 'general', focus: '#settingStoreName' } },
+          title: 'Confirm your restaurant details',
+          hint: 'Check the restaurant name and add the address shown on bills and your menu.',
+          cta: { label: 'Open restaurant details', tab: 'settings', subtab: 'general', focus: '#settingStoreAddress' } },
 
         { id: 'category', required: true, done: hasCategories,
           title: 'Create a menu category',
@@ -71,34 +64,19 @@ async function collectTasks() {
           hint: 'Customers cannot order until your menu has at least one dish.',
           cta: { label: 'Add a dish', tab: 'menu', open: '#btnAddDishChoice' } },
 
-        { id: 'tables', required: false, done: hasTables,
-          title: 'Add tables for QR ordering',
-          hint: 'Skip this if you only take delivery or takeaway orders.',
-          cta: { label: 'Add a table', tab: 'tables', open: '[data-action="openAddTable"]' } },
-
-        { id: 'whatsapp', required: false, done: waConnected,
-          title: 'Connect WhatsApp ordering',
-          hint: waConnected
-              ? 'WhatsApp ordering is connected.'
-              : waStatus === 'pending'
-                  ? "We're setting up your WhatsApp number — we'll message you the moment it is ready."
-                  : 'Optional. Our team connects WhatsApp for you so customers can order from a chat.',
-          cta: waStatus === 'pending' || waConnected ? null : { label: 'Ask us to connect it', support: 'connect' } },
+        ...(user?.email ? [{ id: 'verify', required: true, done: user.emailVerified === true,
+          title: 'Verify your sign-in email',
+          hint: 'Open the verification email, then use Check again in this dashboard.',
+          cta: { label: 'Open email verification', verify: true } }] : []),
 
         { id: 'topup', required: true, done: topUpDone,
           title: `Add ${WALLET_AMOUNT} to your wallet`,
           hint: topUpDone
-              ? "Payment received — we're switching your restaurant live now."
+              ? 'Wallet funding is recorded.'
               : "This is your order balance, not a fee: it pays for the orders you take. Pay by UPI or bank transfer and we'll add it.",
           cta: { label: 'Contact us to top up', support: 'topup' },
           secondary: { label: 'See wallet', tab: 'costs' } },
 
-        { id: 'order', required: false, done: hasOrders, needsLive: true,
-          title: 'Take your first order',
-          hint: hasOrders === true
-              ? 'First order taken — you are ready for customers.'
-              : 'Available once you are live — use Walk-in billing to bill a table.',
-          cta: { label: 'Open billing', tab: 'walkin' } },
     ];
     return { tasks, outletLabel: (store && store.storeName) || 'my restaurant' };
 }
@@ -106,7 +84,7 @@ async function collectTasks() {
 // A step is actionable when it still needs doing AND this role can reach its target.
 // `needsLive` steps (take your first order) stay disabled until the outlet is unlocked.
 const canGo = (t) => t.done !== true && !(t.needsLive && state.locked) && !!t.cta
-    && (!!t.cta.support || (!!t.cta.tab && canAccessTab(t.cta.tab)));
+    && (!!t.cta.verify || !!t.cta.support || (!!t.cta.tab && canAccessTab(t.cta.tab)));
 
 function openSupport(kind, outletLabel) {
     // The prefilled message carries the tenant ids + the admin email so Supreme
@@ -137,6 +115,11 @@ function flash(el) {
 async function gotoStep(task, outletLabel) {
     const c = task.cta;
     if (!c) return;
+    if (c.verify) {
+        const button = await waitFor('#emailVerifyBanner [data-ev-check]');
+        if (button) { flash(button); button.focus(); }
+        return;
+    }
     if (c.support) return openSupport(c.support, outletLabel);
     if (!c.tab || !canAccessTab(c.tab)) return;
     await switchTab(c.tab);
@@ -188,8 +171,8 @@ function render(el, tasks, outletLabel) {
            </div>`
         : allRequiredDone
             ? `<div class="setup-hero setup-hero--done">
-                   <div class="setup-hero__title">Everything is set up</div>
-                   <p class="setup-hero__hint">We're switching your restaurant live — this page unlocks on its own as soon as it's done.</p>
+                   <div class="setup-hero__title">Ready for activation</div>
+                   <p class="setup-hero__hint">Your setup is complete. The dashboard will open for orders as soon as FoodHubbie activates the outlet.</p>
                </div>`
             : `<div class="setup-hero">
                    <div class="setup-hero__title">Some steps could not be checked</div>
@@ -257,3 +240,5 @@ export async function loadSetupChecklist() {
         el.style.display = 'none';
     }
 }
+
+window.addEventListener('fh:email-verified', () => void loadSetupChecklist());
