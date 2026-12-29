@@ -874,7 +874,7 @@ export const LOYALTY_CSS = `
 .lyd-switch[aria-checked="true"] .lyd-switch-knob{transform:translateX(18px)}
 .lyd-switch:disabled{opacity:.6;cursor:wait}
 
-.lyd-tabs{display:flex;gap:4px;padding:5px;border-radius:16px;margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
+.lyd-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:12px;margin-bottom:18px}
 .lyd-tabs::-webkit-scrollbar{display:none}
 .lyd-tab{position:relative;flex:1 0 auto;background:none;border:0;border-radius:11px;padding:10px 18px;font-size:14px;font-weight:600;color:var(--lyd-sub);cursor:pointer;min-height:44px;transition:background .18s,color .18s,box-shadow .18s}
 .lyd-tab:hover{color:var(--lyd-ink);background:rgba(255,255,255,.5)}

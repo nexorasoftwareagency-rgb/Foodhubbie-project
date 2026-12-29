@@ -160,7 +160,7 @@ await scenario('overview on a phone: no sideways scroll in any view', MOBILE, as
     await shot(page, '2-overview-mobile');
     const sw = await page.$eval('#lyd-earn-switch', e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
     assert.deepEqual(sw, [44, 26], 'switch keeps its shape despite the global mobile button rules');
-    for (const v of ['overview', 'members', 'rewards', 'rules']) {
+    for (const v of ['overview', 'members', 'rewards', 'rules', 'channels']) {
         const r = await page.$eval(`#lyd-tab-${v}`, e => { const b = e.getBoundingClientRect(); return b.right <= window.innerWidth && b.left >= 0; });
         assert.ok(r, `${v} tab is clipped at 390px`);
         await page.click(`#lyd-tab-${v}`);
@@ -336,9 +336,25 @@ await scenario('keyboard: arrow keys move between tabs; roving tabindex', DESKTO
     assert.equal(await page.getAttribute('#lyd-tab-members', 'aria-selected'), 'true');
     assert.equal(await page.getAttribute('#lyd-tab-overview', 'tabindex'), '-1');
     await page.keyboard.press('End');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'lyd-tab-rules');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'lyd-tab-channels');
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'lyd-tab-overview', 'wraps around');
+});
+
+await scenario('manager can read channels and member balances but program controls are disabled', MOBILE, async (page) => {
+    await page.evaluate(() => { window.__loyaltyRole = 'manager'; });
+    await page.click('#lyd-tab-channels');
+    assert.match(await page.locator('#lyd-panel').textContent(), /WhatsApp ordering/);
+    assert.equal(await page.locator('#lyd-earn-switch').isDisabled(), true);
+    await page.click('#lyd-tab-rules');
+    assert.equal(await page.locator('#loyalty-earn-rate').isDisabled(), true);
+    await page.click('#lyd-tab-members');
+    await page.fill('#loyalty-lookup-phone', '9876543210');
+    await page.click('#loyalty-search-customer');
+    await page.waitForSelector('.lyd-member');
+    assert.equal(await page.locator('#lyd-balance').textContent(), '280');
+    assert.equal(await page.locator('[data-action="loyalty-adjust-points"]').count(), 0);
+    assert.equal(await page.evaluate(() => window.__writes.length), 0);
 });
 
 await scenario('overview: empty program points to the rules', DESKTOP, async (page) => {
