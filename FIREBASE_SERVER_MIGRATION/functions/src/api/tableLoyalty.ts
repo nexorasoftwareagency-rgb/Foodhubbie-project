@@ -316,7 +316,7 @@ async function counterReward(who: any, raw: any, hold: boolean) {
     if (id !== oid && !(await entitled(bid, id))) continue;
     if (id !== oid && (await db.ref(source + '/disabled').get()).val() === true) continue;
     const path = source + '/customers/' + phone + '/rewards';
-    const rows = (await db.ref(path).get()).val() || {};
+    const rows = (await db.ref(path).orderByChild('code').equalTo(raw.code).limitToFirst(2).get()).val() || {};
     for (const [rewardKey, reward] of Object.entries<any>(rows)) {
       if (reward?.code === raw.code && reward.status === 'active') matches.push({ id, rewardKey, reward, path });
     }
@@ -376,6 +376,27 @@ export async function synchronizeCounterReward(bid: string, oid: string, orderId
     { ...row, state: reverse ? 'reversed' : 'settled', checkedAt: Date.now() });
 }
 
+async function cancelBeforeCollection(who: any, raw: any) {
+  const { bid, oid } = who;
+  const db = getDB();
+  const entry = key(raw.entry);
+  const phone = key(raw.phone);
+  if (!/^[6-9]\d{9}$/.test(phone)) throw new HttpError(422, 'Invalid mobile number.');
+  const ledger = db.ref(`loyaltyCounterLedger/${bid}/${oid}/${entry}`);
+  const record = (await ledger.get()).val();
+  if (!record || record.state !== 'reserved' || record.orderId !== raw.orderId ||
+      (await db.ref(`businesses/${bid}/outlets/${oid}/orders/${key(raw.orderId)}`).get()).exists())
+    throw new HttpError(409, 'Check the settlement register. This reservation cannot be released.');
+  const reward = db.ref(`businesses/${bid}/outlets/${key(record.source)}/customers/${phone}/rewards/${key(raw.rewardKey)}`);
+  const released = await changeExisting(reward, row => row.status === 'pos-held' && row.posEntry === entry &&
+      row.posOrder === record.orderId && row.posOutlet === oid && row.posStaff === who.uid
+      ? { ...row, status:'active', posOrder:null, posOutlet:null, posAmount:null, posAt:null, posEntry:null, posStaff:null }
+      : undefined);
+  if (!released.committed) throw new HttpError(409, 'Review the reservation with your administrator.');
+  await changeExisting(ledger, row => row.state === 'reserved' ? { ...row, state:'released', checkedAt:Date.now() } : undefined);
+  return { released:true };
+}
+
 async function register(who: any, raw: any) {
   if (!owner(who)) throw new HttpError(403, 'Administrator access required.');
   const { bid, oid } = who;
@@ -409,16 +430,17 @@ export const tableLoyalty = onRequest({ region: 'us-central1', timeoutSeconds: 3
   if (req.method === 'GET' && route === '/health') { res.json({ ok: true }); return; }
   try {
     await initializeAdmin();
-    if (req.method !== 'POST' || !['/request', '/quote', '/prepare', '/settled', '/void', '/branches', '/counter', '/reserve', '/program', '/dates', '/register'].includes(route)) throw new HttpError(404, 'Unavailable.');
+    if (req.method !== 'POST' || !['/request', '/quote', '/prepare', '/settled', '/void', '/branches', '/counter', '/reserve', '/program', '/dates', '/register', '/release'].includes(route)) throw new HttpError(404, 'Unavailable.');
     const raw = await readJsonBody(req, route === '/program' ? 65536 : 4000, 'The table request is too large.');
     if (route === '/request') { res.json(await requestBill(req, raw)); return; }
-    const who = await tenantFromToken(req);
+    const who = await tenantFromToken(req, true);
     if (who.isDemo || !['admin', 'owner', 'manager', 'cashier', 'super admin'].includes(who.role) && !who.isSuper && !who.isSupreme) {
       throw new HttpError(403, 'A staff account with table payment access is required.');
     }
     if (raw.outlet && raw.outlet !== who.oid) throw new HttpError(403, 'Switch to your assigned outlet.');
     if (['/branches','/counter','/reserve','/program','/dates'].includes(route) && !(route === '/dates' && raw.remove === true)
         && !(await entitled(who.bid, who.oid))) throw new HttpError(403, 'Loyalty requires Growth. Check Settings > Features or upgrade your plan.');
+    if (route === '/release') { res.json(await cancelBeforeCollection(who, raw)); return; }
     if (route === '/register') { res.json(await register(who, raw)); return; }
     if (route === '/program') { res.json(await program(who, raw)); return; }
     if (route === '/dates') { res.json(await memberDates(who, raw)); return; }

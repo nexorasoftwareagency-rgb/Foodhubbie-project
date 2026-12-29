@@ -100,7 +100,7 @@ export async function mountProgram(host, tab) {
                         note.textContent = new Date(row.at).toLocaleString('en-IN',{ timeZone:'Asia/Kolkata' }) + ' IST. Issued by ' + row.source +
                             '. Gross ' + money(row.gross) + ', reward ' + money(row.amount) + ', due ' + money(row.due) + '.';
                         line.append(title,note);
-                        if (row.state !== 'reversed') {
+                        if (!['reversed','released'].includes(row.state)) {
                             const retry = document.createElement('button');
                             retry.type = 'button';
                             retry.className = 'btn';

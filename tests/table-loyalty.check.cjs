@@ -11,6 +11,9 @@ const seed = (path, value) => rows.set(path, structuredClone(value));
 const read = path => structuredClone(rows.get(path) ?? null);
 const removeOrSet = (path, value) => value === null ? rows.delete(path) : seed(path, value);
 const ref = name => ({
+    orderByChild(field) { assert.equal(field,'code'); return this; },
+    equalTo(code) { assert.match(code,/^LOYAL[0-9]{6}$/); return this; },
+    limitToFirst(limit) { assert.equal(limit,2); return this; },
     async set(value) { seed(name, value); },
     async remove() { rows.delete(name); },
     async get() { return { val: () => read(name), exists: () => rows.has(name) }; },
@@ -160,6 +163,15 @@ async function test() {
     assert.equal(preview.result.duePaise, 16500);
     const args = { ...sale, ...preview.result.tender, orderId: 'pos-1' };
     assert.equal((await call('/reserve', { ...args, amountPaise: 1 }, 'staff')).code, 409);
+    const temporary = await call('/reserve', { ...args, orderId:'pos-cancel' }, 'staff');
+    const releaseArgs = { ...args, orderId:'pos-cancel', entry:temporary.result.tender.entry };
+    const cashier = actor.uid;
+    actor.uid = 'other-staff';
+    assert.equal((await call('/release', releaseArgs, 'staff')).code,409);
+    actor.uid = cashier;
+    assert.equal((await call('/release', releaseArgs, 'staff')).result.released,true);
+    assert.equal(read(other + '/saved').status,'active');
+    assert.equal((await call('/release', releaseArgs, 'staff')).code,409);
     const reserved = await call('/reserve', args, 'staff');
     assert.equal(reserved.code, 200);
     assert.equal((await call('/reserve', args, 'staff')).code, 409);

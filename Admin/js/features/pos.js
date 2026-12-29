@@ -1559,9 +1559,9 @@ export async function submitWalkinSale() {
         if (code) {
             quote = await counter('counter');
             const money = p => 'Rs ' + (p / 100).toFixed(2);
-            if (!await ui.showConfirm('Collect ' + money(quote.duePaise) + (quote.duePaise ? ' by ' + method : ''),
+            if (!await ui.showConfirm('Review ' + money(quote.duePaise) + (quote.duePaise ? ' by ' + method : ''),
                 'Bill ' + money(Math.round(total * 100)) + ' less loyalty ' + money(quote.tender.amountPaise) +
-                '. This uses the entire saved reward. Confirm after collection.', 'Record sale', 'Back')) return;
+                '. This uses the entire saved reward. Reserve before collecting payment.', 'Reserve reward', 'Back')) return;
             if (Outlet.current !== saleOutlet) throw new Error('Outlet changed. Review the sale.');
         }
 
@@ -1619,6 +1619,14 @@ export async function submitWalkinSale() {
         if (quote) {
             const { tender, duePaise } = await counter('reserve', { orderId, ...quote.tender });
             if (Outlet.current !== saleOutlet) throw new Error('Outlet changed. Review the reserved reward.');
+            if (!await ui.showConfirm(duePaise ? 'Collect Rs ' + (duePaise / 100).toFixed(2) + ' by ' + method : 'Fully covered by loyalty',
+                duePaise ? 'Confirm only after receiving payment.' : 'No payment is due. Confirm to complete the sale.',
+                duePaise ? 'Payment received' : 'Complete sale', 'Cancel and release')) {
+                await counter('release', { entry:tender.entry, orderId, rewardKey:tender.rewardKey });
+                ui.showToast('Reservation released. No sale recorded.', 'info');
+                return;
+            }
+            if (Outlet.current !== saleOutlet) throw new Error('Outlet changed. Review the reserved reward before retrying.');
             orderData.loyaltyTender = tender;
             orderData.totalDue = duePaise / 100;
             orderData.paymentMethod = 'Loyalty Rs ' + (tender.amountPaise / 100).toFixed(2) +
