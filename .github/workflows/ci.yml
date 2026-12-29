@@ -169,7 +169,9 @@ jobs:
         run: node tests/fcm-dead-token-codes.check.cjs
 
       - name: Loyalty dashboard guard (view math, a11y, config shape)
-        run: node tests/loyalty-dashboard.check.mjs
+        run: |
+          node tests/loyalty-dashboard.check.mjs
+          node tests/loyalty-dashboard.browser.mjs
 
       - name: Menu sub-tabs guard (one sidebar entry, three sub-tabs)
         run: node tests/admin-menu-subtabs.check.mjs
@@ -205,7 +207,11 @@ jobs:
         run: node tests/order-finalizer.check.cjs
 
       - name: Loyalty relay guard (earn/clawback math, claim, one switch)
-        run: node tests/loyalty-engine.check.cjs
+        run: |
+          node tests/loyalty-engine.check.cjs
+          node tests/loyalty-redeem.check.cjs
+          node tests/table-loyalty.check.cjs
+          node bot/inbound-flow.js
 
       - name: Rider relay guard (copy, resolution, leaf triggers, one switch)
         run: node tests/rider-notify.check.cjs

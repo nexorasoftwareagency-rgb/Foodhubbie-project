@@ -10,6 +10,8 @@
 // bill" always shows exactly what the bot will award.
 // ============================================================================
 
+import { loyaltyBalance } from '../../../shared/loyalty-math.js';
+
 export const TIER_KEYS = ['bronze', 'silver', 'gold'];
 export const TIER_LABEL = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold' };
 
@@ -22,6 +24,8 @@ export const DEFAULTS = {
     earnEnabled: true,
     dineInEarnEnabled: true,
     clawbackEnabled: true,
+    tableRedeemEnabled: false,
+    reminderDays: 0, birthdayPoints: 0, anniversaryPoints: 0,
     tiers: {
         bronze: { min: 0, label: 'Bronze', multiplier: 1 },
         silver: { min: 1000, label: 'Silver', multiplier: 1.25 },
@@ -125,6 +129,10 @@ export function cloneConfig(c) {
         earnEnabled: c.earnEnabled !== false,
         dineInEarnEnabled: c.dineInEarnEnabled !== false,
         clawbackEnabled: c.clawbackEnabled !== false,
+        tableRedeemEnabled: c.tableRedeemEnabled === true,
+        reminderDays: Number(c.reminderDays) || 0,
+        birthdayPoints: Number(c.birthdayPoints) || 0,
+        anniversaryPoints: Number(c.anniversaryPoints) || 0,
         tiers,
         rewards: Array.isArray(c.rewards) ? c.rewards.map(r => ({ ...r })) : DEFAULTS.rewards.map(r => ({ ...r }))
     };
@@ -321,14 +329,14 @@ export function tallyOutstanding(rows, config, meta = {}) {
     const list = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r === 'object');
     let points = 0, holders = 0;
     for (const r of list) {
-        const p = Math.max(0, Number(r.points) || 0);
+        const p = loyaltyBalance(r, config?.expiryDays);
         points += p;
         if (p > 0) holders++;
     }
     const valuePaise = (config && config.redeemValuePaisePerPoint) || DEFAULTS.redeemValuePaisePerPoint;
     return {
         points, holders, counted: list.length,
-        valueRs: Math.round((points * valuePaise) / 100),
+        valueRs: points * valuePaise / 100,
         failed: Number(meta.failed) || 0,
         total: Number(meta.total) || list.length,
         at: meta.at || null
@@ -366,7 +374,8 @@ const VIEWS = [
     ['overview', 'Overview'],
     ['members', 'Members'],
     ['rewards', 'Rewards'],
-    ['rules', 'Rules']
+    ['rules', 'Rules'],
+    ['channels', 'Channels']
 ];
 
 export function tierChip(t, config) {
@@ -374,7 +383,7 @@ export function tierChip(t, config) {
     return `<span class="lyd-tier lyd-tier-${k}"><i aria-hidden="true"></i>${esc(tierLabel(k, config))}</span>`;
 }
 
-export function renderShell({ view, earnOn, dirty, outlet, body }) {
+export function renderShell({ view, earnOn, dirty, outlet, body, canEdit = true }) {
     const tabs = VIEWS.map(([k, label]) => {
         const on = k === view;
         const dot = (k === 'rules' && dirty) ? '<span class="lyd-unsaved-dot" title="Unsaved changes"><span class="lyd-sr">Unsaved changes</span></span>' : '';
@@ -383,19 +392,18 @@ export function renderShell({ view, earnOn, dirty, outlet, body }) {
     }).join('');
     return `
     <div class="lyd">
-        <div class="lyd-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="lyd-inner">
         <header class="lyd-head">
             <div>
                 <h2 class="lyd-title">Loyalty</h2>
-                <p class="lyd-lede">Points your regulars earn and spend at ${esc(outlet || 'this kitchen')}.</p>
+                <p class="lyd-lede">Manage member balances, rewards and earning rules for ${esc(outlet || 'this kitchen')}.</p>
             </div>
             <div class="lyd-earn">
                 <button type="button" role="switch" class="lyd-switch" id="lyd-earn-switch" data-action="loyalty-toggle-earning"
-                    aria-checked="${earnOn ? 'true' : 'false'}" aria-labelledby="lyd-earn-state"><span class="lyd-switch-knob"></span></button>
+                    aria-checked="${earnOn ? 'true' : 'false'}" aria-labelledby="lyd-earn-state" ${canEdit ? '' : 'disabled'}><span class="lyd-switch-knob"></span></button>
                 <div>
                     <strong id="lyd-earn-state">${earnOn ? 'Earning is on' : 'Earning is paused'}</strong>
-                    <span>${earnOn ? 'Customers get points on new orders.' : 'No new points until you turn it back on.'}</span>
+                    <span>${canEdit ? (earnOn ? 'Eligible completed orders earn points.' : 'New orders will not earn points.') : 'View-only access'}</span>
                 </div>
             </div>
         </header>
@@ -404,6 +412,18 @@ export function renderShell({ view, earnOn, dirty, outlet, body }) {
         <div class="lyd-sr" role="status" aria-live="polite" id="lyd-live"></div>
         </div>
     </div>`;
+}
+
+export function renderChannels(config) {
+    const earn = config.earnEnabled !== false;
+    const rows = [
+        ['Customer App', earn ? 'After delivery or pickup' : 'Paused', 'Choose a saved reward at checkout.'],
+        ['WhatsApp ordering', earn ? 'After the order is fulfilled' : 'Paused', 'Open the ordering link, then use a saved reward at delivery checkout.'],
+        ['QR table ordering', earn && config.dineInEarnEnabled !== false ? 'After the table closes, for paid orders' : 'Paused', config.tableRedeemEnabled === true ? 'The guest selects a saved reward when requesting the bill.' : 'Table rewards are currently unavailable.'],
+        ['Counter POS', earn ? 'For eligible linked orders' : 'Paused', 'Enable counter rewards in Settings > Branches. Enter the guest phone and saved code at POS.']
+    ];
+    return `<section class="lyd-block"><h3 class="lyd-h">Loyalty by ordering channel</h3><ul class="lyd-channel-list">${rows.map(([name, timing, use]) =>
+        `<li><strong>${name}</strong><span>Earn · ${timing}</span><span>Redeem · ${use}</span></li>`).join('')}</ul></section>`;
 }
 
 export function renderHealth(items) {
@@ -443,7 +463,7 @@ function outstandingFigure({ outstanding, state, progress, membersKnown }) {
     const when = outstanding && outstanding.at && !counting
         ? `<span class="lyd-fig-when">Counted ${esc(fmtDate(outstanding.at))}${outstanding.failed ? `. ${num(outstanding.failed)} could not be read, so this may be low.` : '.'}</span>` : '';
     const btn = `<button type="button" class="btn-secondary btn-small lyd-update" data-action="loyalty-update-outstanding" id="lyd-update-outstanding"${counting || !membersKnown ? ' disabled' : ''}>${counting ? 'Counting\u2026' : (outstanding ? 'Update' : 'Count now')}</button>`;
-    return `<div class="lyd-fig lyd-fig-outstanding"><span class="lyd-fig-num" id="lyd-outstanding-num">${num_}</span><span class="lyd-fig-cap" id="lyd-outstanding-cap">${cap}</span>${when}${btn}</div>`;
+    return `<div class="lyd-fig lyd-fig-outstanding"><span class="lyd-fig-num" id="lyd-outstanding-num">${num_}</span><span class="lyd-fig-cap" id="lyd-outstanding-cap">${cap}</span>${when}${btn}${outstanding && !counting && !outstanding.failed ? '<button type="button" class="btn-secondary btn-small" data-action="loyalty-export-balance">Download summary</button>' : ''}</div>`;
 }
 
 export function renderOverview({ config, stats, adjustments, configured, loading, failed, names, outstanding, outstandingState, progress }) {
@@ -561,11 +581,11 @@ export function renderNoRecord(phone) {
         <p>A loyalty record is created when this customer's first order is paid. Points can be adjusted after that.</p></div>`;
 }
 
-export function renderMemberSheet({ phone, app, loy, rank, rewards, orders }, config) {
+export function renderMemberSheet({ phone, app, loy, rank, rewards, orders }, config, canEdit = true) {
     const L = loy || {};
     const A = app || {};
     const lifetime = Number(L.lifetimePoints) || 0;
-    const balance = Math.max(0, Number(L.points) || 0);
+    const balance = loyaltyBalance(L, config.expiryDays);
     const tier = TIER_KEYS.includes(L.tier) ? L.tier : tierForPoints(lifetime, config);
     const nt = nextTier(lifetime, config);
     const worth = (balance * (config.redeemValuePaisePerPoint || 100)) / 100;
@@ -581,7 +601,7 @@ export function renderMemberSheet({ phone, app, loy, rank, rewards, orders }, co
     const redeemed = rewards.length
         ? `<ul class="lyd-list lyd-hist">${rewards.map(r => `
             <li><span class="lyd-hist-main">${esc(r.label || r.rewardId || 'Reward')}</span>
-            <span class="lyd-hist-meta">Code ${esc(r.code || '—')}</span>
+            ${canEdit && r.status === 'active' ? `<span class="lyd-hist-meta">Code ${esc(r.code || '-')}</span>` : ''}
             <span class="lyd-hist-meta">${esc(fmtDate(r.redeemedAt))}</span>
             <span class="lyd-pill">${esc(r.status || 'active')}</span></li>`).join('')}</ul>`
         : `<p class="lyd-quiet">No rewards used yet.</p>`;
@@ -616,7 +636,7 @@ export function renderMemberSheet({ phone, app, loy, rank, rewards, orders }, co
             <div><dt>Orders</dt><dd>${num(L.orderCount || orders.length)}</dd></div>
             <div><dt>Rank</dt><dd class="lyd-facts-rank">${esc(rankTxt)}</dd></div>
         </dl>
-        <section class="lyd-block">
+        ${canEdit ? `<section class="lyd-block">
             <h4 class="lyd-h">Add or remove points</h4>
             <div class="lyd-adjust">
                 <div class="lyd-field">
@@ -630,8 +650,8 @@ export function renderMemberSheet({ phone, app, loy, rank, rewards, orders }, co
                 <button type="button" class="btn-primary" data-action="loyalty-adjust-points" data-phone="${esc(phone)}">Apply change</button>
             </div>
             <p class="lyd-sub" id="lyd-adj-preview" aria-live="polite">Only the points to spend change. Their tier and points earned over time stay as they are.</p>
-        </section>
-        <section class="lyd-block"><h4 class="lyd-h">Rewards used</h4>${redeemed}</section>
+        </section>` : ''}
+        <section class="lyd-block"><h4 class="lyd-h">Member rewards</h4>${redeemed}</section>
         <section class="lyd-block"><h4 class="lyd-h">Recent orders</h4>${recent}</section>
     </article>`;
 }
@@ -766,7 +786,7 @@ export function renderRules({ form, dirty, billRs, example }) {
                 ${fieldInput({ id: 'loyalty-earn-rate', label: 'Customer spends (₹) to earn 1 point', value: form.earnRs, step: 1, min: 1, short: true })}
                 ${renderQuickPicks(form)}
                 ${check('loyalty-earn-enabled', form.earnOn, 'Points earning', 'Turn off to pause all earning.')}
-                ${check('loyalty-dinein-earn-enabled', form.dineOn, 'Dine-in earning', 'Give points when a table bill is paid.')}
+                ${check('loyalty-dinein-earn-enabled', form.dineOn, 'Dine-in earning', 'Award points for paid orders once the table closes.')}
                 ${check('loyalty-clawback-enabled', form.clawOn, 'Take points back on cancel or void', 'Reverse the points when an order is cancelled or a paid bill is voided.')}
             </fieldset>
             <fieldset class="lyd-set">
@@ -815,15 +835,13 @@ export const LOYALTY_CSS = `
   --lyd-bronze:#8f5324; --lyd-bronze-bg:#f8eadf;
   --lyd-silver:#46515f; --lyd-silver-bg:#e8ecf2;
   --lyd-gold:#7d5a00; --lyd-gold-bg:#fbf0c8;
-  --g-bg:rgba(255,255,255,.58); --g-bg-strong:rgba(255,255,255,.76);
-  --g-edge:rgba(255,255,255,.85); --g-shadow:0 10px 32px rgba(52,44,120,.10),0 1px 2px rgba(20,26,34,.05);
-  --g-blur:blur(18px) saturate(160%);
+  --g-bg:#fff; --g-bg-strong:#fff;
+  --g-edge:#d8dfe6; --g-shadow:0 1px 2px rgba(20,26,34,.05);
   position:relative; overflow:hidden; overflow:clip; isolation:isolate;
   color:var(--lyd-ink); font-family:'Inter',system-ui,sans-serif; font-size:14px; line-height:1.5;
   max-width:1120px; margin:8px auto 40px; padding:24px;
-  border-radius:28px; border:1px solid rgba(255,255,255,.9);
-  background:linear-gradient(160deg,#f5f0ff 0%,#eef5ff 46%,#fff2ea 100%);
-  box-shadow:0 20px 60px rgba(52,44,120,.12);
+  border-radius:14px; border:1px solid var(--g-edge);
+  background:#f4f6f8;
 }
 .lyd *{box-sizing:border-box}
 .lyd :where(h2,h3,h4,p,ul,ol,dl,dd,fieldset,legend){margin:0;padding:0}
@@ -832,18 +850,11 @@ export const LOYALTY_CSS = `
 .lyd-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .lyd :focus-visible{outline:2px solid var(--lyd-accent);outline-offset:2px;border-radius:6px}
 
-/* backdrop: three soft colour fields the glass refracts */
-.lyd-orbs{position:absolute;inset:0;z-index:-1;pointer-events:none}
-.lyd-orbs i{position:absolute;display:block;border-radius:50%;filter:blur(56px);opacity:.75}
-.lyd-orbs i:nth-child(1){width:380px;height:380px;left:-90px;top:-70px;background:#ffb48a}
-.lyd-orbs i:nth-child(2){width:440px;height:440px;right:-140px;top:140px;background:#b9a6ff}
-.lyd-orbs i:nth-child(3){width:400px;height:400px;left:28%;bottom:-170px;background:#8fe3d4}
 .lyd-inner{position:relative}
 
 /* glass surfaces */
 .lyd-head,.lyd-glance,.lyd-block,.lyd-set,.lyd-member,.lyd-tabs,.lyd-empty,.lyd-savebar,.lyd-earn{
   background:var(--g-bg); border:1px solid var(--g-edge);
-  -webkit-backdrop-filter:var(--g-blur); backdrop-filter:var(--g-blur);
   box-shadow:var(--g-shadow), inset 0 1px 0 rgba(255,255,255,.9);
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
@@ -853,6 +864,10 @@ export const LOYALTY_CSS = `
 .lyd-head{display:flex;justify-content:space-between;align-items:center;gap:16px 24px;flex-wrap:wrap;margin-bottom:16px;padding:20px 22px;border-radius:22px;background:var(--g-bg-strong)}
 .lyd-title{font-size:28px;line-height:1.15;font-weight:800;letter-spacing:-.02em}
 .lyd-lede{color:var(--lyd-sub);margin-top:3px;max-width:46ch}
+.lyd-channel-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.lyd-channel-list li{display:grid;gap:4px;padding:12px;border:1px solid var(--g-edge);border-radius:8px}
+.lyd-channel-list span{color:var(--lyd-sub)}
+.lyd-readonly{border:0;min-width:0}
 .lyd-earn{display:flex;align-items:center;gap:12px;padding:10px 16px 10px 12px;border-radius:16px;box-shadow:none;background:rgba(255,255,255,.62)}
 .lyd-earn strong{display:block;font-size:13.5px}
 .lyd-earn span{display:block;font-size:12.5px;color:var(--lyd-sub)}
@@ -863,7 +878,7 @@ export const LOYALTY_CSS = `
 .lyd-switch[aria-checked="true"] .lyd-switch-knob{transform:translateX(18px)}
 .lyd-switch:disabled{opacity:.6;cursor:wait}
 
-.lyd-tabs{display:flex;gap:4px;padding:5px;border-radius:16px;margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
+.lyd-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:12px;margin-bottom:18px}
 .lyd-tabs::-webkit-scrollbar{display:none}
 .lyd-tab{position:relative;flex:1 0 auto;background:none;border:0;border-radius:11px;padding:10px 18px;font-size:14px;font-weight:600;color:var(--lyd-sub);cursor:pointer;min-height:44px;transition:background .18s,color .18s,box-shadow .18s}
 .lyd-tab:hover{color:var(--lyd-ink);background:rgba(255,255,255,.5)}
@@ -1039,7 +1054,6 @@ export const LOYALTY_CSS = `
 }
 @media (max-width:680px){
   .lyd{padding:12px;border-radius:22px;margin:4px 0 28px;--g-blur:blur(12px) saturate(150%)}
-  .lyd-orbs i{filter:blur(44px)}
   .lyd-head{padding:16px}
   .lyd-title{font-size:24px}
   .lyd-earn{width:100%}

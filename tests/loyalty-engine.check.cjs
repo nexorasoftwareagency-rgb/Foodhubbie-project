@@ -288,6 +288,41 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   /* ── dine-in ─────────────────────────────────────────────────────────── */
 
+  await check('POS counter earns immediately, seated POS waits for closure with keyed orders', async () => {
+    const db = makeFakeDb(seed({}));
+    const engine = engineFor(db);
+    const sale = { source: 'POS', type: 'Dine-in', status: 'Delivered', paymentStatus: 'Paid',
+      phone: '9000000301', subtotal: 200, total: 210 };
+    await engine.processLoyalty('counter', sale);
+    assert.equal(db.store.get(P('customers/9000000301/loyalty')).points, 10);
+    const table = { ...sale, tableNo: '1' };
+    await engine.processLoyalty('seated', table);
+    assert.equal(db.store.get(P('customers/9000000301/loyalty')).points, 10);
+    db.store.set(P('tableSessions/pos-session'), { status: 'closed', orders: { seated: true } });
+    await engine.processLoyalty('seated', { ...table, sessionId: 'pos-session', tableId: 't1' });
+    assert.equal(db.store.get(P('customers/9000000301/loyalty')).points, 20);
+  });
+
+  await check('occasion bonus requires consent, pays once in IST and reverses without changing tier progress', async () => {
+    const phone = '9000000302';
+    const key = 'loyaltyDates/' + BIZ + '/' + OUTLET + '/' + phone;
+    const db = makeFakeDb(seed({ [P('loyalty/config')]: { ...CONFIG, birthdayPoints: 50, anniversaryPoints: 20 } }));
+    const engine = engineFor(db);
+    const sale = { status: 'Delivered', phone, subtotal: 200, total: 210 };
+    const member = () => db.store.get(P('customers/' + phone + '/loyalty'));
+    await engine.processLoyalty('before', sale);
+    assert.equal(member().points, 10);
+    const today = new Date(Date.now() + 19800000).toISOString().slice(5,10);
+    db.store.set(key, { consentAt: Date.now(), birthday: today, anniversary: today });
+    await engine.processLoyalty('birthday', sale);
+    await engine.processLoyalty('repeat', sale);
+    assert.equal(member().points, 100);
+    assert.equal(member().lifetimePoints, 30);
+    await engine.processLoyalty('birthday', { ...sale, status: 'Refunded' });
+    assert.equal(member().points, 20);
+    assert.equal(member().lifetimePoints, 20);
+  });
+
   const dbd = makeFakeDb(seed({
     [P('tableSessionsContact/sess-1')]: { customerPhone: '+91 90000 00202' },
   }));
@@ -306,7 +341,16 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.strictEqual(dbd.store.has(P('customers/9000000202/loyalty')), false);
   });
 
-  await check('a settled dine-in bill credits the guest', async () => {
+  await check('paid group waits for table closure', async () => {
+    dbd.store.set(P('tableSessions/sess-1'), { status: 'open', orderGroups: { a: { status: 'paid', orders: ['dine-1'] } } });
+    await ed.processLoyalty('dine-1', dineOrder);
+    assert.equal(dbd.store.has(P('loyalty/accruals/dine-1')), false);
+  });
+  await check('a closed table credits the paid group exactly once', async () => {
+    dbd.store.get(P('tableSessions/sess-1')).status = 'closed';
+    await ed.processLoyalty('dine-1', { ...dineOrder, status: 'Cancelled' });
+    assert.equal(dbd.store.has(P('loyalty/accruals/dine-1')), false);
+    await ed.processLoyalty('dine-1', dineOrder);
     await ed.processLoyalty('dine-1', dineOrder);
     const loy = dbd.store.get(P('customers/9000000202/loyalty'));
     assert.ok(loy, 'phone came from tableSessionsContact');
@@ -345,7 +389,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   await check('the bill discount is split across the covered orders before earning', async () => {
     const dbb = makeFakeDb(seed({
       [P('tableSessionsContact/sess-b')]: { customerPhone: '9000000204' },
-      [P('tableSessions/sess-b')]: { discount: 30, orders: ['g1-o1', 'g1-o2'] },
+      [P('tableSessions/sess-b')]: { status: 'closed', discount: 30, orders: ['g1-o1', 'g1-o2'] },
       [P('orders/g1-o1')]: { status: 'Served', subtotal: 300, discount: 0 },
       [P('orders/g1-o2')]: { status: 'Served', subtotal: 100, discount: 0 },
     }));
@@ -522,9 +566,9 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.match(src, /return snap\.val\(\) === true/);
     assert.match(src, /const DEMO_BUSINESS_ID = 'foodhubbie-demo'/);
     const guards = src.match(/if \(bid === DEMO_BUSINESS_ID\) return;/g) || [];
-    assert.strictEqual(guards.length, 3, 'all three triggers hard-skip the demo tenant');
+    assert.strictEqual(guards.length, 4, 'all four triggers hard-skip the demo tenant');
     const flagChecks = src.match(/if \(!\(await relayEnabled\(\)\)\) return;/g) || [];
-    assert.strictEqual(flagChecks.length, 3, 'all three triggers gated by the one switch');
+    assert.strictEqual(flagChecks.length, 4, 'all four triggers gated by the one switch');
   });
 
   await check('the relay short-circuits on non-actionable status values', () => {

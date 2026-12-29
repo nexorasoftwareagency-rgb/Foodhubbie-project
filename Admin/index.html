@@ -1777,6 +1777,8 @@
                         <button class="settings-subtab" data-subtab="tax-services">Tax & Services</button>
                         <button class="settings-subtab" data-subtab="whatsapp-bot">WhatsApp Bot & Promos</button>
                         <button type="button" class="settings-subtab" data-subtab="website">Website</button>
+                        <button type="button" class="settings-subtab" data-subtab="loyalty">Loyalty</button>
+                        <button type="button" class="settings-subtab" data-subtab="branches">Branches</button>
                         <button class="settings-subtab" data-subtab="marketing">Marketing</button>
                         <button class="settings-subtab" data-subtab="delivery-fee">Delivery Fee</button>
                         <button class="settings-subtab" data-subtab="receipt-dev">Receipt & Dev</button>
@@ -1788,6 +1790,18 @@
 
                     <div class="settings-grid">
 
+                        <section class="glass-card p-20 grid-full" data-settings-section="loyalty" aria-label="Loyalty settings" style="display:none;min-width:0" id="programSettings"></section>
+                        <section class="glass-card p-20 grid-full" data-settings-section="branches" aria-labelledby="branchHeading" style="display:none">
+                            <h3 id="branchHeading">Branch loyalty</h3>
+                            <p style="margin:8px 0 18px">Choose where guests can use rewards. Each branch keeps its own points and earning rules.</p>
+                            <fieldset id="branchFields" disabled style="border:0;padding:0;display:grid;gap:16px;max-width:38rem">
+                                <label><input type="checkbox" id="branchCounter"> Accept saved rewards at this POS</label>
+                                <label><input type="checkbox" id="branchShare"> Share saved rewards with other branches</label>
+                                <p>Both branches must opt in. The receiving counter applies its redemption limits. QR and online checkout use this branch's rewards.</p>
+                                <button type="button" id="branchSave" class="btn btn-primary">Save branch settings</button>
+                            </fieldset>
+                            <p role="status" id="branchStatus" style="margin-top:12px"></p>
+                        </section>
                         <section class="glass-card p-20 grid-full" data-settings-section="website" aria-labelledby="restaurantWebsiteTitle" style="display:none">
                             <h4 id="restaurantWebsiteTitle">Restaurant website</h4>
                             <p>Save Settings to keep your changes. Saved details appear on an active website. Supreme Admin manages activation and the public address.</p>
@@ -4789,6 +4803,12 @@
 
                                     class="form-input mb-8" title="Customer Phone">
 
+                                <details style="margin:0 0 12px">
+                                    <summary style="cursor:pointer;padding:8px 0">Use a loyalty reward</summary>
+                                    <label for="counterCode">Guest's saved reward code</label>
+                                    <input class="form-input" type="text" autocomplete="off" id="counterCode" maxlength="11" placeholder="LOYAL123456">
+                                    <small>Enter the guest's phone above. Review the amount to collect when you select Record Sale.</small>
+                                </details>
                                 <textarea id="walkinCustNote" placeholder="Order notes / instructions .... (Optional)"
 
                                     class="form-input mb-0 h-60 no-resize"

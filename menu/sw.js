@@ -1,4 +1,4 @@
-const CACHE_NAME = 'menu-shell-v76';
+const CACHE_NAME = 'menu-shell-v77';
 const ASSETS = [
   './index.html',
   './delivery.html',
@@ -14,6 +14,8 @@ const ASSETS = [
   './js/delivery-order.js',
   './js/geo.js',
   './js/customer.js',
+  './js/loyalty-wallet.js',
+  './css/loyalty.css',
   './js/app-checkout.js',
   './js/pwa-install.js',
   './shared/app-update.js',

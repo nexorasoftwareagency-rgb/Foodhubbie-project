@@ -37,6 +37,14 @@ export interface TenantIdentity {
  * legacy full-tree scan) → the outlet must really exist under that business.
  */
 export async function tenantFromToken(req: any): Promise<TenantIdentity> {
+  return resolveTenant(req, false);
+}
+
+export async function loyaltyTenantFromToken(req: any): Promise<TenantIdentity> {
+  return resolveTenant(req, true);
+}
+
+async function resolveTenant(req: any, boundedLookup: boolean): Promise<TenantIdentity> {
   const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) throw new HttpError(401, 'Missing bearer token');
@@ -56,7 +64,7 @@ export async function tenantFromToken(req: any): Promise<TenantIdentity> {
   if (!bid) {
     const idx = (await db.ref(`outletIndex/${row.outlet}`).get()).val();
     bid = (idx && idx.bid) || null;
-    if (!bid) {
+    if (!bid && !boundedLookup) {
       // ponytail: legacy rows only (super admins / staff created before
       // `businessId` was stamped). Remove once no such admin can exist.
       const bizs = (await db.ref('businesses').get()).val() || {};
@@ -65,7 +73,11 @@ export async function tenantFromToken(req: any): Promise<TenantIdentity> {
   }
   if (!bid) throw new HttpError(403, 'Admin not linked to any outlet');
 
-  const outletSnap = await db.ref(`businesses/${bid}/outlets/${row.outlet}`).get();
+  const outlet = db.ref(`businesses/${bid}/outlets/${row.outlet}`);
+  // Loyalty requests use a scalar identity check. For older outlets with no
+  // outlet number check the presence of one child, never the entire outlet.
+  let outletSnap = boundedLookup ? await outlet.child('outletNo').get() : await outlet.get();
+  if (boundedLookup && !outletSnap.exists()) outletSnap = await outlet.orderByKey().limitToFirst(1).get();
   if (!outletSnap.exists()) throw new HttpError(403, 'Outlet not found for this business');
 
   return {

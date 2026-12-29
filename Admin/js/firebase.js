@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getDatabase, ref, get, onValue, onChildAdded, onChildChanged, set, update, remove, push, runTransaction, query, orderByChild, orderByKey, equalTo, limitToLast, startAt, endAt, endBefore, serverTimestamp, child, onDisconnect } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { getDatabase, ref, get, onValue, onChildAdded, onChildChanged, set, update, remove, push, runTransaction, query, orderByChild, orderByKey, equalTo, limitToLast, startAt, endAt, endBefore, serverTimestamp, increment, child, onDisconnect } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { getAuth, setPersistence, browserLocalPersistence, browserSessionPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, EmailAuthProvider, sendPasswordResetEmail, sendEmailVerification, createUserWithEmailAndPassword, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
 import { showToast } from './ui-utils.js';
@@ -271,7 +271,7 @@ export {
     ref, get, onValue, onChildAdded, onChildChanged,
     set, update, remove, push, runTransaction,
     query, orderByChild, orderByKey, equalTo, limitToLast, startAt, endAt, endBefore,
-    serverTimestamp, child, onDisconnect,
+    serverTimestamp, increment, child, onDisconnect,
     signInWithEmailAndPassword, signOut,
     setPersistence, browserSessionPersistence,
     onAuthStateChanged, EmailAuthProvider,
