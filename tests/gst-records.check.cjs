@@ -50,10 +50,22 @@ assert.equal(core.normalizeDocument({ ...sale, kind: 'bill-of-supply', total: '1
 assert.throws(() => core.normalizeDocument({ ...sale, kind: 'bill-of-supply' }, store, day), /cannot charge GST/);
 
 const paths = new Map();
+function valueAt(path) {
+    const result = clone(paths.get(path) || {});
+    for (const [key, value] of paths) {
+        if (!key.startsWith(`${path}/`)) continue;
+        const fields = key.slice(path.length + 1).split('/');
+        const leaf = fields.pop();
+        let row = result;
+        for (const name of fields) row = (row[name] ||= {});
+        row[leaf] = clone(value);
+    }
+    return Object.keys(result).length ? result : null;
+}
 function ref(path) {
     const snapshot = value => ({ val: () => clone(value ?? null) });
     return {
-        get: async () => snapshot(paths.get(path)),
+        get: async () => snapshot(valueAt(path)),
         set: async value => void paths.set(path, clone(value)),
         update: async value => void paths.set(path, { ...paths.get(path), ...clone(value) }),
         transaction: async operation => {
@@ -62,8 +74,13 @@ function ref(path) {
             return { committed: value !== undefined, snapshot: snapshot(paths.get(path)) };
         },
         orderByKey() { return this; },
-        limitToFirst() { return { get: async () => snapshot(Object.fromEntries([...paths].filter(([k]) => k.startsWith(path + '/')).map(([k, v]) => [k.slice(path.length + 1), v]))) }; },
+        startAfter(cursor) { return { limitToFirst: limit => scan(cursor, limit) }; },
+        limitToFirst(limit) { return scan('', limit); },
     };
+    function scan(cursor, limit) {
+        return { get: async () => snapshot(Object.fromEntries(Object.entries(valueAt(path) || {})
+            .filter(([key]) => key > cursor).sort(([a], [b]) => a < b ? -1 : 1).slice(0, limit))) };
+    }
 }
 
 let actor = { bid: 'business', oid: 'outlet', uid: 'owner', role: 'owner', isDemo: false };
@@ -114,6 +131,14 @@ async function call(method, path, data, auth = true) {
     assert.equal(summary.marketplace.rows.length, 1);
     assert.equal(summary.payments.rows[0].at(-1), 100);
     assert.equal(summary.sales.rows.find(row => row[1] === 'CN/001')[summary.sales.columns.indexOf('Document total')], -204.76);
+    assert.equal((await call('POST', '/cancel', { id: initial.data.id, date: '2025-05-01', reason: 'Wrong period' })).status, 422);
+    assert.equal((await call('POST', '/cancel', { id: initial.data.id, date: day, reason: 'Source cancellation' })).status, 200);
+    assert.equal((await call('POST', '/document', sale)).status, 200);
+    assert.equal((await call('GET', '/document', { issuer: supplier, date: day, number: sale.number })).data.cancellation.reason, 'Source cancellation');
+    const afterCancel = await call('GET', '/register', { from: day, to: day });
+    assert.equal(buildGstRegisters(afterCancel.data).sales.rows.find(row => row[1] === sale.number)[3], 'Cancelled');
+    for (let i = 0; i < 45; i++) await ref(`gstBooks/business/outlet/payments/${day}/extra-${i}`).set({ key: `extra-${i}` });
+    assert.equal((await call('GET', '/register', { from: day, to: day })).data.payments.length, 46);
     actor = { ...actor, bid: 'another-business', uid: 'other-owner' };
     assert.equal((await call('GET', '/document', { issuer: supplier, date: day, number: sale.number })).status, 404);
     assert.equal((await call('POST', '/payment', pay)).status, 404);

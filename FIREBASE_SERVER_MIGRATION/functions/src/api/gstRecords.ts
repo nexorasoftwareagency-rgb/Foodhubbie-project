@@ -11,6 +11,8 @@ const books = (who: TenantIdentity) => `gstBooks/${outlet(who)}`;
 const ownRecord = (doc: any, who: TenantIdentity) => doc?.scope === outlet(who);
 const same = (a: any, b: any) => isDeepStrictEqual(a, b);
 const INDEX_LIMIT = 800;
+const PAGE_SIZE = 40;
+const MAX_REGISTER_BYTES = 6 * 1024 * 1024;
 
 function documentId(raw: unknown): string {
   if (typeof raw !== 'string' || !/^[A-Z0-9_~-]{8,180}$/i.test(raw)) throw new HttpError(422, 'Invalid document reference.');
@@ -111,18 +113,28 @@ async function register(who: TenantIdentity, from: unknown, to: unknown) {
   const db = getDB();
   const dates = dateRange(from, to);
   const read = async (part: string) => {
-    const slices = await Promise.all(dates.map(async date => (await db.ref(`${books(who)}/${part}/${date}`)
-      .orderByKey().limitToFirst(INDEX_LIMIT + 1).get()).val() || {}));
-    const rows = slices.flatMap(value => Object.values(value));
-    if (rows.length > INDEX_LIMIT) throw new HttpError(422, 'This range exceeds 800 entries. Choose a shorter period.');
+    const rows: unknown[] = [];
+    let bytes = 0;
+    for (const date of dates) {
+      const ordered = db.ref(`${books(who)}/${part}/${date}`).orderByKey();
+      let after = '';
+      do {
+        const page = after ? ordered.startAfter(after) : ordered;
+        const values = Object.entries((await page.limitToFirst(PAGE_SIZE).get()).val() || {});
+        for (const [, row] of values) {
+          bytes += Buffer.byteLength(JSON.stringify(row));
+          if (rows.length >= INDEX_LIMIT || bytes > MAX_REGISTER_BYTES) {
+            throw new HttpError(422, 'This register exceeds the export limit. Choose a shorter period.');
+          }
+          rows.push(row);
+        }
+        after = values.length === PAGE_SIZE ? values[values.length - 1][0] : '';
+      } while (after);
+    }
     return rows;
   };
   const [documents, payments] = await Promise.all([read('documents'), read('payments')]);
-  const value = { documents, payments };
-  if (Buffer.byteLength(JSON.stringify(value)) > 12 * 1024 * 1024) {
-    throw new HttpError(422, 'This export is too large. Choose a shorter date range.');
-  }
-  return value;
+  return { documents, payments };
 }
 
 async function sourceOrders(who: TenantIdentity, rawDate: unknown) {
