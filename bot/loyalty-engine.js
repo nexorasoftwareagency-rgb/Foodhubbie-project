@@ -161,8 +161,8 @@ function createLoyaltyEngine(deps) {
             // spent (tier stays on lifetime). Without carrying pointsSpent forward
             // this tx used to WIPE it, handing redeemed points back on every earn.
             const lapsed = redeem.pointsLapsed(c.lastOrderAt, config.expiryDays, now);
-            const adjustment = Number(c.pointsAdjustment) || 0;
-            const spent = lapsed ? Math.max(Number(c.pointsSpent) || 0, (Number(c.lifetimePoints) || 0) + adjustment) : (c.pointsSpent || 0);
+            const previousAdjustment = Number(c.pointsAdjustment) || 0;
+            const spent = lapsed ? Math.max(Number(c.pointsSpent) || 0, (Number(c.lifetimePoints) || 0) + previousAdjustment) : (c.pointsSpent || 0);
             const lifetime = (c.lifetimePoints || 0) + pointsEarned;
             const occasions = { ...c.occasions };
             let bonus = 0;
@@ -174,6 +174,7 @@ function createLoyaltyEngine(deps) {
                 occasions[slot] = { orderId: String(orderId), points: value, at: now };
                 bonus += value;
             }
+            const adjustment = previousAdjustment + bonus;
             return {
                 ...c,
                 pointsSpent: spent,
@@ -183,8 +184,8 @@ function createLoyaltyEngine(deps) {
                 // points = spendable balance (what the customer app displays).
                 // The tx REPLACES the whole node — omitting this field wiped the
                 // customer's balance on every earn (found in live E2E).
-                ...(bonus ? { occasions, pointsAdjustment: adjustment + bonus } : {}),
-                points: Math.max(0, lifetime + adjustment + bonus - spent),
+                ...(bonus ? { occasions, pointsAdjustment: adjustment } : {}),
+                points: Math.max(0, lifetime + adjustment - spent),
                 lifetimePoints: lifetime,
                 totalSpent: (c.totalSpent || 0) + total,
                 orderCount: (c.orderCount || 0) + 1,
