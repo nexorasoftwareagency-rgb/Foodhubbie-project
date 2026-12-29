@@ -3,7 +3,7 @@
  * Handles real-time order synchronization, rendering, and status updates.
  */
 
-import { db, Outlet, tenantRef, serverTimestamp, ref, get, set, update, query, orderByChild, orderByKey, equalTo, limitToLast, startAt, endAt, endBefore, onValue, onChildAdded, onChildChanged } from '../firebase.js';
+import { auth, db, Outlet, tenantRef, serverTimestamp, ref, get, set, update, query, orderByChild, orderByKey, equalTo, limitToLast, startAt, endAt, endBefore, onValue, onChildAdded, onChildChanged } from '../firebase.js';
 import { state } from '../state.js';
 import { escapeHtml, showToast, playNotificationSound, startContinuousSound, stopContinuousSound, syncAppBadge, logAudit, calculateDistance, getFeeFromSlabs, addRiderNotification, getISTDateString, getSkeletonRows, formatOrderId } from '../utils.js';
 import { showAlert, addNotification, highlightOrder } from './notifications.js';
@@ -1250,6 +1250,20 @@ export async function assignRider(id, riderId) {
     }
 }
 
+async function confirmCashBilling(orderId, method) {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Sign in to confirm payment');
+    const response = await fetch('https://us-central1-foodhubbie-10.cloudfunctions.net/confirmBillingSettlement', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken() },
+        body: JSON.stringify({ action: 'collect', orderId, method }),
+        signal: AbortSignal.timeout(10000),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not confirm payment');
+    return result.state;
+}
+
 export async function markAsPaid(id) {
     const order = state.ordersMap.get(id);
     if (!order) {
@@ -1259,7 +1273,16 @@ export async function markAsPaid(id) {
     const method = order.paymentMethod || await showPaymentPicker(order.total);
     if (!method) return;
     try {
-        await update(Outlet.ref(`orders/${id}`), { paymentMethod: method, paymentStatus: "Paid" });
+        const verifiedMethod = ['Cash', 'COD'].includes(method);
+        const fulfilled = ['Delivered', 'Served'].includes(order.status);
+        const billingState = verifiedMethod && fulfilled && window.currentBusinessId !== 'foodhubbie-demo'
+            ? await confirmCashBilling(id, method)
+            : 'legacy';
+        if (billingState === 'legacy') {
+            await update(Outlet.ref(`orders/${id}`), { paymentMethod: method, paymentStatus: "Paid" });
+        } else if (billingState !== 'posted' && billingState !== 'replayed') {
+            throw new Error('This order has no billable checkout record');
+        }
         logAudit("Payments", `Marked Order Paid: #${formatOrderId(order.orderId || id)} via ${method}`, id);
         showToast(`Order marked as PAID via ${method}`, "success");
     } catch (e) {

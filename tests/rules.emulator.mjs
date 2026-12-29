@@ -117,6 +117,12 @@ const cases = [
   ['client forges a redemption record', () => call('PUT', `${CUST}/rewards/forged`, null, { rewardId: 'free_fries', label: 'Free Fries', cost: 0, code: 'LOYAL0000', status: 'active', redeemedAt: 1, outlet: 'pizza' }), 'deny'],
   ['client reads its own redemptions', () => call('GET', `${CUST}/rewards`, ANON1), 200],
   // ── phone privacy: customer data is readable only by registered devices ──
+  ['loyalty: owner edits program', () => call('PUT', OUT + '/loyalty/config/expiryDays', jwt('LOYOWNER'), 45), 200],
+  ['loyalty: manager cannot edit program', () => call('PUT', OUT + '/loyalty/config/expiryDays', jwt('LOYMGR'), 12), 'deny'],
+  ['loyalty: manager cannot adjust points', () => call('PUT', CUST + '/loyalty/pointsAdjustment', jwt('LOYMGR'), 4), 'deny'],
+  ['loyalty: manager can still update sale count', () => call('PUT', CUST + '/orderCount', jwt('LOYMGR'), 2), 200],
+  ['loyalty: saved rewards require server', () => call('PUT', CUST + '/rewards/test', jwt('LOYMGR'), { status:'active' }), 'deny'],
+  ['loyalty: private member dates unavailable to client', () => call('GET','/loyaltyDates/b1/pizza', jwt('LOYMGR')), 'deny'],
   ['privacy: owner device reads own loyalty', () => call('GET', `${CUST}/loyalty`, ANON1), 200],
   ['privacy: stranger device cannot read loyalty', () => call('GET', `${CUST}/loyalty`, ANON2), 'deny'],
   ['privacy: signed-out cannot read loyalty', () => call('GET', `${CUST}/loyalty`, null), 'deny'],
@@ -149,7 +155,9 @@ const cases = [
 ];
 
 await seed({
-  admins: { ADMIN1: { email: 'a@b.c', outlet: 'pizza' } },
+  admins: { ADMIN1: { email: 'a@b.c', outlet: 'pizza' },
+    LOYOWNER: { outlet: 'pizza', role:'Owner', businessId:'b1' },
+    LOYMGR: { outlet:'pizza', role:'Manager', businessId:'b1' } },
   riderIndex: { RIDER1: { bid: 'b1', outlet: 'pizza' } },
   sosAlerts: { RIDER1: { A1: { riderId: 'RIDER1', riderName: 'R', lat: 1, lng: 2, ts: 3, status: 'active' } } },
   businesses: {

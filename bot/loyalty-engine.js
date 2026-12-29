@@ -131,6 +131,10 @@ function createLoyaltyEngine(deps) {
 
         const total = Number(order.total || 0);
         const now = Date.now();
+        const dates = config.birthdayPoints || config.anniversaryPoints
+            ? (await db.ref(`loyaltyDates/${bid}/${outlet}/${phone}`).once('value')).val() : null;
+        const today = new Date(now + 19800000).toISOString().slice(0, 10);
+        const year = today.slice(0, 4);
         const newLifetimePoints = (current.lifetimePoints || 0) + pointsEarned;
         const newTotalSpent = (current.totalSpent || 0) + total;
         const newTier = loyaltyTierFor(newLifetimePoints, config.tiers);
@@ -150,16 +154,29 @@ function createLoyaltyEngine(deps) {
             createdAt: now
         });
 
-        await loyaltyRef.transaction((cur) => {
+        const credited = await loyaltyRef.transaction((cur) => {
             const c = cur || {};
             if (c.lastAccruedOrderId === String(orderId)) return undefined;
             // Inactivity expiry: a lapsed balance is written off by marking it all
             // spent (tier stays on lifetime). Without carrying pointsSpent forward
             // this tx used to WIPE it, handing redeemed points back on every earn.
             const lapsed = redeem.pointsLapsed(c.lastOrderAt, config.expiryDays, now);
-            const spent = lapsed ? (c.lifetimePoints || 0) : (c.pointsSpent || 0);
+            const previousAdjustment = Number(c.pointsAdjustment) || 0;
+            const spent = lapsed ? Math.max(Number(c.pointsSpent) || 0, (Number(c.lifetimePoints) || 0) + previousAdjustment) : (c.pointsSpent || 0);
             const lifetime = (c.lifetimePoints || 0) + pointsEarned;
+            const occasions = { ...c.occasions };
+            let bonus = 0;
+            for (const kind of ['birthday', 'anniversary']) {
+                const value = config[kind + 'Points'];
+                const slot = kind + year;
+                if (!dates?.consentAt || dates[kind] !== today.slice(5) || occasions[slot] ||
+                    !Number.isSafeInteger(value) || value < 1 || value > 100000) continue;
+                occasions[slot] = { orderId: String(orderId), points: value, at: now };
+                bonus += value;
+            }
+            const adjustment = previousAdjustment + bonus;
             return {
+                ...c,
                 pointsSpent: spent,
                 phone,
                 outlet,
@@ -167,7 +184,8 @@ function createLoyaltyEngine(deps) {
                 // points = spendable balance (what the customer app displays).
                 // The tx REPLACES the whole node — omitting this field wiped the
                 // customer's balance on every earn (found in live E2E).
-                points: Math.max(0, lifetime - spent),
+                ...(bonus ? { occasions, pointsAdjustment: adjustment } : {}),
+                points: Math.max(0, lifetime + adjustment - spent),
                 lifetimePoints: lifetime,
                 totalSpent: (c.totalSpent || 0) + total,
                 orderCount: (c.orderCount || 0) + 1,
@@ -179,6 +197,11 @@ function createLoyaltyEngine(deps) {
                 updatedAt: now
             };
         });
+
+        if (!credited.committed) return 0;
+        const bonusPoints = Object.values(credited.snapshot.val()?.occasions || {})
+            .reduce((sum, event) => sum + (event.orderId === String(orderId) ? event.points : 0), 0);
+        if (bonusPoints) await accrualRef.update({ bonusPoints });
 
         // Mirror for the outlet leaderboard. Rank is computed here (server-side)
         // because customers may only read their own entry — the client cannot
@@ -211,7 +234,7 @@ function createLoyaltyEngine(deps) {
             total,
             placedAt: order.createdAt || now,
             deliveredAt: now,
-            pointsEarned,
+            pointsEarned, bonusPoints,
             source: order.source || 'QR',
             itemCount: order.itemCount || Object.keys(order.items || {}).length,
             ...(order.paymentStatus ? { paymentStatus: String(order.paymentStatus) } : {}),
@@ -234,7 +257,7 @@ function createLoyaltyEngine(deps) {
             const statusLower = String(status || order.status || '').toLowerCase();
             if (statusLower !== 'delivered' && statusLower !== 'served') return;
             // Dine-in earns at table settlement instead (see accrueDineInPaidOrder).
-            if (isDineInOrder(order)) return;
+            if (isDineInOrder(order) || (order.source === 'POS' && order.tableNo)) return;
 
             const phone = customerPhone(order);
             if (!phone) return;
@@ -303,8 +326,7 @@ function createLoyaltyEngine(deps) {
         }
     }
 
-    // Dine-in earn: fires when the order's paymentStatus flips to 'Paid' (table
-    // settlement / group settlement). Gated by loyalty/config.dineInEarnEnabled.
+    // Table orders earn on closure, including groups paid earlier. Gated by loyalty/config.dineInEarnEnabled.
     async function accrueDineInPaidOrder(orderId, order) {
         try {
             if (!order) return;
@@ -314,6 +336,17 @@ function createLoyaltyEngine(deps) {
             const bid = businessIdFor(outlet);
             const config = await getLoyaltyConfig(outlet);
             if (config.earnEnabled === false || config.dineInEarnEnabled === false) return;
+            if (!['served', 'delivered'].includes(String(order.status || '').toLowerCase())) return;
+            const sid = order.sessionId || order.tableSessionId;
+            if (sid) {
+                if (!/^[\w-]{1,120}$/.test(sid)) return;
+                const session = (await db.ref(resolvePath('tableSessions/' + sid, outlet)).once('value')).val();
+                if (session?.status !== 'closed') return;
+                const groups = Object.values(session.orderGroups || {});
+                const bills = groups.length ? groups : [session];
+                if (!bills.some(b => (!groups.length || b.status === 'paid') &&
+                    (Object.values(b.orders || {}).includes(orderId) || b.orders?.[orderId] === true))) return;
+            }
             const phone = await dineInPhoneFor(order, outlet);
             if (!phone) return; // anonymous table guest — nothing to attach points to
             const earnBase = await dineInEarnBaseRs(orderId, order, outlet);
@@ -335,7 +368,7 @@ function createLoyaltyEngine(deps) {
         try {
             const tender = order && order.loyaltyTender;
             const tenderPhone = order && order.phone ? String(order.phone).replace(/\D/g, '').slice(-10) : '';
-            if (!tender || !tender.rewardKey || !/^[6-9]\d{9}$/.test(tenderPhone)) return;
+            if (tender?.channel === 'pos' || !tender || !tender.rewardKey || !/^[6-9]\d{9}$/.test(tenderPhone)) return;
             // Cold-tx seed (redeem.js pattern) - null-first attempt otherwise
             // aborts the resurrect silently.
             const resRef = db.ref(resolvePath(`customers/${tenderPhone}/rewards/${String(tender.rewardKey)}`, outlet));
@@ -358,7 +391,7 @@ function createLoyaltyEngine(deps) {
         try {
             if (!order) return;
             const statusLower = String(status || order.status || '').toLowerCase();
-            const isCancel = statusLower === 'cancelled' || statusLower === 'refunded';
+            const isCancel = ['cancelled','canceled','refunded'].includes(statusLower);
             const isVoidedDineIn = isDineInOrder(order) && order.paymentStatus === 'Unpaid';
             if (!isCancel && !isVoidedDineIn) return;
             const outlet = order.outlet || defaultOutlet;
@@ -398,12 +431,21 @@ function createLoyaltyEngine(deps) {
                 // Double-claw guard: a second event for the same clawback aborts
                 // here (the accrual record it validated is already gone).
                 if (c.lastClawedOrderId === String(orderId)) return undefined;
+                const lifetime = Math.max(0, (c.lifetimePoints || 0) - (rec.pointsEarned || 0));
+                const occasions = { ...c.occasions };
+                let adjustment = Number(c.pointsAdjustment) || 0;
+                for (const [slot, event] of Object.entries(occasions)) {
+                    if (event.orderId !== String(orderId)) continue;
+                    adjustment -= event.points;
+                    delete occasions[slot];
+                }
                 return {
                     ...c,
                     // Reverse the earned spendable balance too — the accrual added
                     // pointsEarned to `points`, so the claw must subtract it.
-                    points: Math.max(0, (c.points || 0) - (rec.pointsEarned || 0)),
-                    lifetimePoints: Math.max(0, (c.lifetimePoints || 0) - (rec.pointsEarned || 0)),
+                    ...(c.occasions ? { occasions, pointsAdjustment: adjustment } : {}),
+                    points: Math.max(0, lifetime + adjustment - (Number(c.pointsSpent) || 0)),
+                    lifetimePoints: lifetime,
                     totalSpent: Math.max(0, (c.totalSpent || 0) - (Number(rec.total) || 0)),
                     orderCount: Math.max(0, (c.orderCount || 0) - 1),
                     tier: newTier,

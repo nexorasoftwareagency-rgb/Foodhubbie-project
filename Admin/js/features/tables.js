@@ -27,7 +27,7 @@
  * ============================================================================
  */
 
-import { Outlet, BUSINESS_ID, ref, get, onValue, set, update, remove, push, runTransaction, isConnected, onConnectionChange, query, orderByChild, limitToLast, startAt } from '../firebase.js';
+import { auth, Outlet, BUSINESS_ID, ref, get, onValue, set, update, remove, push, runTransaction, isConnected, onConnectionChange, query, orderByChild, limitToLast, startAt } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast, showConfirm, showDeleteConfirm } from '../ui-utils.js';
 import { printOrderReceipt } from './printing.js';
@@ -35,6 +35,51 @@ import { haptic, escapeHtml, playNotificationSound, logAudit, formatOrderId, gat
 import { loadLucide, canAccessTab } from '../ui.js';
 import { evaluateDiscount, recordDiscountUsage, getAllDiscounts, getEligibleOffersForDisplay } from './discount-evaluator.js';
 import { qrDataUri as _qrDataUri } from '../utils/qr.js';
+import { computeTenderPaise } from '../../shared/loyalty-math.js';
+
+async function tableLoyaltyRequest(action, sessionId, groupId, options = {}) {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Sign in to manage this table reward.');
+    const response = await fetch(`https://us-central1-foodhubbie-10.cloudfunctions.net/tableLoyalty/${action}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
+        body: JSON.stringify({ sessionId, groupId, ...options }), signal: AbortSignal.timeout(15000),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) throw new Error(result?.error || 'Could not verify the table reward.');
+    return result;
+}
+
+async function confirmTableReward(action, sessionId, groupId) {
+    try { await tableLoyaltyRequest(action, sessionId, groupId); }
+    catch { showToast('The payment was recorded. Review the linked reward before taking another payment.', 'warning'); }
+}
+
+function tableBillPaymentLabel(bill) {
+    const reward = Number(bill.loyaltyTender?.amountPaise) || 0;
+    if (!reward) return bill.paymentMethod || 'Cash';
+    const collected = (Object.values(bill.paymentEntries || {})).reduce((total, entry) => total + (Number(entry.amount) || 0), 0);
+    const money = value => `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return collected > 0 ? `${bill.paymentMethod} ${money(collected)} + Loyalty ${money(reward / 100)}` : `Loyalty ${money(reward / 100)}`;
+}
+
+async function confirmTableWalletPayment(sessionId, groupId, paymentEntries) {
+    const user = auth.currentUser;
+    if (!user || window.currentBusinessId === 'foodhubbie-demo'
+        || !paymentEntries.every(entry => String(entry.method).toLowerCase() === 'cash')) return;
+    try {
+        const response = await fetch('https://us-central1-foodhubbie-10.cloudfunctions.net/confirmBillingSettlement', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken() },
+            body: JSON.stringify({ action: 'table-cash', sessionId, groupId }),
+            signal: AbortSignal.timeout(10000),
+        });
+        const result = await response.json();
+        if (!response.ok || result.state === 'review') throw new Error(result.error || 'Receipt requires billing review');
+    } catch (error) {
+        console.error('[Tables] Wallet confirmation:', error);
+        showToast('Payment saved. Wallet confirmation needs review.', 'warning');
+    }
+}
 
 // ---------------------------------------------------------------------
 // Module-level cache
@@ -1060,6 +1105,7 @@ async function _makePaymentForGroup(tableId, groupId) {
 
 let _billTableId = null;
 let _billGroupId = null;     // null = whole-table payment; set = one split-bill group
+let _billReward = null;
 let _billManualDiscount = 0;
 let _billManualDiscountPct = 0;
 let _billAutoDiscount = null; // evaluateDiscount() result: { discount, amount, label, source }
@@ -1179,6 +1225,7 @@ function _billBreakdown(activeOrders) {
 export async function openTableBillReview(tableId, groupId = null) {
     _billTableId = tableId;
     _billGroupId = groupId || null;
+    _billReward = null;
     _billManualDiscount = 0;
     _billManualDiscountPct = 0;
     _billAutoDiscount = null;
@@ -1199,6 +1246,16 @@ export async function openTableBillReview(tableId, groupId = null) {
     ]);
     if (_dineSnap?.exists()) _billDine = _dineSnap.val() || {};
     if (_contactSnap?.exists()) _billContact = _contactSnap.val() || {};
+    const session = _sessionForTable(tableId);
+    const bill = groupId ? session?.orderGroups?.[groupId] : session;
+    if (bill?.loyaltyPending) {
+        try {
+            const info = await tableLoyaltyRequest('quote', _sid, groupId);
+            if (!info.reward) throw new Error('The attached reward is still being verified. Reopen the bill.');
+            if (_billTableId !== tableId || _billGroupId !== (groupId || null)) return;
+            _billReward = info.reward;
+        } catch (error) { showToast(error.message, 'error'); return; }
+    }
     // QR order items are written with {name, qty, price} only — no category —
     // so category discounts couldn't see them. Build the dish→category lookup
     // used by _billCart to backfill. Works for already-placed orders too.
@@ -1284,6 +1341,7 @@ function _renderTableBillReview() {
     const subtotal = _billSubtotal();
     const { discountValue, discountLabel, discountSource } = _billComputedDiscount(subtotal);
     const finalTotal = Math.max(0, subtotal - discountValue);
+    const rewardAmount = _tableRewardAmount(subtotal, discountValue);
 
     // Title
     const title = document.getElementById('tableBillReviewTitle');
@@ -1348,13 +1406,17 @@ function _renderTableBillReview() {
             rows.push(`<div class="bill-invoice-summary-row" style="color:#059669;"><span>${escapeHtml(dl)}</span><span>-${money(discountValue)}</span></div>`);
         }
         rows.push(`<div class="bill-invoice-summary-row total"><span>Total</span><span>${money(finalTotal)}</span></div>`);
+        if (_billReward) {
+            rows.push(`<div class="bill-invoice-summary-row"><span>${escapeHtml(_billReward.label)}</span><span>−${money(rewardAmount)}</span></div>`);
+            rows.push(`<div class="bill-invoice-summary-row"><span>Amount to collect</span><span>${money(_getBillFinalTotal())}</span></div>`);
+        }
         summaryEl.innerHTML = rows.join('');
     }
 
     // === RIGHT: Payment panel ===
     // Total
     const totalEl = document.getElementById('billTotalAmount');
-    if (totalEl) totalEl.textContent = `₹${finalTotal.toLocaleString('en-IN')}`;
+    if (totalEl) totalEl.textContent = `₹${_getBillFinalTotal().toLocaleString('en-IN')}`;
 
     // Reset split state
     _billSplitActive = false;
@@ -1407,10 +1469,17 @@ function _renderTableBillReview() {
 // ---------------------------------------------------------------------
 // Smart Split Payment
 // ---------------------------------------------------------------------
+function _tableRewardAmount(subtotal, discountValue) {
+    if (!_billReward) return 0;
+    const discount = Math.round(discountValue * 100);
+    return computeTenderPaise({ ..._billReward.rule, totalDuePaise: Math.round(subtotal * 100) - discount,
+        subtotalPaise: Math.max(0, _billReward.rule.subtotalPaise - discount) }) / 100;
+}
+
 function _getBillFinalTotal() {
     const subtotal = _billSubtotal();
     const { discountValue } = _billComputedDiscount(subtotal);
-    return Math.max(0, subtotal - discountValue);
+    return Math.max(0, Math.round((subtotal - discountValue - _tableRewardAmount(subtotal, discountValue)) * 100) / 100);
 }
 
 function _renderSplitInputs() {
@@ -1801,13 +1870,27 @@ export async function confirmTableBillPayment() {
     }
 
     const paymentEntries = _collectPaymentEntries();
-    if (!paymentEntries || paymentEntries.length === 0) return;
+    const bill = groupId ? sess.orderGroups?.[groupId] : sess;
+    if (bill?.loyaltyPending && !_billReward) { showToast('Reopen the bill to review the guest’s reward before taking payment.', 'warning'); return; }
+    let loyaltyTender = null;
+    if (_billReward) {
+        const amountPaise = Math.round(_tableRewardAmount(subtotal, discountValue) * 100);
+        try {
+            const result = await tableLoyaltyRequest('prepare', sess.sessionId, groupId, {
+                amountPaise, grossPaise: Math.round(subtotal * 100), discountPaise: Math.round(discountValue * 100),
+            });
+            if (!result.reward || result.reward.amountPaise !== amountPaise) throw new Error('The bill changed. Reopen it before taking payment.');
+            loyaltyTender = { label: result.reward.label, amountPaise, points: result.reward.rule.points };
+        } catch (error) { showToast(error.message, 'error'); return; }
+    }
+    if ((!paymentEntries || paymentEntries.length === 0) && !loyaltyTender) return;
 
     const { phone: customerPhone, orderId: representativeOrderId } = _billCustomerPhoneAndOrderId();
     const now = Date.now();
 
     // Primary payment method (first entry) for order/group records
-    const primaryMethod = paymentEntries[0].method;
+    const positivePayments = paymentEntries.filter(entry => entry.amount > 0);
+    const primaryMethod = loyaltyTender && !positivePayments.length ? 'Loyalty' : paymentEntries[0].method;
     const paymentDetails = paymentEntries.map(e => `${e.method} ₹${e.amount}`).join(' + ');
 
     if (groupId) {
@@ -1818,6 +1901,7 @@ export async function confirmTableBillPayment() {
             if (_orders[oid] && _orders[oid].status !== 'Cancelled') {
                 updates[`orders/${oid}/paymentMethod`] = primaryMethod;
                 updates[`orders/${oid}/paymentStatus`] = 'Paid';
+                if (loyaltyTender) updates[`orders/${oid}/loyaltyTableSession`] = { sessionId: sess.sessionId, groupId };
                 updates[`orders/${oid}/updatedAt`] = now;
             }
         });
@@ -1832,9 +1916,12 @@ export async function confirmTableBillPayment() {
         updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/discountLabel`] = discountLabel || null;
         updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/discountSource`] = discountSource || null;
         updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/paidAmount`] = finalTotal;
+        if (loyaltyTender) updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/loyaltyTender`] = loyaltyTender;
 
         try {
             await Outlet.multiUpdate(updates);
+            if (loyaltyTender) await confirmTableReward('settled', sess.sessionId, groupId);
+            else await confirmTableWalletPayment(sess.sessionId, groupId, paymentEntries);
             if (discountId && discountValue > 0) {
                 await recordDiscountUsage({ discountId, orderId: representativeOrderId, customerPhone, amountGiven: discountValue, channel: 'table', discountLabel, discountSource, globalLimit: discountGlobalLimit });
                 await _bumpCustomerDiscountUsage(customerPhone, discountId, discountSource, false);
@@ -1859,6 +1946,7 @@ export async function confirmTableBillPayment() {
         if (o.id && o.status !== 'Cancelled') {
             updates[`orders/${o.id}/paymentMethod`] = primaryMethod;
             updates[`orders/${o.id}/paymentStatus`] = 'Paid';
+            if (loyaltyTender) updates[`orders/${o.id}/loyaltyTableSession`] = { sessionId: sess.sessionId };
             updates[`orders/${o.id}/updatedAt`] = now;
         }
     });
@@ -1874,12 +1962,15 @@ export async function confirmTableBillPayment() {
     updates[`tableSessions/${sess.sessionId}/discountLabel`] = discountLabel || null;
     updates[`tableSessions/${sess.sessionId}/discountSource`] = discountSource || null;
     updates[`tableSessions/${sess.sessionId}/paidAmount`] = finalTotal;
+    if (loyaltyTender) updates[`tableSessions/${sess.sessionId}/loyaltyTender`] = loyaltyTender;
     updates[`tables/${tableId}/status`] = 'free';
     updates[`tables/${tableId}/currentSession`] = null;
     updates[`tables/${tableId}/updatedAt`] = now;
 
     try {
         await Outlet.multiUpdate(updates);
+        if (loyaltyTender) await confirmTableReward('settled', sess.sessionId, null);
+        else await confirmTableWalletPayment(sess.sessionId, null, paymentEntries);
         // Analytics transaction (separate — independent)
         await runTransaction(Outlet.ref(`tableAnalytics/${tableId}`), (cur) => {
             cur = cur || { totalOrders: 0, totalRevenue: 0, avgSessionTime: 0, occupancyRate: 0 };
@@ -1966,6 +2057,7 @@ export async function voidTableBill(tableId, groupId = null) {
                     if (!cur || cur.paymentStatus !== 'Paid') return cur;
                     return { ...cur, status: 'Served', paymentStatus: 'Unpaid', paymentMethod: null, paymentDetails: null, paymentEntries: null, discount: 0, discountLabel: null, discountId: null, discountSource: null, updatedAt: now };
                 })));
+                if (group.loyaltyTender) await confirmTableReward('void', sess.sessionId, groupId);
 
                 // Revert discount usage
                 const g = sess.orderGroups[groupId];
@@ -2029,6 +2121,7 @@ export async function voidTableBill(tableId, groupId = null) {
                 if (!cur || cur.paymentStatus !== 'Paid') return cur;
                 return { ...cur, status: 'Served', paymentStatus: 'Unpaid', paymentMethod: null, paymentDetails: null, paymentEntries: null, discount: 0, discountLabel: null, discountId: null, discountSource: null, updatedAt: now };
             })));
+            if (sess.loyaltyTender) await confirmTableReward('void', sess.sessionId, null);
             await runTransaction(Outlet.ref(`tableAnalytics/${tableId}`), (p) => {
                 p = p || { totalOrders: 0, totalRevenue: 0, avgSessionTime: 0, occupancyRate: 0 };
                 p.totalOrders = Math.max(0, (p.totalOrders || 0) - paidOrders.length);
@@ -2412,7 +2505,7 @@ async function _printBillForGroup(tableId, groupId) {
         discountLabel: discLabels.length ? discLabels.join(' + ') : undefined,
         tableNo: String(t.number),
         createdAt: sess.openedAt || Date.now(),
-        paymentMethod: g.paymentMethod || 'Cash',
+        paymentMethod: tableBillPaymentLabel(g),
         status: 'Delivered',
         customerName: contact.customerName || `Table ${t.number} · ${g.label}`,
         phone: contact.customerPhone || contact.guestPhone || ''
@@ -2499,7 +2592,7 @@ async function _printSessionBill(tableId) {
         discountLabel: discLabels.length ? discLabels.join(' + ') : undefined,
         tableNo: String(t.number),
         createdAt: sess.openedAt || Date.now(),
-        paymentMethod: sess.paymentMethod || 'Cash',
+        paymentMethod: tableBillPaymentLabel(sess),
         status: 'Delivered',
         customerName: contact.customerName || `Table ${t.number}`,
         phone: contact.customerPhone || contact.guestPhone || ''

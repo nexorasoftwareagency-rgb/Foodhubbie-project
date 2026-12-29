@@ -3,7 +3,7 @@
  * Wires together firebase.js, session.js, cart.js, order.js, ui.js.
  * This is the only file with top-level event listener registration.
  */
-import { outletRef, get, onValue, push, set, OUTLET, BUSINESS_ID, isConnected, update, runTransaction, LINK_INCOMPLETE, query, orderByChild, equalTo } from './firebase.js';
+import { outletRef, get, onValue, push, set, OUTLET, BUSINESS_ID, ensureAnonAuth, isConnected, update, runTransaction, LINK_INCOMPLETE, query, orderByChild, equalTo } from './firebase.js';
 import { initSession, ensureSession, Session, saveCheckoutContact, cleanupSession, detachSessionListeners, reattachSessionWatch, touchSession, createOrderGroup, getCurrentGroupOrders, assertOutletEnabled, assertWalletGate } from './session.js';
 import { Cart, addLine, setQty, clearCart, lineCount, subtotal as cartSubtotal, isEmpty as cartIsEmpty, restoreCart, getQRStorageKey, setCartScope } from './cart.js';
 import { placeOrder } from './order.js';
@@ -14,7 +14,7 @@ import { esc } from './ui.js';
 import { comboPriceTotal, bakeComboUnitPrices, isComboActive } from '../../shared/combo-math.js';
 import { normalizeSizes, defaultSize, dishPrice, customizeUnitPrice } from '../shared/dish-pricing.js';
 import { initAppCheckout, openCheckout, cancelAppOrder } from './app-checkout.js';
-import { ensureDeviceAccess, renderOrdersTab, renderLoyaltyTab, openAccountTab, signInWithPhone, isSignedIn, initCustomer, maybeStartOnboarding, renderCustomerPromotions, rememberIdentity, getProfile, openNotificationsTab } from './customer.js';
+import { ensureDeviceAccess, renderOrdersTab, renderLoyaltyTab, openAccountTab, signInWithPhone, isSignedIn, initCustomer, maybeStartOnboarding, renderCustomerPromotions, rememberIdentity, getProfile, openNotificationsTab, listActiveRewards } from './customer.js';
 import { promptInstall, isInstalled, isIOS } from './pwa-install.js';
 
 // Deploy watcher: shows the "Update app" popup when this site's version.json changes.
@@ -702,7 +702,9 @@ document.getElementById('btnStartOwnGroup')?.addEventListener('click', async () 
 });
 
 function onSessionUpdated(session) {
+    const bill = Session.currentGroupId ? session.orderGroups?.[Session.currentGroupId] : session;
     if (session.status === 'expired' || session.status === 'closed') {
+        if (bill?.loyaltyTender?.amountPaise > 0) UI.showToast(`Bill paid. ${UI.fmtMoney(bill.loyaltyTender.amountPaise / 100)} in rewards applied.`, 'success');
         // Session ended (expired or closed by admin) — clear cart and show expired screen
         cleanupSession();
         UI.showScreen('screenSessionExpired');
@@ -715,13 +717,16 @@ function onSessionUpdated(session) {
     const groupOrders = getCurrentGroupOrders();
     // Show billing-status indicator on tracking screen
     const gStatus = Session.currentGroupId ? session.orderGroups?.[Session.currentGroupId]?.status : null;
-    const isBilling = session.status === 'billing' || gStatus === 'billing' || gStatus === 'paid';
+    const isBilling = session.status === 'billing' || gStatus === 'billing' || gStatus === 'paid' || !!bill?.loyaltyPending;
     const billingBanner = document.getElementById('billingStatusBanner');
     if (billingBanner) {
         billingBanner.classList.toggle('hidden', !isBilling);
         if (isBilling) {
             const text = gStatus === 'paid' ? '✓ Bill Paid' : '⏳ Bill Requested — Awaiting Staff';
             billingBanner.textContent = text;
+            if (gStatus === 'paid' && bill?.loyaltyTender?.amountPaise > 0) {
+                billingBanner.textContent = `Bill paid · ${UI.fmtMoney(bill.loyaltyTender.amountPaise / 100)} in rewards applied`;
+            } else if (bill?.loyaltyPending) billingBanner.textContent = 'Bill requested with a loyalty reward';
         }
     }
     UI.updateRunningBillStrip(session, groupOrders, _groupTotalForBill());
@@ -1463,22 +1468,86 @@ document.getElementById('btnMenuFromTracking')?.addEventListener('click', () => 
 document.getElementById('btnOrderMore')?.addEventListener('click', () => UI.showScreen('screenMenu'));
 document.getElementById('btnGotoCallWaiter')?.addEventListener('click', () => UI.showScreen('screenWaiter'));
 document.getElementById('btnStartOrdering')?.addEventListener('click', () => UI.showScreen('screenMenu'));
+
+function chooseTableReward(rewards) {
+    return new Promise(resolve => {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'loyalty-wallet-dialog';
+        dialog.setAttribute('aria-label', 'Apply a reward before requesting the bill');
+        const form = document.createElement('form');
+        form.method = 'dialog';
+        const heading = document.createElement('h2');
+        heading.textContent = 'Apply a reward';
+        const note = document.createElement('p');
+        note.textContent = 'Choose a saved reward before sending your bill request.';
+        const list = document.createElement('select');
+        list.setAttribute('aria-label', 'Saved reward');
+        list.add(new Option('No reward', ''));
+        for (const reward of rewards) list.add(new Option(`${reward.label} · ${reward.cost} pts`, reward.key));
+        const submit = document.createElement('button');
+        submit.value = 'request';
+        submit.textContent = 'Request bill';
+        const cancel = document.createElement('button');
+        cancel.value = 'cancel';
+        cancel.textContent = 'Cancel';
+        form.append(heading, note, list, submit, cancel);
+        dialog.append(form);
+        document.body.append(dialog);
+        dialog.addEventListener('close', () => {
+            const selected = dialog.returnValue === 'request' ? list.value : null;
+            dialog.remove();
+            resolve(selected);
+        }, { once: true });
+        dialog.showModal();
+    });
+}
+
+let billRequestPending = false;
+async function requestGuestBill() {
+    if (billRequestPending) return false;
+    billRequestPending = true;
+    try {
+        if (!(await _allOrdersServed())) throw new Error('Please wait until all orders are served before requesting the bill.');
+        const phone = getProfile()?.phone;
+        const groupId = Session.currentGroupId;
+        const sessionId = Session.sessionId;
+        const table = Session.table;
+        const bill = groupId ? Session.session?.orderGroups?.[groupId] : Session.session;
+        if (bill?.loyaltyPending) throw new Error('Your bill already has a reward attached.');
+        const tableRewards = phone ? await get(outletRef('loyalty/config/tableRedeemEnabled')).then(snap => snap.val() === true).catch(() => false) : false;
+        const rewards = tableRewards ? await listActiveRewards(phone) : [];
+        const rewardKey = rewards.length ? await chooseTableReward(rewards) : '';
+        if (rewardKey === null) return false;
+        if (Session.sessionId !== sessionId || Session.currentGroupId !== groupId) throw new Error('Your table bill changed. Open it again.');
+        if (rewardKey) {
+            const user = await ensureAnonAuth();
+            const response = await fetch('https://us-central1-foodhubbie-10.cloudfunctions.net/tableLoyalty/request', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
+                body: JSON.stringify({ bid: BUSINESS_ID, oid: OUTLET, phone, rewardKey, sessionId, groupId, tableToken: table?.token }),
+                signal: AbortSignal.timeout(15000),
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.amountPaise) throw new Error(result?.error || 'Could not apply the reward. Try again.');
+            UI.showToast('Reward attached. Your bill request was sent.', 'success');
+            return true;
+        }
+        await set(push(outletRef('tableRequests')), {
+            tableId: Session.tableId, tableNumber: table.number, type: 'bill', status: 'pending', createdAt: Date.now()
+        });
+        UI.showToast('Bill requested. Our team will process it shortly.', 'success');
+        return true;
+    } catch (error) {
+        UI.showToast(error?.message || 'Could not request the bill.', 'error');
+        return false;
+    } finally {
+        billRequestPending = false;
+    }
+}
+
 document.getElementById('btnRequestBillFromTracking')?.addEventListener('click', async () => {
     haptic(20);
     if (Session.session?.status === 'expired') { UI.showScreen('screenSessionExpired'); return; }
-    if (await _allOrdersServed()) {
-        try {
-            await set(push(outletRef('tableRequests')), {
-                tableId: Session.tableId, tableNumber: Session.table.number,
-                type: 'bill', status: 'pending', createdAt: Date.now()
-            });
-            UI.showToast('Bill requested — our team will process it shortly', 'success');
-        } catch (e) {
-            UI.showToast('Could not request bill. Please try again.', 'error');
-        }
-    } else {
-        UI.showToast('Please wait until all orders are served before requesting the bill.', 'error');
-    }
+    await requestGuestBill();
 });
 
 document.getElementById('btnBackToMenuFromBill')?.addEventListener('click', () => {
@@ -1499,14 +1568,9 @@ document.querySelectorAll('[data-request]').forEach(btn => {
         UI.setRequestSending(btn);
         try {
             if (type === 'bill') {
-                if (!(await _allOrdersServed())) { UI.showToast('Please wait until all orders are served before requesting the bill.', 'error'); UI.resetRequestCard(btn); return; }
-                await set(push(outletRef('tableRequests')), {
-                    tableId: Session.tableId, tableNumber: Session.table.number,
-                    type: 'bill', status: 'pending', createdAt: Date.now()
-                });
+                if (!(await requestGuestBill())) { UI.resetRequestCard(btn); return; }
                 UI.setRequestSent(btn);
                 haptic([10, 30, 10]);
-                UI.showToast('Bill requested — our team will process it shortly', 'success');
                 return;
             } else {
                 await set(push(outletRef('tableRequests')), {

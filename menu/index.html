@@ -152,6 +152,24 @@
                 <button type="button" class="co-locate" id="btnCoLocate">📍 Share my location</button>
                 <div id="coLocStatus" class="co-loc-status">Location is used only to work out your delivery fee.</div>
             </div>
+
+            <!-- Location permission explainer dialog (shown once per outlet) -->
+            <div id="locDialogOverlay" class="loc-dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="locDialogTitle">
+                <div class="loc-dialog-sheet">
+                    <div class="loc-dialog-icon">📍</div>
+                    <h2 class="loc-dialog-title" id="locDialogTitle">Why we need your location</h2>
+                    <p class="loc-dialog-desc">
+                        We only use your location to calculate the delivery fee and confirm your address
+                        is within our delivery area. Your location is never shared with anyone else.
+                    </p>
+                    <div class="loc-dialog-actions">
+                        <button type="button" class="loc-btn-cancel" id="btnLocSkip">Skip (enter address manually)</button>
+                        <button type="button" class="loc-btn-ok" id="btnLocAllow">Share Location</button>
+                    </div>
+                    <p class="loc-dialog-note">You can change this later in your browser settings.</p>
+                </div>
+            </div>
+
             <div id="coPickupNote" class="co-loc-status hidden">You will collect this order from the restaurant. We will notify you as soon as it is ready.</div>
             <div class="form-group-mini">
                 <label for="coNote">Special Note (Optional)</label>
@@ -160,6 +178,10 @@
             <div class="form-group-mini hidden" id="coRewardWrap">
                 <span class="co-reward-title">Your rewards</span>
                 <div class="co-reward-chips" id="coRewardChips"></div>
+            </div>
+            <div class="form-group-mini hidden" id="coClaimedCouponWrap">
+                <span class="co-claimed-coupon-title">Your claimed coupons</span>
+                <div class="co-claimed-coupon-chips" id="coClaimedCouponChips"></div>
             </div>
             <div class="form-group-mini">
                 <label for="coDiscountInput">Coupon Code (Optional)</label>

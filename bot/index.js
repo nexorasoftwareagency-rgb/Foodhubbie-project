@@ -585,11 +585,18 @@ async function generateOrderId(outlet = 'outlet') {
 
 async function createWebviewToken(outlet, phone) {
     const token = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-    await db.ref(resolvePath(`webviewTokens/${token}`, outlet)).set({
-        phone,
-        createdAt: new Date().toISOString(),
-        used: false,
-    });
+    const tokenPath = resolvePath(`webviewTokens/${token}`, outlet);
+    const [, businessSegment, , outletSegment] = tokenPath.split('/');
+    const issuedAt = Date.now();
+    const publicToken = { phone, createdAt: new Date(issuedAt).toISOString(), used: false };
+    if (/^businesses\/[^/]+\/outlets\/[^/]+\//.test(tokenPath)) {
+        await db.ref().update({
+            [tokenPath]: publicToken,
+            [`billingWhatsAppIntents/${businessSegment}/${outletSegment}/${token}`]: { phone, issuedAt },
+        });
+    } else {
+        await db.ref(tokenPath).set(publicToken);
+    }
     return token;
 }
 
@@ -2690,6 +2697,14 @@ async function sendDailyReportSafely(dateOverride = null) {
                         await sock.sendMessage(sender, { text: "⚠️ *Slow down!* You're sending messages too fast. Please wait a moment before trying again." });
                     }
                     return;
+                }
+
+                if (/^(loyalty|rewards|points)$/i.test(text.trim())) {
+                    const bid = await resolveBusinessIdFor(OUTLET);
+                    if (!bid) return sock.sendMessage(sender, { text: 'The loyalty wallet is temporarily unavailable.' });
+                    const url = new URL(`${WEBVIEW_DELIVERY_HOST}/delivery.html`);
+                    url.search = new URLSearchParams({ b: bid, o: OUTLET, tab: 'loyalty' });
+                    return sock.sendMessage(sender, { text: `Open your loyalty wallet to see points and rewards for this restaurant:\n${url}` });
                 }
 
                 if (text.toLowerCase() === "cancel" || text.toLowerCase() === "reset") {

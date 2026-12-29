@@ -188,3 +188,6 @@ export {
   onWalletLedgerChange,
   onWalletGateTouched,
 } from './triggers/walletGate';
+
+export { onTableLoyaltyClosed } from './triggers/loyaltyRelay';
+export { tableLoyalty } from './api/tableLoyalty';

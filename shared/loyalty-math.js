@@ -26,6 +26,18 @@
 
 export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
+export function loyaltyPointsLapsed(lastOrderAt, expiryDays, now = Date.now()) {
+    const days = Number(expiryDays);
+    const last = Number(lastOrderAt);
+    return Number.isFinite(days) && days > 0 && Number.isFinite(last) && last > 0 && now - last > days * 86400000;
+}
+
+export function loyaltyBalance(row = {}, expiryDays = 0, now = Date.now()) {
+    if (loyaltyPointsLapsed(row.lastOrderAt, expiryDays, now)) return 0;
+    if (row.lifetimePoints == null) return Math.max(0, Number(row.points) || 0);
+    return Math.max(0, (Number(row.lifetimePoints) || 0) + (Number(row.pointsAdjustment) || 0) - (Number(row.pointsSpent) || 0));
+}
+
 /**
  * R1 earn base in rupees. Prefers subtotal − discount (new orders carry both);
  * falls back to order.total for legacy orders that never had a subtotal.

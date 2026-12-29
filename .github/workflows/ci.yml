@@ -193,6 +193,12 @@ jobs:
       - name: Platform health decision table + push copy (compiled module)
         run: npm --prefix FIREBASE_SERVER_MIGRATION/functions run test:health
 
+      - name: Test loyalty reservations and reversal
+        run: |
+          node tests/table-loyalty.check.cjs
+          node tests/loyalty-redeem.check.cjs
+          node tests/loyalty-coupons.check.mjs
+
       - name: GST records and exports
         run: |
           node tests/gst-records.check.cjs
@@ -374,6 +380,14 @@ jobs:
       # but that action looks for firebase.json INSIDE the entry point - and
       # firebase.json lives at the repo root (the hosting target's public dir is
       # Admin/dist). It failed with "firebase.json file not found" every time.
+      - name: Release loyalty API and triggers for the loyalty rollout
+        if: contains(github.event.head_commit.message, '[deploy-loyalty]')
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: |
+          npm ci --prefix FIREBASE_SERVER_MIGRATION/functions
+          npx -y firebase-tools deploy --only functions:tableLoyalty,functions:onTableLoyaltyClosed,functions:onOrderLoyaltyStatus,functions:onOrderLoyaltyPayment,functions:onRedeemRequest --project ${{ env.FIREBASE_PROJECT }} --non-interactive
+
       # The rules step above already proves the service-account credential works
       # with firebase-tools, so hosting uses the SAME command as the manual
       # deploy (one pattern, no third-party action, and it really publishes the

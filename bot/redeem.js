@@ -21,22 +21,12 @@
  * demotes anyone). Points lapse after `expiryDays` of inactivity (0 = never).
  */
 const crypto = require('crypto');
-
-const DAY_MS = 86400000;
+const { loyaltyBalance, loyaltyPointsLapsed: pointsLapsed } = require('../shared/loyalty-math.js');
 
 function canAfford(lifetimePoints, pointsSpent, cost) {
     const c = Number(cost);
     if (!Number.isFinite(c) || c <= 0) return false;
     return (Number(lifetimePoints) || 0) - (Number(pointsSpent) || 0) >= c;
-}
-
-// Inactivity expiry: true when the last paid order is older than expiryDays.
-// expiryDays 0/absent = points never lapse. No lastOrderAt = nothing to judge.
-function pointsLapsed(lastOrderAt, expiryDays, now = Date.now()) {
-    const d = Number(expiryDays);
-    const last = Number(lastOrderAt);
-    if (!Number.isFinite(d) || d <= 0 || !Number.isFinite(last) || last <= 0) return false;
-    return now - last > d * DAY_MS;
 }
 
 // Batch 23g: the queue handler is SOCKET-FREE and shared with the Cloud
@@ -91,14 +81,14 @@ async function redeemRewardRequest({ db, resolvePath, OUTLET, key, req, owner = 
         const base = (await loyRef.once('value')).val();
         if (!base) throw new Error('insufficient points');
         if (pointsLapsed(base.lastOrderAt, cfg.expiryDays)) throw new Error('points expired');
-        if (!canAfford(base.lifetimePoints, base.pointsSpent, cost)) throw new Error('insufficient points');
+        if (loyaltyBalance(base, cfg.expiryDays) < cost) throw new Error('insufficient points');
 
         const tx = await loyRef.transaction((cur) => {
             const node = cur || base;
             if (!node) return;
-            if (!canAfford(node.lifetimePoints, node.pointsSpent, cost)) return;
-            node.pointsSpent = (Number(node.pointsSpent) || 0) + cost;
-            return node;
+            const balance = loyaltyBalance(node, cfg.expiryDays);
+            if (balance < cost) return;
+            return { ...node, points: balance - cost, pointsSpent: (Number(node.pointsSpent) || 0) + cost };
         });
         if (!tx.committed) throw new Error('insufficient points');
 
@@ -113,7 +103,7 @@ async function redeemRewardRequest({ db, resolvePath, OUTLET, key, req, owner = 
             outlet: OUTLET
         });
         await queueRef.child(key).remove().catch(() => {});
-        console.log(`[Redeem] ${phone} redeemed ${reward.id} (-${cost} pts) code ${code} (${owner})`);
+        console.log(`[Redeem] ${key}: reward recorded (${owner})`);
         return { ok: true, code, cost };
     } catch (e) {
         console.warn(`[Redeem] rejected ${key}: ${e.message}`);

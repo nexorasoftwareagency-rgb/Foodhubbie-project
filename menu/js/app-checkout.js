@@ -15,7 +15,7 @@ import { outletRef, get, set, ensureAnonAuth, OUTLET, BUSINESS_ID } from './fire
 import { Cart, clearCart, subtotal as cartSubtotal, isEmpty as cartIsEmpty } from './cart.js';
 import * as UI from './ui.js';
 import { validateCoupon } from './discount.js';
-import { getProfile, rememberIdentity, writeCustomerOrder, loadLoyaltyConfig, listActiveRewards, redeemValuePaisePerPoint, minSpendAfterRedemptionRs, maxRedeemPercentOfOrder } from './customer.js';
+import { getProfile, rememberIdentity, writeCustomerOrder, loadLoyaltyConfig, listActiveRewards, loadClaimedCouponsWithDetails, redeemValuePaisePerPoint, minSpendAfterRedemptionRs, maxRedeemPercentOfOrder } from './customer.js';
 import { calculateDistance, getFeeFromSlabs } from './geo.js';
 import { generateOrderId } from './order.js';
 import { assertOutletEnabled, assertWalletGate } from './session.js';
@@ -24,7 +24,7 @@ import { computeTenderPaise } from '../shared/loyalty-math.js';
 
 const S = {
     mode: 'delivery',          // 'delivery' | 'pickup'
-    location: null,            // { lat, lng }
+    location: null,            // { lat, lng, accuracy }
     slabs: null,               // settings/Delivery/slabs
     store: null,               // settings/Store
     dine: null,                // dineinSettings (tax)
@@ -33,11 +33,23 @@ const S = {
     placing: false,
     ready: false,
     onPlaced: null,
+    locPerm: 'unknown',        // 'unknown' | 'granted' | 'denied' | 'unsupported'
+    locAccuracy: null,         // meters, from last successful position
 };
 
 // Active rewards of the checkout phone ('customers/{phone}/rewards', active
 // only). Rendered as one-tap chips — the customer never types a code.
 let _rewards = [];
+
+// Claimed coupons of the checkout phone ('customers/{phone}/claimedCoupons').
+// Rendered as one-tap chips — tap to apply as the checkout discount.
+let _claimedCoupons = [];
+
+// Location persistence key (per outlet so locations don't leak between restaurants).
+const LOC_STORAGE_KEY = 'fh_loc_' + OUTLET;
+// Geofence: max delivery radius in km. Read from settings/Delivery/maxRadiusKm
+// or fall back to the largest slab km. 0 means no geofence limit.
+let MAX_DELIVERY_RADIUS_KM = 0;
 
 const $ = (id) => document.getElementById(id);
 
@@ -50,7 +62,7 @@ export function taxRatesFrom(dine) {
 }
 
 export function deliveryFeeFor(location, store, slabs) {
-    if (!location) return 0;
+    if (!location) return { fee: 0, distanceKm: 0 };
     const s = store || {};
     const outlet = {
         lat: parseFloat(s.lat ?? (OUTLET === 'cake' ? 25.887472 : 25.887944)),
@@ -116,16 +128,22 @@ export function buildAppOrder({ orderId, mode, cartLines, name, phone, address, 
 
 // ── data ──────────────────────────────────────────────────────────
 async function loadSettings() {
-    const [slabs, store, dine] = await Promise.all([
+    const [slabs, store, dine, maxRadius] = await Promise.all([
         get(outletRef('settings/Delivery/slabs')), get(outletRef('settings/Store')), get(outletRef('dineinSettings')),
+        get(outletRef('settings/Delivery/maxRadiusKm')),
     ]);
     S.slabs = slabs.val() || []; S.store = store.val() || {}; S.dine = dine.val() || {};
+    MAX_DELIVERY_RADIUS_KM = Number(maxRadius.val()) || 0;
     S.ready = true;
 }
 
 function currentFee() {
-    if (S.mode !== 'delivery' || !S.location) return { fee: 0, distanceKm: 0 };
-    return deliveryFeeFor(S.location, S.store, S.slabs);
+    if (S.mode !== 'delivery') return { fee: 0, distanceKm: 0, inRange: true };
+    if (!S.location) return { fee: 0, distanceKm: 0, inRange: true };
+    const { fee, distanceKm } = deliveryFeeFor(S.location, S.store, S.slabs);
+    let inRange = true;
+    if (MAX_DELIVERY_RADIUS_KM > 0 && distanceKm > MAX_DELIVERY_RADIUS_KM) inRange = false;
+    return { fee, distanceKm, inRange };
 }
 
 function currentTotals() {
@@ -146,6 +164,14 @@ async function loadRewards() {
     const phone = checkoutPhone();
     _rewards = /^[6-9]\d{9}$/.test(phone) ? await listActiveRewards(phone) : [];
     if (S.reward && !_rewards.some(r => r.key === S.reward.key)) S.reward = null;
+}
+
+// Load claimed coupons for the checkout phone.
+async function loadClaimedCouponsForCheckout() {
+    const phone = checkoutPhone();
+    if (!/^[6-9]\d{9}$/.test(phone)) { _claimedCoupons = []; return; }
+    _claimedCoupons = await loadClaimedCouponsWithDetails(phone);
+    if (S.discount && !_claimedCoupons.some(c => c.discountId === S.discount.discountId)) S.discount = null;
 }
 
 function renderRewardChips() {
@@ -171,6 +197,38 @@ function toggleReward(key) {
     render();
 }
 
+// Claimed coupon chips — tap to apply as the checkout discount.
+function renderClaimedCouponChips() {
+    const wrap = $('coClaimedCouponWrap'); const box = $('coClaimedCouponChips');
+    if (!wrap || !box) return;
+    if (!_claimedCoupons.length) { wrap.classList.add('hidden'); box.innerHTML = ''; return; }
+    wrap.classList.remove('hidden');
+    box.innerHTML = _claimedCoupons.map(c => {
+        const on = !!(S.discount && S.discount.discountId === c.discountId);
+        const amt = UI.fmtMoney(c.amount);
+        return `<button type="button" class="co-coupon-chip${on ? ' active' : ''}" data-coupon-id="${UI.esc(c.discountId)}" aria-pressed="${on}">🏷 ${UI.esc(c.name || c.couponCode)} <span>-${amt}</span></button>`;
+    }).join('');
+}
+
+function toggleClaimedCoupon(discountId) {
+    const c = _claimedCoupons.find(x => x.discountId === discountId);
+    if (!c) return;
+    if (S.discount && S.discount.discountId === discountId) { S.discount = null; render(); return; }
+    // Convert claimed coupon to the discount shape the checkout expects
+    S.discount = {
+        discountId: c.discountId,
+        name: c.name || c.couponCode,
+        label: c.name || c.couponCode,
+        couponCode: c.couponCode,
+        mode: c.mode || 'fixed',
+        value: c.amount,
+        maxCap: c.maxCap,
+        amount: c.amount,
+        source: 'coupon:' + c.couponCode
+    };
+    render();
+}
+
 // ── view ──────────────────────────────────────────────────────────
 function row(label, value, cls = '') { return `<div class="cart-summary-row ${cls}"><span>${UI.esc(label)}</span><span>${value}</span></div>`; }
 
@@ -190,20 +248,54 @@ function render() {
     let html = row('Item total', UI.fmtMoney(t.subtotal));
     if (t.discount > 0) html += row(S.discount?.name || 'Discount', '-' + UI.fmtMoney(t.discount), 'cart-summary-discount');
     (t.taxItems || []).forEach(x => { if (x.amount > 0) html += row(`${x.name || 'Tax'} (${x.rate}%)`, UI.fmtMoney(x.amount)); });
-    if (isDelivery) html += row('Delivery fee', S.location ? UI.fmtMoney(t.deliveryFee) : 'Enable location');
+    if (isDelivery) {
+        const { fee, distanceKm, inRange } = currentFee();
+        if (!S.location) {
+            html += row('Delivery fee', 'Enable location');
+        } else if (!inRange) {
+            html += row('Delivery fee', 'Outside delivery area');
+        } else {
+            html += row('Delivery fee', S.location ? UI.fmtMoney(fee) : 'Enable location');
+        }
+        if (S.location && S.locAccuracy) {
+            html += row('Location accuracy', Math.round(S.locAccuracy) + 'm', 'loc-accuracy');
+        }
+    }
     if (t.tender > 0) html += row(`Loyalty points (${S.reward.points} pts)`, '-' + UI.fmtMoney(t.tender), 'cart-summary-discount');
     html += row(t.tender > 0 ? 'Total' : 'Total', UI.fmtMoney(t.total), 'cart-summary-total');
     if (t.tender > 0) html += row('To pay', UI.fmtMoney(t.payable), 'cart-summary-total');
     $('coLines').innerHTML = html;
     const btn = $('btnCoPlace');
     if (btn && !S.placing) {
-        btn.disabled = false;
-        btn.textContent = isDelivery && !S.location ? 'SHARE LOCATION TO CONTINUE' : (isDelivery ? 'PLACE DELIVERY ORDER' : 'PLACE PICKUP ORDER');
+        let btnText;
+        if (isDelivery) {
+            if (S.locPerm === 'denied' || S.locPerm === 'unsupported') {
+                btn.disabled = false;
+                btnText = 'ENTER ADDRESS MANUALLY';
+            } else if (!S.location) {
+                btn.disabled = false;
+                btnText = 'SHARE LOCATION TO CONTINUE';
+            } else {
+                const { inRange } = currentFee();
+                if (!inRange) {
+                    btn.disabled = true;
+                    btnText = 'OUTSIDE DELIVERY AREA';
+                } else {
+                    btn.disabled = false;
+                    btnText = 'PLACE DELIVERY ORDER';
+                }
+            }
+        } else {
+            btn.disabled = false;
+            btnText = 'PLACE PICKUP ORDER';
+        }
+        btn.textContent = btnText;
     }
     $('coPayNote').textContent = isDelivery
         ? 'Pay cash or UPI to the rider when your order arrives.'
         : 'Pay at the counter (cash, UPI or card) when you collect your order.';
     renderRewardChips();
+    renderClaimedCouponChips();
 }
 
 function setLocStatus(msg, bad = false) {
@@ -211,15 +303,79 @@ function setLocStatus(msg, bad = false) {
     el.textContent = msg; el.classList.toggle('co-error', bad);
 }
 
+/** Has the location explainer been shown for this outlet? */
+function locExplainerSeen() {
+    try { return localStorage.getItem(LOC_STORAGE_KEY + '_seen') === '1'; } catch (e) { return false; }
+}
+function markLocExplainerSeen() {
+    try { localStorage.setItem(LOC_STORAGE_KEY + '_seen', '1'); } catch (e) { /* ignore */ }
+}
+
+function showLocExplainer() {
+    const overlay = $('locDialogOverlay');
+    if (!overlay) return;
+    overlay.classList.remove('hidden');
+    document.body.classList.add('loc-dialog-open');
+}
+
+function hideLocExplainer() {
+    const overlay = $('locDialogOverlay');
+    if (!overlay) return;
+    overlay.classList.add('hidden');
+    document.body.classList.remove('loc-dialog-open');
+}
+
 function requestLocation() {
-    if (!navigator.geolocation) { setLocStatus('Location is not supported on this device.', true); return; }
+    if (!navigator.geolocation) {
+        S.locPerm = 'unsupported';
+        setLocStatus('Location is not supported on this device.', true);
+        render();
+        return;
+    }
+
+    // First time: show explainer dialog, then request on "Share Location".
+    if (!locExplainerSeen()) {
+        showLocExplainer();
+        $('btnLocAllow')?.addEventListener('click', () => {
+            hideLocExplainer();
+            markLocExplainerSeen();
+            doRequestLocation();
+        }, { once: true });
+        $('btnLocSkip')?.addEventListener('click', () => {
+            hideLocExplainer();
+            markLocExplainerSeen();
+            S.locPerm = 'denied';
+            setLocStatus('Location skipped — enter your address manually for delivery.', true);
+            render();
+        }, { once: true });
+        return;
+    }
+
+    doRequestLocation();
+}
+
+function doRequestLocation() {
     setLocStatus('Finding your location…');
     navigator.geolocation.getCurrentPosition((pos) => {
-        S.location = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setLocStatus('Location shared ✓');
+        S.location = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy || null };
+        S.locPerm = 'granted';
+        S.locAccuracy = pos.coords.accuracy || null;
+        // Persist for reuse across refreshes.
+        try {
+            localStorage.setItem(LOC_STORAGE_KEY, JSON.stringify({
+                lat: S.location.lat, lng: S.location.lng, accuracy: S.locAccuracy,
+            }));
+        } catch (e) { /* storage unavailable */ }
+        setLocStatus('Location shared ✓ (' + Math.round(S.locAccuracy || 0) + 'm accuracy)');
         render();
     }, (err) => {
-        setLocStatus(err && err.code === 1 ? 'Location permission was denied. Allow it in your browser settings to order for delivery.' : 'Could not get your location. Try again.', true);
+        S.locPerm = err.code === 1 ? 'denied' : 'error';
+        if (err.code === 1) {
+            setLocStatus('Location permission denied. Enter your address manually, or tap Share my location to retry.', true);
+        } else {
+            setLocStatus('Could not get your location. Try again.', true);
+        }
+        render();
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
 }
 
@@ -249,7 +405,22 @@ async function placeOrder() {
     if (!name) { UI.showToast('Please enter your name', 'error'); return; }
     if (!/^[6-9]\d{9}$/.test(phone)) { UI.showToast('Please enter a valid 10-digit mobile number', 'error'); return; }
     if (S.mode === 'delivery') {
-        if (!S.location) { requestLocation(); return; }
+        if (!S.location) {
+            if (S.locPerm === 'denied' || S.locPerm === 'unsupported') {
+                // Manual address fallback: user denied location or browser doesn't support it.
+                // Address is still required.
+                if (!address) { UI.showToast('Please enter your delivery address', 'error'); return; }
+            } else {
+                // User hasn't decided yet — ask for location.
+                requestLocation(); return;
+            }
+        } else {
+            const { inRange } = currentFee();
+            if (!inRange) {
+                UI.showToast('Delivery is not available at your location (outside delivery area).', 'error');
+                return;
+            }
+        }
         if (!address) { UI.showToast('Please enter your delivery address', 'error'); return; }
     }
     S.placing = true;
@@ -268,6 +439,14 @@ async function placeOrder() {
             location: S.location, distanceKm, note, totals, discount: S.discount, reward: S.reward,
             appUid: user.uid, business: BUSINESS_ID, outlet: OUTLET,
         });
+        // Activated outlets require a private billing intent in RTDB Rules.
+        // A temporary endpoint outage must not block legacy outlets.
+        await fetch('https://us-central1-foodhubbie-10.cloudfunctions.net/prepareAppCheckoutBilling', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken() },
+            body: JSON.stringify({ businessId: BUSINESS_ID, outletId: OUTLET, orderId }),
+            signal: AbortSignal.timeout(5000),
+        }).catch(() => null);
         await set(outletRef(`orders/${orderId}`), order);
         rememberIdentity(name, phone);
         // History entry for the Orders / Payments tabs (the bot keeps it in sync afterwards).
@@ -320,6 +499,16 @@ export async function openCheckout() {
     // applies, even when the customer never opened the Account tab.
     await loadLoyaltyConfig();
     await loadRewards();
+    await loadClaimedCouponsForCheckout();
+    // Restore last-known location from localStorage (per outlet).
+    try {
+        const raw = localStorage.getItem(LOC_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            const loc = parsed && parsed.lat != null && parsed.lng != null ? { lat: Number(parsed.lat), lng: Number(parsed.lng), accuracy: parsed.accuracy || null } : null;
+            if (loc) S.location = loc;
+        }
+    } catch (e) { /* storage unavailable — skip restore */ }
     render();
     UI.showScreen('screenCheckout');
 }
@@ -334,9 +523,14 @@ export function initAppCheckout({ onPlaced, onBack } = {}) {
         const chip = e.target.closest('[data-reward-key]');
         if (chip) toggleReward(chip.dataset.rewardKey);
     });
+    $('coClaimedCouponChips')?.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-coupon-id]');
+        if (chip) toggleClaimedCoupon(chip.dataset.couponId);
+    });
     // Rewards belong to the phone: refresh the chips when it changes.
     $('coPhone')?.addEventListener('change', () => {
         loadRewards().then(() => { if (S.ready) render(); }).catch(() => {});
+        loadClaimedCouponsForCheckout().then(() => { if (S.ready) render(); }).catch(() => {});
     });
     $('btnCoPlace')?.addEventListener('click', placeOrder);
     $('btnCoBack')?.addEventListener('click', () => { if (onBack) onBack(); });

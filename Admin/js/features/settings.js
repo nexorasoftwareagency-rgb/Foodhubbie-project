@@ -818,7 +818,7 @@ document.addEventListener('change', (e) => {
     state.settingsDirty = true;
 });
 
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
     // File upload button triggers
     if (e.target.id === 'btnChangeQR') document.getElementById('settingQRFile').click();
     else if (e.target.id === 'btnChangeGreetingImg') document.getElementById('settingGreetingFile').click();
@@ -838,9 +838,9 @@ document.addEventListener('click', (e) => {
     // Settings sub-tab switching
     const subBtn = e.target.closest('.settings-subtab');
     if (subBtn) {
+        const tab = subBtn.dataset.subtab;
         document.querySelectorAll('.settings-subtab').forEach(b => b.classList.remove('active'));
         subBtn.classList.add('active');
-        const tab = subBtn.dataset.subtab;
         document.querySelectorAll('[data-settings-section]').forEach(el => {
             el.style.display = el.dataset.settingsSection === tab ? '' : 'none';
         });
@@ -857,6 +857,19 @@ document.addEventListener('click', (e) => {
                 m.initSecurityAuditTab();
             }).catch(e => console.error('[Settings] Security Audit load failed:', e));
         }
+        if (tab === 'branches' || tab === 'loyalty') {
+            const host = document.querySelector('[data-settings-section="' + tab + '"]');
+            const status = tab === 'branches' ? document.getElementById('branchStatus') : host;
+            if (tab === 'branches') {
+                document.getElementById('branchFields').disabled = true;
+                document.getElementById('branchShare').checked = document.getElementById('branchCounter').checked = false;
+                host.querySelector('[data-register]')?.remove();
+            }
+            status.textContent = 'Checking access...';
+            import('./loyalty-settings.js').then(m => {
+                if (subBtn.classList.contains('active')) return m.mountProgram(host, tab);
+            }).catch(() => { status.textContent = 'Could not load settings. Reopen this section to retry.'; });
+        }
         if (tab === 'website') syncRestaurantWebsiteFields();
         if (tab === 'receipt-dev') renderReceiptLivePreview();
     }
@@ -865,6 +878,7 @@ document.addEventListener('click', (e) => {
 // Mark settings as dirty on ANY input change within the settings container
 document.addEventListener('input', (e) => {
     const settingsTab = document.getElementById('tab-settings');
+    if (e.target.closest('#programSettings, #branchFields')) return;
     if (settingsTab && settingsTab.contains(e.target)) {
         if (!state.settingsDirty) {
             console.log("[Settings] State is now DIRTY");

@@ -244,7 +244,7 @@ export async function loadTabData(tabId) {
                 return;
             }
             const { loadLoyalty } = await mod('loyalty');
-            loadLoyalty();
+            await loadLoyalty();
             break;
         }
         case 'walkin': {
