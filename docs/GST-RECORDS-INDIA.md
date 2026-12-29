@@ -20,7 +20,9 @@ Record each actual receipt, partial collection, split tender, or refund separate
 | Marketplace under section 9(5) | Reconcile operator GSTIN, place of supply, invoice and operator-liable tax components separately | Records declared as issued by the marketplace |
 | Reconciliation by sale | Compare invoices dated in the period with the receipts, refunds and notes in that same period | Window-based differences, including timing gaps. Review the Payments register to trace entries crossing the cutoff |
 
-Choose dates in India time, up to 31 days at a time. If a high-volume period exceeds the export cap, use a shorter range. CSV downloads the selected register. Excel downloads all registers in one workbook with one sheet per register. Tax components and monetary amounts are numeric rupee values. Use the Print button for the register or the saved document copy. The invoice itself remains the source document, including any required signature, IRP QR, acknowledgement or details outside this register. These exports are accountant working papers and do not conform to GST Portal upload schemas or file a return.
+GST Records opens on the current month in India time. Select a month, quarter, April–March financial year or custom dates of up to 366 days, then choose **Apply period**. Current-period presets run through today. The table displays 40 rows at a time. A background browser worker loads the selected period in bounded batches and shows progress. Keep the tab open until the report or download is ready.
+
+CSV includes the selected register for the full period. Excel includes all eight registers in one workbook for the full period. Amounts remain numeric rupee values. For a register with more than 400 rows, the print action prints the current page. If a very high-volume period exceeds the workbook limit, choose a shorter range. The invoice itself remains the source document, including any required signature, IRP QR, acknowledgement or details outside this register. The exports are accountant working papers. Upload schemas and filing remain separate.
 
 ## Research and design decisions
 

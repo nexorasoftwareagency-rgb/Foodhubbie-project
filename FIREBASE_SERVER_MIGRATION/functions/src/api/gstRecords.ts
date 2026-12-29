@@ -13,6 +13,8 @@ const same = (a: any, b: any) => isDeepStrictEqual(a, b);
 const INDEX_LIMIT = 800;
 const PAGE_SIZE = 40;
 const MAX_REGISTER_BYTES = 6 * 1024 * 1024;
+const DAY = 86400000;
+const REGISTER_PAGE_BYTES = 768 * 1024;
 
 function documentId(raw: unknown): string {
   if (typeof raw !== 'string' || !/^[A-Z0-9_~-]{8,180}$/i.test(raw)) throw new HttpError(422, 'Invalid document reference.');
@@ -137,6 +139,55 @@ async function register(who: TenantIdentity, from: unknown, to: unknown) {
   return { documents, payments };
 }
 
+// The existing monthly endpoint stays available for an already-open Admin tab.
+// Each report page advances in RTDB key order and reads only bounded date buckets.
+async function registerPage(who: TenantIdentity, query: Record<string, unknown>) {
+  const today = todayIST();
+  const from = recordDate(query.from, today);
+  const to = recordDate(query.to, today);
+  if (from > to || (Date.parse(to) - Date.parse(from)) / DAY >= 366) {
+    throw new HttpError(422, 'Choose a valid period of up to 366 days.');
+  }
+  const part = query.part;
+  if (part !== 'documents' && part !== 'payments') throw new HttpError(422, 'Choose a valid register.');
+  let date = query.date === undefined ? from : recordDate(query.date, today);
+  const cursorKey = query.after === undefined ? '' : query.after;
+  if (date < from || date > to || typeof cursorKey !== 'string' || !/^[A-Za-z0-9_~-]{0,510}$/.test(cursorKey)) {
+    throw new HttpError(422, 'Invalid report page.');
+  }
+  let after = cursorKey;
+  const now = Date.now();
+  const asOf = query.asOf === undefined ? now : Number(query.asOf);
+  if (!Number.isSafeInteger(asOf) || asOf > now + 10000 || asOf < now - 30 * 60 * 1000) {
+    throw new HttpError(422, 'This report session expired. Apply the period again.');
+  }
+  const rows: unknown[] = [];
+  let bytes = 0;
+  const db = getDB();
+  for (let scan = 0; date <= to && scan < 31 && (scan === 0 || Date.now() - now < 8000); scan++) {
+    const ordered = db.ref(`${books(who)}/${part}/${date}`).orderByKey();
+    const snapshot = await (after ? ordered.startAfter(after) : ordered).limitToFirst(PAGE_SIZE).get();
+    const entries: [string, any][] = [];
+    snapshot.forEach(entry => { if (entry.key) entries.push([entry.key, entry.val()]); });
+    for (const [key, record] of entries) {
+      if (!(record.recordedAt > asOf)) {
+        const { cancellation, ...rest } = record;
+        const row = cancellation && !(cancellation.recordedAt > asOf) ? { ...rest, cancellation } : rest;
+        const size = Buffer.byteLength(JSON.stringify(row));
+        if (rows.length >= 160 || bytes + size > REGISTER_PAGE_BYTES) return { rows, next: { date, after }, asOf };
+        rows.push(row);
+        bytes += size;
+      }
+      after = key;
+    }
+    if (entries.length < PAGE_SIZE) {
+      date = new Date(Date.parse(date) + DAY).toISOString().slice(0, 10);
+      after = '';
+    }
+  }
+  return { rows, next: date <= to ? { date, after } : null, asOf };
+}
+
 async function sourceOrders(who: TenantIdentity, rawDate: unknown) {
   const date = recordDate(rawDate, todayIST());
   const start = new Date(`${date}T00:00:00+05:30`).getTime();
@@ -173,6 +224,7 @@ export const gstRecords = onRequest({
         return;
       }
       if (route === '/register') { res.json(await register(who, req.query.from, req.query.to)); return; }
+      if (route === '/register-page') { res.json(await registerPage(who, req.query)); return; }
       if (route === '/orders') { res.json(await sourceOrders(who, req.query.date)); return; }
       if (route === '/document') {
         const issuer = String(req.query.issuer || '').trim().toUpperCase();
