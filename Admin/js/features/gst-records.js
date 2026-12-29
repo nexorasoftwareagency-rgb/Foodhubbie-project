@@ -1,13 +1,10 @@
 import { getApps, initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
-import { buildGstRegisters, documentNames } from '../../shared/gst-register.js';
-import { autoWidths, guardSpreadsheetCell } from '../../shared/report-export.js';
-import { ensureExcelJS, renderReport } from './report-export.js';
+import { documentNames, gstPrintLimit, registerTitles as titles } from '../../shared/gst-register.js';
+import { renderReport } from './report-export.js';
 
 const $ = id => document.getElementById(id);
 const url = 'https://us-central1-foodhubbie-10.cloudfunctions.net/gstRecords';
-const titles = { sales: 'Sales documents', payments: 'Receipts and refunds', tax: 'GST rate summary', hsn: 'HSN / SAC summary',
-    items: 'HSN / SAC detail', series: 'Document series', marketplace: 'Marketplace under section 9(5)', reconciliation: 'Reconciliation' };
 const screens = {
     sales: ['Issue date', 'Document number', 'Type', 'Status', 'Recipient GSTIN', 'Channel', 'Document total'],
     payments: ['Payment date', 'Type', 'Method', 'Reference', 'Document number', 'Amount'],
@@ -19,7 +16,9 @@ const dateLabel = date => date ? date.split('-').reverse().join('/') : '';
 let user;
 let setup;
 let loaded;
-let requestNumber = 0;
+let worker;
+let pageRequest = 0;
+let exporting = false;
 let selectedDocument;
 let movementKey;
 let lastMovement = '';
@@ -93,35 +92,110 @@ function button(label, onClick) {
     return element;
 }
 
-function renderRegister() {
-    if (!loaded) return;
-    const view = $('register').value;
-    const sheet = loaded.sheets[view];
+function renderRegister({ key: view, sheet, documents, start, end, total, page, size }) {
     const labels = screens[view] || sheet.columns;
     const indexes = labels.map(c => sheet.columns.indexOf(c));
-    const documents = [...loaded.data.documents].sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number));
     renderTable($('gst-table'), labels, sheet.rows.map(row => indexes.map(i => row[i])), sheet.money,
         view === 'sales' ? i => button('View', () => showDocument(documents[i])) : null);
-    const notes = view === 'reconciliation' ? ' · This compares entries within the selected dates.' : '';
-    message('period-summary', `${dateLabel(loaded.from)} – ${dateLabel(loaded.to)} · ${sheet.rows.length} records · Amounts in INR${notes}`);
+    const notes = view === 'reconciliation' ? ' · Sales, notes and payments within the selected dates.' : '';
+    const count = total ? `${start + 1}–${end} of ${total.toLocaleString('en-IN')} records` : '0 records';
+    message('period-summary', `${dateLabel(loaded.from)} – ${dateLabel(loaded.to)} · ${count} · Amounts in INR${notes}`);
+    const pages = Math.ceil(total / size);
+    $('register-pages').hidden = pages <= 1;
+    $('previous-page').disabled = page <= 1;
+    $('next-page').disabled = page >= pages;
+    message('page-number', `Page ${page} of ${pages}`);
+    $('print-register').textContent = total > gstPrintLimit ? 'Print this page' : 'Print register';
+    loaded.page = page;
+    loaded.view = view;
+    updateExports();
+}
+
+function updateExports() {
+    for (const id of ['export-csv', 'export-xlsx', 'print-register']) $(id).disabled = exporting || loaded?.view !== $('register').value;
+    $('apply-period').disabled = exporting;
+}
+
+function requestPage(page = 1) {
+    if (!loaded?.ready) return;
+    delete loaded.view;
+    $('previous-page').disabled = true;
+    $('next-page').disabled = true;
+    updateExports();
+    worker.postMessage({ type: 'page', key: $('register').value, page, id: ++pageRequest });
+}
+
+function stopReport() {
+    worker?.terminate();
+    worker = null;
+    loaded = null;
+    exporting = false;
+    $('gst-table').replaceChildren();
+    $('register-pages').hidden = true;
+    message('export-status', '');
+    updateExports();
 }
 
 async function loadRegister() {
-    const request = ++requestNumber;
-    const params = formData($('period'));
-    delete params.register;
-    loaded = null;
-    $('gst-table').replaceChildren();
-    message('period-summary', 'Loading the selected period…');
+    const { from, to } = formData($('period'));
+    stopReport();
+    if (!from || !to || from > to || to > setup.today || (Date.parse(to) - Date.parse(from)) / 86400000 >= 366) {
+        message('period-summary', 'Choose up to 366 calendar days, ending today or earlier.');
+        return;
+    }
+    loaded = { from, to };
+    message('period-summary', 'Loading the selected period.');
+    const auth = user;
+    let report;
     try {
-        const data = await api('/register', { params });
-        if (request !== requestNumber) return;
-        loaded = { ...params, data, sheets: buildGstRegisters(data, setup.states) };
-        renderRegister();
+        report = worker = new Worker(new URL('./gst-report-worker.js', import.meta.url), { type: 'module' });
+        report.onerror = () => {
+            if (report !== worker) return;
+            stopReport();
+            message('period-summary', 'The report could not be prepared. Apply the period again to retry.');
+        };
+        report.onmessage = async ({ data }) => {
+            if (report !== worker) return;
+            switch (data.type) {
+                case 'progress': message('period-summary', `Loading the selected period · ${data.percent}% · ${data.records.toLocaleString('en-IN')} entries read`); break;
+                case 'ready': loaded.ready = true; requestPage(); break;
+                case 'page': if (data.id === pageRequest) renderRegister(data); break;
+                case 'load-error': stopReport(); message('period-summary', data.message); break;
+                case 'action-error': finishExport(data.message); break;
+                case 'file': downloadExport(data); finishExport('Download ready.'); break;
+                case 'print':
+                    try { await printRegister(data); finishExport(''); }
+                    catch (error) { finishExport(error.message); }
+                    break;
+            }
+        };
+        const token = await auth.getIdToken();
+        if (report === worker && auth === user) report.postMessage({ type: 'load', endpoint: url, token, period: { from, to }, states: setup.states });
     } catch (error) {
-        if (request !== requestNumber) return;
+        if (report && report !== worker) return;
+        stopReport();
         message('period-summary', error.message);
     }
+}
+
+function setPreset() {
+    const choice = $('period-preset').value;
+    if (choice === 'custom') return;
+    const [year, month] = setup.today.split('-').map(Number);
+    const fy = month < 4 ? year - 1 : year;
+    const quarterMonth = Math.floor((month - 1) / 3) * 3;
+    const date = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+    const periods = {
+        month: [date(year, month - 1, 1), setup.today],
+        'last-month': [date(year, month - 2, 1), date(year, month - 1, 0)],
+        quarter: [date(year, quarterMonth, 1), setup.today],
+        'last-quarter': [date(year, quarterMonth - 3, 1), date(year, quarterMonth, 0)],
+        year: [date(fy, 3, 1), setup.today],
+        'last-year': [date(fy - 1, 3, 1), date(fy, 3, 0)],
+    };
+    const [from, to] = periods[choice];
+    $('period').elements.from.value = from;
+    $('period').elements.to.value = to;
 }
 
 function addLine() {
@@ -236,54 +310,44 @@ function printCopy() {
     window.print();
 }
 
-async function exportBook(sheets, from, to) {
-    const ExcelJS = await ensureExcelJS();
-    const workbook = new ExcelJS.Workbook();
-    for (const [key, sheet] of Object.entries(sheets)) {
-        const ws = workbook.addWorksheet(titles[key].slice(0, 31).replaceAll('/', '-'));
-        ws.addRow(sheet.columns).eachCell(cell => {
-            cell.font = { bold: true, color: { argb: 'FF1D3045' } };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE9EEF4' } };
-        });
-        for (const row of sheet.rows) {
-            ws.addRow(row.map(v => typeof v === 'string' ? guardSpreadsheetCell(v) : v));
-        }
-        autoWidths(sheet.columns, sheet.rows).forEach((width, index) => {
-            const column = ws.getColumn(index + 1);
-            column.width = width;
-            if (sheet.colTypes[index] === 'money') column.numFmt = '#,##0.00';
-        });
-        ws.views = [{ state: 'frozen', ySplit: 1 }];
-        ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: sheet.columns.length } };
-    }
-    const file = new Blob([await workbook.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+function finishExport(text) {
+    exporting = false;
+    updateExports();
+    message('export-status', text);
+}
+
+function downloadExport({ blob, name }) {
     const anchor = node('a');
-    anchor.href = URL.createObjectURL(file);
-    anchor.download = `gst-records_${from}_${to}.xlsx`;
+    anchor.href = URL.createObjectURL(blob);
+    anchor.download = name;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
 }
 
-async function exportView(format) {
-    if (!loaded) { message('gst-status', 'Load a period before exporting.'); return; }
-    const { sheets, from, to } = loaded;
-    const key = $('register').value;
-    try {
-        if (format === 'xlsx') await exportBook(sheets, from, to);
-        else {
-            const sheet = sheets[key];
-            const fields = format === 'pdf' ? screens[key] : null;
-            const indexes = fields?.map(column => sheet.columns.indexOf(column));
-            const printable = indexes ? { columns: fields, rows: sheet.rows.map(row => indexes.map(index => row[index])),
-                colTypes: indexes.map(index => sheet.colTypes[index]) } : sheet;
-            await renderReport(printable, format, { key: `gst-${key}`, title: titles[key], from, to });
-        }
-    } catch (error) { message('gst-status', error.message); }
+async function printRegister({ key, sheet, page, paged }) {
+    const { from, to } = loaded;
+    const fields = screens[key];
+    const indexes = fields?.map(column => sheet.columns.indexOf(column));
+    const printable = indexes ? { columns: fields, rows: sheet.rows.map(row => indexes.map(index => row[index])),
+        colTypes: indexes.map(index => sheet.colTypes[index]) } : sheet;
+    await renderReport(printable, 'pdf', { key: `gst-${key}`, title: titles[key], from, to, subtitle: paged ? `Register page ${page}` : '' });
+}
+
+function exportView(format) {
+    if (!loaded?.view || exporting) return;
+    exporting = true;
+    updateExports();
+    message('export-status', format === 'pdf' ? 'Preparing print view.' : 'Preparing your download. You can continue viewing the register.');
+    worker.postMessage({ type: 'export', key: loaded.view, page: loaded.page, format });
 }
 
 for (const e of document.querySelectorAll('[data-close]')) e.addEventListener('click', () => e.closest('dialog').close());
 $('period').addEventListener('submit', event => { event.preventDefault(); void loadRegister(); });
-$('register').addEventListener('change', renderRegister);
+$('register').addEventListener('change', () => requestPage());
+$('period-preset').addEventListener('change', setPreset);
+for (const name of ['from', 'to']) $('period').elements[name].addEventListener('change', () => { $('period-preset').value = 'custom'; });
+$('previous-page').addEventListener('click', () => requestPage(loaded.page - 1));
+$('next-page').addEventListener('click', () => requestPage(loaded.page + 1));
 $('new-document').addEventListener('click', () => openDocument());
 $('new-payment').addEventListener('click', () => openPayment());
 $('add-line').addEventListener('click', addLine);
@@ -349,8 +413,7 @@ $('orders-form').addEventListener('submit', async event => {
 const app = getApps().find(x => x.name === '[DEFAULT]') || initializeApp(window.firebaseConfig);
 onAuthStateChanged(getAuth(app), async currentUser => {
     user = currentUser;
-    loaded = null;
-    requestNumber++;
+    stopReport();
     $('gst-workspace').hidden = true;
     message('gst-supplier', '');
     if (!user) { message('gst-status', 'Sign in to FoodHubbie Admin to see your restaurant’s GST records.'); return; }
@@ -360,8 +423,9 @@ onAuthStateChanged(getAuth(app), async currentUser => {
         for (const control of document.querySelectorAll('[data-state]')) {
             control.replaceChildren(new Option('Choose state', ''), ...Object.entries(setup.states).map(([code, name]) => new Option(`${code} · ${name}`, code)));
         }
-        $('period').elements.from.value = `${setup.today.slice(0, 7)}-01`;
-        $('period').elements.to.value = setup.today;
+        $('period-preset').value = 'month';
+        for (const name of ['from', 'to']) $('period').elements[name].max = setup.today;
+        setPreset();
         $('gst-workspace').hidden = false;
         message('gst-status', '');
         await loadRegister();

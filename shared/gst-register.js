@@ -2,6 +2,9 @@ export const documentNames = {
     'tax-invoice': 'Tax invoice', 'bill-of-supply': 'Bill of supply', 'sales-receipt': 'Sales receipt',
     'credit-note': 'Credit note', 'debit-note': 'Debit note', 'eco-record': 'Marketplace invoice (9(5))',
 };
+export const registerTitles = { sales: 'Sales documents', payments: 'Receipts and refunds', tax: 'GST rate summary', hsn: 'HSN / SAC summary',
+    items: 'HSN / SAC detail', series: 'Document series', marketplace: 'Marketplace under section 9(5)', reconciliation: 'Reconciliation' };
+export const gstPrintLimit = 400;
 const rupees = paise => paise / 100;
 const columnsMoney = ['Taxable / recorded base', 'CGST', 'SGST / UTGST', 'IGST', 'Cess'];
 const taxFields = ['taxable', 'cgst', 'sgst', 'igst', 'cess'];

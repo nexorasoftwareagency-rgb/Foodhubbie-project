@@ -22,20 +22,30 @@
       <section class="panel" aria-labelledby="register-title">
         <h2 id="register-title">Registers</h2>
         <form id="period" class="filters">
+          <label><span id="period-label">Period</span><select id="period-preset" aria-labelledby="period-label">
+            <option value="month">This month</option><option value="last-month">Last month</option>
+            <option value="quarter">This quarter</option><option value="last-quarter">Last quarter</option>
+            <option value="year">This financial year</option><option value="last-year">Last financial year</option>
+            <option value="custom">Custom dates</option>
+          </select></label>
           <label>From<input type="date" name="from" required></label>
           <label>To<input type="date" name="to" required></label>
-          <label>Register<select id="register" name="register">
+          <label><span id="register-label">Register</span><select id="register" name="register" aria-labelledby="register-label">
             <option value="sales">Sales documents</option><option value="payments">Receipts and refunds</option><option value="tax">GST rate summary</option>
             <option value="hsn">HSN / SAC summary</option><option value="items">HSN / SAC detail</option><option value="series">Document series</option>
             <option value="marketplace">Marketplace under section 9(5)</option><option value="reconciliation">Reconciliation by sale</option>
           </select></label>
-          <button type="submit">Apply dates</button>
+          <button id="apply-period" type="submit">Apply period</button>
         </form>
-        <p id="period-summary" class="muted"></p>
+        <p id="period-summary" class="muted" role="status"></p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="GST register table"><table id="gst-table"></table></div>
+        <nav id="register-pages" class="toolbar register-pages" aria-label="Register pages" hidden>
+          <button type="button" id="previous-page">Previous</button><span id="page-number" class="muted"></span><button type="button" id="next-page">Next</button>
+        </nav>
         <div class="toolbar export-toolbar">
           <button type="button" id="export-csv">Download CSV</button><button type="button" id="export-xlsx">Download Excel workbook</button><button type="button" id="print-register">Print register</button>
         </div>
+        <p id="export-status" class="muted" role="status"></p>
         <p class="muted">Use these registers to reconcile documents and payments before preparing returns.</p>
       </section>
     </div>

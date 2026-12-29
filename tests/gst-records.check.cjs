@@ -63,7 +63,9 @@ function valueAt(path) {
     return Object.keys(result).length ? result : null;
 }
 function ref(path) {
-    const snapshot = value => ({ val: () => clone(value ?? null) });
+    const snapshot = value => ({ val: () => clone(value ?? null), forEach(callback) {
+        for (const [key, child] of Object.entries(value || {})) if (callback({ key, val: () => clone(child) })) break;
+    } });
     return {
         get: async () => snapshot(valueAt(path)),
         set: async value => void paths.set(path, clone(value)),
@@ -139,9 +141,39 @@ async function call(method, path, data, auth = true) {
     assert.equal(buildGstRegisters(afterCancel.data).sales.rows.find(row => row[1] === sale.number)[3], 'Cancelled');
     for (let i = 0; i < 45; i++) await ref(`gstBooks/business/outlet/payments/${day}/extra-${i}`).set({ key: `extra-${i}` });
     assert.equal((await call('GET', '/register', { from: day, to: day })).data.payments.length, 46);
+    const march = '2025-03-31';
+    const crossMonthSale = await call('POST', '/document', { ...sale, date: march, number: 'MAR/042' });
+    assert.equal(crossMonthSale.status, 200);
+    assert.equal((await call('POST', '/payment', { ...pay, amount: '204.76', documentId: crossMonthSale.data.id })).status, 200);
+    const period = { from: '2025-01-01', to: '2025-12-31' };
+    async function readPages(part, asOf, overrides = {}) {
+        const rows = [];
+        let next = null;
+        let pages = 0;
+        do {
+            const response = await call('GET', '/register-page', { ...period, ...overrides, part, asOf, ...next });
+            assert.equal(response.status, 200, response.data.error);
+            asOf = response.data.asOf;
+            rows.push(...response.data.rows);
+            next = response.data.next;
+            assert(++pages < 25, 'Report pagination must terminate');
+        } while (next);
+        return { rows, asOf, pages };
+    }
+    const annualDocs = await readPages('documents');
+    const annualPayments = await readPages('payments', annualDocs.asOf);
+    assert(annualDocs.pages > 1);
+    assert.equal(annualDocs.rows.length, 4);
+    assert.equal(new Set(annualPayments.rows.map(x => `${x.documentId}/${x.key}`)).size, 47);
+    const bridge = buildGstRegisters({ documents: annualDocs.rows, payments: annualPayments.rows.filter(p => p.documentId) }).reconciliation;
+    assert.equal(bridge.rows.find(row => row[1] === 'MAR/042').at(-1), 0);
+    assert.equal((await readPages('documents', annualDocs.asOf, { from: '2024-01-01', to: '2024-12-31' })).rows.length, 0);
+    assert.equal((await call('GET', '/register-page', { ...period, from: '2024-01-01', part: 'documents' })).status, 422);
+    assert.equal((await call('GET', '/register-page', { ...period, date: '2024-12-31', part: 'documents' })).status, 422);
     actor = { ...actor, bid: 'another-business', uid: 'other-owner' };
     assert.equal((await call('GET', '/document', { issuer: supplier, date: day, number: sale.number })).status, 404);
     assert.equal((await call('POST', '/payment', pay)).status, 404);
     assert.equal((await call('GET', '/register', { from: day, to: day })).data.documents.length, 0);
-    console.log('GST records passed fiscal dates, GSTIN, split and interstate tax, document and payment retries, linked notes, marketplace reports and outlet isolation.');
+    assert.equal((await readPages('documents')).rows.length, 0);
+    console.log('GST records passed fiscal dates, GSTIN, tax treatment, idempotency, outlet isolation, leap-year ranges and cross-month payment reconciliation.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
