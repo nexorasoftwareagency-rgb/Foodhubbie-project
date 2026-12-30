@@ -17,6 +17,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --prefix bot --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
       - name: Verify isolated training data
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

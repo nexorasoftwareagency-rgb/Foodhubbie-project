@@ -15,78 +15,84 @@ async function db(p,method='GET',body){
  return res.json();
 }
 const crypto=require('node:crypto');
-const fx=require('./demo-fixtures.cjs'),{createDemoSeedCore}=require('./demo-seed-core.cjs');
-const money={...require('../shared/money-math.js'),...require('../shared/payroll-math.js')};
+const {chromium}=require('playwright');
 const uid='qa_marigold_301226_812a97',stamp='guided-training-301226-r1';
-const size=o=>Object.keys(o||{}).length;
-function build(){
- const now=Date.now();
- const groups=[...new Set(fx.DISHES.map(d=>d.category))];
- const categories=Object.fromEntries(groups.map((name,i)=>['cat'+i,{name,order:i+1,visible:true}]));
- const dishes=Object.fromEntries(fx.DISHES.map(d=>[d.id,{...d,stock:true,available:true,outlet:oid}]));
- const combos=Object.fromEntries([['Lunch for one','d1','d14'],['Pasta and sides','d9','d6'],['Family pizza deal','d3','d4','d7','d11']].map(([name,...ids],i)=>['deal'+i,{name,items:ids.map(dishId=>({dishId,qty:1,price:dishes[dishId].price,name:dishes[dishId].name})),discountType:'percentage',discountValue:10,customerSegment:'all'}]));
- const data=createDemoSeedCore({now,money,fixtures:fx,live:{categories,dishes,combos}}).buildTenant();
- const original=data.business.outlets.demo;
- delete original.bot;
- delete original.contactPhone;
- delete original.settings.Delivery.developerPhone;
- delete original.settings.Delivery.reportPhone;
- delete original.settings.Delivery.notifyPhone;
- original.settings.Delivery.backupCode=String(crypto.randomInt(1000,10000));
- Object.assign(original.settings.Store,{entityName:name,storeName:name,address:'Training Plaza, Sample Lane, Mumbai (fictional)',gstin:'',fssai:'',tagline:'Training only · Sample orders and sample staff',wifiName:'',wifiPass:'',instagram:'',facebook:'',googleReviewLink:'',shopStatus:'CLOSED'});
- original.settings.features.whatsappBot=false;
- original.settings.Display.checkShowQR=false;
- original.settings.Display.checkShowGSTIN=false;
- original.settings.Display.checkShowFSSAI=false;
- for(const c of Object.values(original.customers))c.promotionalConsent=false;
- for(const r of Object.values(original.riders)){delete r.aadharNo;delete r.aadharPhoto;delete r.fcmToken;}
- for(const s of Object.values(original.tableSessions))if(s.status==='open'){s.status='active';s.expiresAt=now+24*3600000;}
- for(const order of Object.values(original.orders)){order.training=true;order.sampleSource=order.source;order.source='TRAINING';delete order.stockDeducted;}
- const o=JSON.parse(JSON.stringify(original).replaceAll('foodhubbie-demo',bid).replaceAll('"demo"','"'+oid+'"').replaceAll('Demo Dashboard',name).replaceAll('DD-','MG-').replace(/(?:91)?900000(\d{4})/g,'000000$1').replace(/[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}/ig,(v)=>v.split('@')[0]+'@example.invalid'));
- Object.assign(o,{name,email,outletNo:'MG',locked:false,training:true,adminLogin:{email},metadata:{...o.metadata,seededBy:stamp}});
- o.bot={status:'disconnected',pair:{status:'disconnected'},promotions:{enabled:false,killSwitch:true}};
- o.settings.Website={about:'Training restaurant using sample dishes only.',showMenu:true};
- const business={name,email,plan:'growth',isDemo:true,training:true,createdAt:now,outlets:{[oid]:o}};
- assert(!o.whatsapp && !o.bot.promotions.campaigns && !o.settings.Delivery.notifyPhone);
- assert.equal(size(o.dishes),14);assert.equal(size(o.staff),5);
- assert(!JSON.stringify(o).includes('foodhubbie-demo'));
- return business;
+async function main(){
+ const profile=await db('admins/'+uid),user=await admin.auth().getUser(uid);
+ assert.equal(profile.businessId,bid);assert.equal(profile.outlet,oid);assert.equal(user.email,email);
+ assert.equal(profile.role,'Admin');assert(!profile.isSuper&&!profile.isSupreme);
+ assert.equal(await db(path+'/metadata/seededBy'),stamp);
+ const browser=await chromium.launch({args:['--no-sandbox']});
+ try{
+ const p=await browser.newPage({viewport:{width:1366,height:720},timezoneId:'Asia/Kolkata'});
+ p.setDefaultTimeout(9000);
+ let errors=[];
+ p.on('pageerror',e=>errors.push(e.name));
+ p.on('console',msg=>{if(msg.type()==='error'&&/permission.denied|PERMISSION_DENIED/i.test(msg.text()))errors.push('Permission denied')});
+ const $=s=>p.locator(s).first(), click=async s=>$(s).click(), wait=async s=>$(s).waitFor({state:'visible'});
+ await p.goto('https://app.foodhubbie.in/index.html?email='+encodeURIComponent(email),{waitUntil:'domcontentloaded'});
+ await wait('#loginEmail');
+ assert.equal(new URL(p.url()).origin,'https://app.foodhubbie.in');
+ const password=crypto.randomBytes(24).toString('base64url');
+ const encrypted=crypto.publicEncrypt({key:Buffer.from('MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAteNVEkFMlkRaUk+oxlvyQLebKUXbIDOcD1AmE6VlMAwCsSSzNmsETjnyzcHxqWek59f0r4aUPQkKw5YTewZQsZRXS+DxgNaJpWFU8o7LybQTMdPCQWvFT5EwqeJhxpUFOXBJmIT68wntshWtqWdamjC5yp76QmaGIgqFG+AH5q92+MEsFN7uaauFIPb7eTryYN8hGZ82nX0gGzAofvUFiiNEI8L3oaMHk55cS+78sTMkA/jLycrr+viKpugsfAZpcEn9UvLz0XwGiHI4HN7POAFVMFZx6pp4W2s9XDW8/qhla0uJi8uD5TQGlaLtzb9TpHL1+nw/wtr9tai5EQsOzQIDAQAB','base64'),type:'spki',format:'der',oaepHash:'sha256'},Buffer.from(password));
+ console.log('Envelope '+encrypted.toString('base64'));
+ await admin.auth().updateUser(uid,{password});
+ await $('#loginEmail').fill(email);await $('#loginPassword').fill(password);
+ await click('#loginBtn');await wait('#fhGuideOpen');
+ console.log('Verified login on live Admin');
+ await p.waitForFunction(()=>/marigold/i.test(document.querySelector('#outletBadge')?.innerText||''),null,{timeout:15000});
+ console.log('Verified correct training outlet');
+ const nav=async id=>{
+   const btn='.nav-btn[data-tab="'+id+'"]';
+   await click(btn);await wait('#tab-'+id+':visible');
+ };
+ await click('#fhSetupOpen');await wait('#fhCoach .fh-lesson');
+ console.log('QA setup lessons '+await p.locator('#fhCoach .fh-lesson').count());
+ await p.locator('#fhCoach').getByText('All guides',{exact:true}).click();
+ console.log('QA accessible guides '+await p.locator('#fhCoach .fh-lesson').count());
+ await click('#fhCoach [aria-label="Close guide"]');
+ const sections=['settings','menu','staff-management','orders','live','tables','inventory','riders','customers','loyalty','reports','riderAnalytics','liveTracker','expenses','notifications','feedback','payments','costs','promotions','customer-app','discounts','chat','walkin'];
+ const failed=[];
+ for(const id of sections){
+  try{
+    await nav(id);
+    await click('#fhGuideOpen');await wait('#fhCoach .fh-lesson');
+    const count=await p.locator('#fhCoach .fh-lesson').count();
+    if(id==='staff-management'){
+      await p.locator('#fhCoach .fh-lesson').filter({hasText:'First employee to first payroll'}).click();
+      await wait('#btnAddStaff.fh-spot');await click('#btnAddStaff');await wait('#staffName.fh-spot');
+      console.log('Verified staff guide advances into the live form');
+      await click('#fhCoach [aria-label="Close guide"]');
+      await click('#staffModal [data-action=closeStaffModal]');
+      await wait('#staffTableBody .staff-row');
+      console.log('QA staff profiles '+await p.locator('#staffTableBody .staff-row').count());
+      for(const pane of ['roles','attendance','shifts','leave','payroll']){
+        await click('[data-sm-page='+pane+']');await wait('[data-sm-pane='+pane+']');
+      }
+      await click('#btnPayPreview');await wait('#payPreviewBody tr');await wait('#payRunsList [data-run-csv]');
+      console.log('QA payroll preview lines '+await p.locator('#payPreviewBody tr').count());
+    }else{
+      await click('#fhCoach [aria-label="Close guide"]');
+      if(id==='settings'){
+        await wait('#settingStoreName');await p.waitForFunction(()=>/Marigold/.test(document.querySelector('#settingStoreName').value));
+        await click('.fh-next');await p.waitForFunction(()=>document.querySelector('#fhSettingsTabs').scrollLeft>5);
+        assert.equal(await p.locator('.fh-alert-grid .notification-setting-group').count(),4);
+        console.log('Verified settings scrolling, four notification panels, store name');
+      }
+      if(id==='menu'){
+        await p.getByText('Margherita',{exact:true}).first().waitFor({state:'visible'});
+        await click('#fhGuideOpen');await p.locator('#fhCoach .fh-lesson').filter({hasText:'Create a dish from scratch'}).click();
+        await click('#btnAddDishChoice.fh-spot');await click('[data-choice=self].fh-spot');await wait('#dishCategory.fh-spot');
+        await click('#fhCoach [aria-label="Close guide"]');
+        console.log('Verified menu guide reaches category selection');
+        await p.reload({waitUntil:'domcontentloaded'});await wait('#fhGuideOpen');
+      }
+    }
+    console.log('QA page '+id+' guides '+count);
+  }catch(e){failed.push(id);console.log('Issue '+id+' '+e.name+' '+String(e.message).split('\n').filter(x=>x.includes('waiting for locator')).join(' ').slice(0,105));await p.reload({waitUntil:'domcontentloaded'});await wait('#fhGuideOpen');}
+ }
+ console.log('QA summary '+(sections.length-failed.length)+' of '+sections.length+' modules; errors '+errors.length+' '+[...new Set(errors)].join(','));
+ if(failed.length)throw Error('Incomplete '+failed.join(','));
+ }finally{await browser.close()}
 }
-function check(o){
- console.log('QA inventory '+['categories','dishes','combos','tables','orders','customers','riders','staff','attendance','shifts','leave','payrollRuns','inventory','expenses','discounts','feedbacks','chats','settlements'].map(k=>k+'='+size(o[k])).join(' '));
- console.log('QA payload '+Buffer.byteLength(JSON.stringify(o))+' bytes');
- for(const order of Object.values(o.orders))for(const line of order.items)assert(o.dishes[line.id]);
- for(const session of Object.values(o.tableSessions))for(const id of session.orders)assert(o.orders[id]);
- for(const line of Object.values(o.payrollRuns)[0].lines)assert(o.staff[line.userId]);
-}
-async function seed(){
- const business=build(),o=business.outlets[oid];check(o);
- const orders=o.orders;delete o.orders;
- assert.equal(await db('outletIndex/'+oid),null);
- assert.equal(await db('walletBilling/'+bid),null);
- const existing=await db(root);
- if(existing===null)await db(root,'PUT',business);
- else if(existing?.outlets?.[oid]?.metadata?.seededBy!==stamp)throw Error('unrelated existing tenant');
- const saved=await db(path);
- if(saved.metadata.seededBy!==stamp)throw Error('unexpected tenant');
- const entries=Object.entries(orders).filter(([id])=>!saved.orders?.[id]);
- if(saved.orders && size(saved.orders)!==size(orders))throw Error('partial import needs review');
- if(!saved.orders)for(let i=0;i<entries.length;i+=18)await db(path+'/orders','PATCH',Object.fromEntries(entries.slice(i,i+18)));
- const stored=await db(path);check(stored);assert.equal(size(stored.orders),size(orders));
- assert.equal(stored.settings.Store.storeName,name);
- console.log('Verified persisted outlet, menu, table references and payroll');
- let user=await admin.auth().getUserByEmail(email).catch(e=>{if(e.code!=='auth/user-not-found')throw e;return null});
- if(!user){
-    const password=crypto.randomBytes(24).toString('base64url');
-    const encrypted=crypto.publicEncrypt({key:Buffer.from('MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAteNVEkFMlkRaUk+oxlvyQLebKUXbIDOcD1AmE6VlMAwCsSSzNmsETjnyzcHxqWek59f0r4aUPQkKw5YTewZQsZRXS+DxgNaJpWFU8o7LybQTMdPCQWvFT5EwqeJhxpUFOXBJmIT68wntshWtqWdamjC5yp76QmaGIgqFG+AH5q92+MEsFN7uaauFIPb7eTryYN8hGZ82nX0gGzAofvUFiiNEI8L3oaMHk55cS+78sTMkA/jLycrr+viKpugsfAZpcEn9UvLz0XwGiHI4HN7POAFVMFZx6pp4W2s9XDW8/qhla0uJi8uD5TQGlaLtzb9TpHL1+nw/wtr9tai5EQsOzQIDAQAB','base64'),type:'spki',format:'der',oaepHash:'sha256'},Buffer.from(password));
-    console.log('Envelope '+encrypted.toString('base64'));
-    user=await admin.auth().createUser({uid,email,password,emailVerified:true,displayName:'Marigold Training Admin'});
-    console.log('Verified separate test identity created');
- }else if(user.uid!==uid)throw Error('identity conflict');
- const login=await db('admins/'+uid);
- if(login===null)await db('admins/'+uid,'PUT',{email,name:'Marigold Training Admin',role:'Admin',outlet:oid,businessId:bid,training:true});
- const profile=await db('admins/'+uid);
- assert(profile.businessId===bid && profile.outlet===oid && profile.role==='Admin' && !profile.isSuper && !profile.isSupreme);
- console.log('Verified standard Admin role, no platform privileges');
-}
-seed().catch(e=>{console.log('Issue '+(e.code||'')+' '+String(e.message).split('\n')[0].slice(0,125));process.exitCode=1});
+main().catch(e=>{console.log('Issue '+(e.code||e.name)+' '+e.message.split('\n')[0].slice(0,100));process.exitCode=1;});
