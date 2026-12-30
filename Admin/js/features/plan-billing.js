@@ -23,6 +23,9 @@ export function renderPlanBilling(host, billing) {
     if (!host || billing?.planAccess?.version !== 2) return false;
     const { planAccess: access, planCredits = {}, planUsage = {}, legacyPlanSnapshot, planNoticeOutbox = {} } = billing;
     const state = planState(access);
+    // Production provider payment is not yet released. Do not imply checkout
+    // works or collect money while the authoritative usage ledger is disabled.
+    const checkoutAvailable = access.ledgerEnabled === true;
     const title = state.status === 'trial' ? `Free trial · ${state.daysRemaining} days remaining` : state.status === 'active' ? `${access.plan === 'growth' ? 'Growth' : 'Starter'} plan active` : 'Choose a plan to continue';
     const cards = [
         ['starter','Starter','POS billing, menu, kitchen display and core management. No QR ordering, Customer App or riders.','₹300/month'],
@@ -30,9 +33,9 @@ export function renderPlanBilling(host, billing) {
         ['growth-credit','Growth credit top-up','Add ₹1,000 of QR and App usage credit without renewing the subscription.','₹1,000 advance credit'],
         ['whatsapp','WhatsApp ordering','Separate add-on. Requires ₹1,500 advance credit. Available independently of Starter and Growth.','2.5% of eligible orders'],
     ];
-    host.innerHTML = `<section style="display:grid;gap:14px"><div class="mob-card" style="padding:18px"><h2>${title}</h2><p class="text-muted-small">${state.status === 'trial' ? 'Set up and explore now. Activating either base plan ends your free trial immediately. QR and App orders pause at trial expiry unless Growth is activated.' : (access.plan === 'trial' ? 'QR and Customer App ordering are paused. Activate Growth to resume. POS and existing orders remain available.' : 'Manage your subscription and independently funded ordering channels.')}</p>${access.paidUntil && state.status === 'active' ? `<p>Paid until ${new Date(access.paidUntil).toLocaleDateString('en-IN')}</p>` : ''}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${cards.map(([id,name,description,rate]) => {
+    host.innerHTML = `<section style="display:grid;gap:14px"><div class="mob-card" style="padding:18px"><h2>${title}</h2><p class="text-muted-small">${state.status === 'trial' ? 'Set up and explore now. Activating either base plan ends your free trial immediately. QR and App orders pause at trial expiry unless Growth is activated.' : (access.plan === 'trial' ? 'QR and Customer App ordering are paused. Activate Growth to resume. POS and existing orders remain available.' : 'Manage your subscription and independently funded ordering channels.')}</p>${checkoutAvailable ? '' : '<p role="status" class="text-muted-small">Online payment activation is not available yet. Contact FoodHubbie for plan activation assistance. No payment will be collected here until checkout is enabled.</p>'}${access.paidUntil && state.status === 'active' ? `<p>Paid until ${new Date(access.paidUntil).toLocaleDateString('en-IN')}</p>` : ''}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${cards.map(([id,name,description,rate]) => {
         let quote; try { quote = purchaseQuote(billing, id); } catch { /* not eligible */ }
-        return `<article class="mob-card" style="padding:16px;display:flex;flex-direction:column;gap:10px"><h3>${name}</h3><strong>${rate}</strong><p>${description}</p>${id === 'growth' ? `<p>Usage credit: ${rupees(planCredits.growthPaise || 0)}</p>` : id === 'whatsapp' ? `<p>Usage credit: ${rupees(planCredits.whatsappPaise || 0)}</p>` : ''}<button type="button" class="btn-primary" data-plan-buy="${id}" ${quote ? '' : 'disabled'}>${quote ? `Pay ${rupees(quote.amountPaise)}` : 'Not available for this plan'}</button></article>`;
+        return `<article class="mob-card" style="padding:16px;display:flex;flex-direction:column;gap:10px"><h3>${name}</h3><strong>${rate}</strong><p>${description}</p>${id === 'growth' ? `<p>Usage credit: ${rupees(planCredits.growthPaise || 0)}</p>` : id === 'whatsapp' ? `<p>Usage credit: ${rupees(planCredits.whatsappPaise || 0)}</p>` : ''}<button type="button" class="btn-primary" data-plan-buy="${id}" ${quote && checkoutAvailable ? '' : 'disabled'}>${quote ? (checkoutAvailable ? `Pay ${rupees(quote.amountPaise)}` : `Amount due: ${rupees(quote.amountPaise)} · checkout pending`) : 'Not available for this plan'}</button></article>`;
     }).join('')}</div><div class="mob-card" style="padding:16px"><h3>Verified usage ledger</h3><p>Growth fees: ${rupees(planUsage.totals?.growthFeesPaise || 0)} · WhatsApp fees: ${rupees(planUsage.totals?.whatsappFeesPaise || 0)}</p><p class="text-muted-small">Includes confirmed eligible order charges and refunds. Subscription payments are separate.</p>${legacyPlanSnapshot ? `<p>Legacy balance retained at renewal: ${rupees(legacyPlanSnapshot.remainingLegacyBalancePaise)}</p>` : ''}${Object.values(planNoticeOutbox).some(n => n.type === 'whatsapp_credit_exhausted') && access.whatsappActive && !access.whatsappFunded ? '<p role="alert" style="color:#b91c1c">WhatsApp ordering is paused — advance credit exhausted. Recharge to resume unless FoodHubbie has manually stopped the channel.</p>' : ''}</div><p class="text-muted-small" role="status" data-plan-status></p></section>`;
     const status = host.querySelector('[data-plan-status]');
     const buttons = [...host.querySelectorAll('[data-plan-buy]')];
@@ -49,7 +52,7 @@ export function renderPlanBilling(host, billing) {
         finally { buttons.forEach(b => { try { purchaseQuote(billing, b.dataset.planBuy); b.disabled = false; } catch { b.disabled = true; } }); }
     }));
     const payment = new URLSearchParams(location.search).get('planPayment');
-    if (payment && /^fh_[a-f0-9]{32}$/.test(payment)) {
+    if (checkoutAvailable && payment && /^fh_[a-f0-9]{32}$/.test(payment)) {
         status.textContent = 'Checking your payment…';
         api('/confirm', { orderId: payment }).then(result => {
             status.textContent = result.status === 'PAID' ? 'Payment confirmed. Your plan is active.' : 'Payment not confirmed yet. Check again in a moment.';

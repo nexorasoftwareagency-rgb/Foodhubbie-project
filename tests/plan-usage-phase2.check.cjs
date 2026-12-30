@@ -74,3 +74,18 @@ test('catalog validation, paid base and group allocation do not use taxes or del
  assert.throws(()=>verifiedGross([{...items[0],addons:['Unknown']}],dishes,{}));assert.throws(()=>verifiedGross([{...items[0],qty:0}],dishes,{}));
  assert.equal(billDiscountSharePaise(['a','b'],[64000,36000],10000,'a'),6400);
 });
+
+test('production release permits only Supreme non-monetary channel controls on the exact live DB',()=>{
+ const {productionChannelControlAllowed,isolatedPlanDatabase}=require(lib+'pilot.js');
+ const old=process.env.GCLOUD_PROJECT;
+ const db=url=>({ref:()=>({toString:()=>url})});
+ try {
+   process.env.GCLOUD_PROJECT='foodhubbie-10';
+   const live=db('https://foodhubbie-10-default-rtdb.firebaseio.com/');
+   assert.equal(productionChannelControlAllowed(live,'/channel'),true);
+   for (const route of ['/migration-apply','/migration-preview','/confirmed-usage-refund','/create','/webhook'])
+     assert.equal(productionChannelControlAllowed(live,route),false);
+   assert.equal(productionChannelControlAllowed(db('https://other-default-rtdb.firebaseio.com/'),'/channel'),false);
+   assert.equal(isolatedPlanDatabase(live),false);
+ } finally {if(old===undefined) delete process.env.GCLOUD_PROJECT;else process.env.GCLOUD_PROJECT=old}
+});

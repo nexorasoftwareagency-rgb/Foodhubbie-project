@@ -363,7 +363,7 @@ export function renderOrderingPlanNotice(tabId) {
     notice.append(title, detail);
     if (!suspended && (paused || p.status === 'trial')) {
         const cost = document.createElement('p'); cost.style.margin = '0';
-        cost.textContent = 'Choose Growth in Costs and complete payment: ₹300/month + 1% per eligible QR/App order, with ₹1,000 initial usage credit. Ordering resumes after verified payment.';
+        cost.textContent = 'Choose Growth in Costs: ₹300/month + 1% per eligible QR/App order, with ₹1,000 initial usage credit. Ordering resumes after verified activation.' + (a.ledgerEnabled === true ? '' : ' Online payments are not available yet; contact FoodHubbie for assistance.');
         notice.append(cost);
         if (canAccessTab('costs')) {
             const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn-primary btn-sm';

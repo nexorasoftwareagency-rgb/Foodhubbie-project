@@ -1274,6 +1274,7 @@ async function planControlApi(path, body) {
 }
 
 function renderMigrationReview(readOnly) {
+  if (!window.FOODHUBBIE_SUPREME_PLAN_ENDPOINT) return '<div class="glass-card" style="padding:20px;margin-top:12px"><h2>Next renewal migration</h2><p class="panel-sub">Migration is available in the isolated billing pilot only. Existing records remain unchanged.</p></div>';
   const d = migrationDraft || {}, p = migrationPreview;
   return `<div class="glass-card" style="padding:20px;margin-top:12px"><h2>Next renewal migration</h2>
     <p class="panel-sub">Review the actual legacy balance and confirmed renewal date before moving this outlet. Prior order fees never change. Pilot only.</p>

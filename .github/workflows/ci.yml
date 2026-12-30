@@ -391,6 +391,16 @@ jobs:
           npm ci --prefix FIREBASE_SERVER_MIGRATION/functions
           npx -y firebase-tools deploy --only functions:tableLoyalty,functions:onTableLoyaltyClosed,functions:onOrderLoyaltyStatus,functions:onOrderLoyaltyPayment,functions:onRedeemRequest --project ${{ env.FIREBASE_PROJECT }} --non-interactive
 
+      - name: Release trial onboarding and compatible wallet/loyalty Functions
+        if: contains(github.event.head_commit.message, '[deploy-trial]')
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: |
+          npm ci --prefix FIREBASE_SERVER_MIGRATION/functions
+          npm run build --prefix FIREBASE_SERVER_MIGRATION/functions
+          node --test tests/plan-usage-phase2.check.cjs
+          npx -y firebase-tools deploy --only functions:tenantOnboarding,functions:onboardingWatcher,functions:supremePlanControl,functions:tableLoyalty,functions:onOrderBillingChange,functions:onWalletLedgerChange,functions:onWalletGateTouched,functions:walletGateReconcile --project ${{ env.FIREBASE_PROJECT }} --non-interactive
+
       # The rules step above already proves the service-account credential works
       # with firebase-tools, so hosting uses the SAME command as the manual
       # deploy (one pattern, no third-party action, and it really publishes the
@@ -411,13 +421,12 @@ jobs:
   # uploaded. These five now publish from a clean CI checkout of the commit,
   # so the stamp and the content finally agree.
   #
-  # It is a SEPARATE job from the Admin publish on purpose: a Supreme/rider
-  # build failure must not take the Admin publish down with it. Both jobs need
-  # the same guard suite, so both are behind the same gate.
+  # The separate web job waits for Admin/rules and any selected backend release:
+  # new signup clients must not reach an incompatible onboarding endpoint.
   deploy-web:
     name: Deploy Customer App, Website, Supreme, Rider and Assets
     runs-on: ubuntu-latest
-    needs: gate-and-tests
+    needs: [gate-and-tests, deploy]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: production
     # the same one-publish-at-a-time group as the Admin publish: the two jobs

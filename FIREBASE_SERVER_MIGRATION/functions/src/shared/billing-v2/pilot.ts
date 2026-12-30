@@ -19,3 +19,11 @@ export function isolatedPlanDatabase(db: any): boolean {
 export async function planUsagePilotEnabled(db: any): Promise<boolean> {
   return isolatedPlanDatabase(db) && (await db.ref('config/planBilling/usagePilotEnabled').get()).val() === true;
 }
+
+/** Non-monetary, authenticated Supreme channel flags may operate on the exact
+ * live project's default database. This does not release money routes. */
+export function productionChannelControlAllowed(db: any, route: string): boolean {
+  const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
+  return route === '/channel' && project === 'foodhubbie-10' &&
+    String(db.ref().toString()).replace(/\/$/, '') === 'https://foodhubbie-10-default-rtdb.firebaseio.com';
+}

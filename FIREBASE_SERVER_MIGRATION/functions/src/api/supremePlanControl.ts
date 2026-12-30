@@ -6,7 +6,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { initializeAdmin, getDB } from '../shared/firebase/admin';
 import { supremeFromToken, requireSuperRole, HttpError, readJsonBody } from '../shared/http/tenant';
-import { planUsagePilotEnabled } from '../shared/billing-v2/pilot';
+import { planUsagePilotEnabled, productionChannelControlAllowed } from '../shared/billing-v2/pilot';
 import { previewLegacyMigration, applyLegacyMigration } from '../shared/billing-v2/legacy-migration';
 const math = require(join(__dirname, '../vendor/shared/cost-math.js'));
 const validId = (x: unknown): x is string => typeof x === 'string' && /^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9_-]{1,128}$/.test(x);
@@ -17,7 +17,7 @@ export const supremePlanControl = onRequest({ region: 'us-central1', cors: true,
     if (req.method !== 'POST') throw new HttpError(405,'Use POST');
     await initializeAdmin();
     const db = getDB();
-    if (!(await planUsagePilotEnabled(db))) throw new HttpError(503,'Plan controls are not released on this project.');
+    if (!productionChannelControlAllowed(db, req.path) && !(await planUsagePilotEnabled(db))) throw new HttpError(503,'This billing operation is not released on this project.');
     const who = await supremeFromToken(req);
     requireSuperRole(who);
     const body = await readJsonBody(req, 12000, 'Request too large');
