@@ -1,3 +1,4 @@
+import { planState, planAlerts } from '../../shared/plan-access.js';
 import { MIN_TOPUP } from '../../shared/cost-math.js';
 import { haptic } from './utils.js';
 import { showToast, showConfirm } from './ui-utils.js';
@@ -329,6 +330,37 @@ export async function loadTabData(tabId) {
     }
 }
 
+export function planNotice(tabId) {
+    const a = state.planAccess;
+    if (a?.version !== 2) return '';
+    const p = planState(a);
+    if (tabId === 'chat' && !p.whatsapp) return 'WhatsApp ordering requires its own paid add-on.';
+    if ((tabId === 'customer-app' && !p.app) || (['riders','riderAnalytics','liveTracker'].includes(tabId) && !p.riders) || (tabId === 'qr-menu-offer' && !p.qr) || (['loyalty','feedback','website'].includes(tabId) && !p.growth))
+        return 'Upgrade to Growth to use this feature.';
+    if (!p.pos && ['walkin'].includes(tabId)) return 'FoodHubbie has suspended this channel. Contact support.';
+    return '';
+}
+export function renderPlanBanner() {
+    let banner = document.getElementById('plan-trial-banner');
+    if (state.planAccess?.version !== 2) { banner?.remove(); return; }
+    const p = planState(state.planAccess);
+    if (!banner) {
+        banner = document.createElement('div'); banner.id = 'plan-trial-banner'; banner.setAttribute('role','status');
+        banner.style.cssText = 'padding:10px 14px;margin:8px 0;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-radius:10px;background:#e4f5ed;color:#164d34';
+        (document.querySelector('.main') || document.body).prepend(banner);
+    }
+    banner.replaceChildren();
+    const label = document.createElement('span');
+    label.textContent = p.status === 'trial' ? `Free setup trial · ${p.daysRemaining} day${p.daysRemaining === 1 ? '' : 's'} remaining` : p.status === 'expired' ? 'Payment due: your trial or subscription has expired. Choose or renew a plan.' : `${state.planAccess.plan === 'growth' ? 'Growth' : 'Starter'} active`;
+    const alerts = planAlerts({ planAccess: state.planAccess, planCredits: state.planCredits });
+    if (alerts.length) { label.textContent += ' · ' + alerts.map(x => x.text).join(' · '); banner.style.background = '#fff4d7'; banner.style.color = '#854d0e'; } else { banner.style.background = '#e4f5ed'; banner.style.color = '#164d34'; }
+    banner.append(label);
+    if (canAccessTab('costs')) {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn-primary btn-sm';
+        btn.textContent = p.status === 'active' ? 'Manage plan' : 'Choose a plan'; btn.onclick = () => switchTab('costs'); banner.append(btn);
+    }
+}
+
 export const switchTab = async (tabId, skipHistory = false) => {
     if (!canAccessTab(tabId)) {
         // Boot with a blocked landing tab (e.g. hash/#dashboard for a waiter):
@@ -339,6 +371,13 @@ export const switchTab = async (tabId, skipHistory = false) => {
         }
         window.__adminLogger?.warn?.('NAV', `Blocked by role: ${tabId}`);
         showToast(`You don't have access to that section`, 'warning');
+        return;
+    }
+    const planMessage = planNotice(tabId);
+    if (planMessage) {
+        showToast(planMessage, 'warning');
+        if (!state.currentActiveTab) return switchTab('dashboard', true);
+        if (canAccessTab('costs')) return switchTab('costs');
         return;
     }
     if (state.locked && !SETUP_TABS.includes(tabId)) {

@@ -10,10 +10,12 @@ import { subscribe, flattenOutlets, getRawBusinesses } from '/js/data-store.js';
 import { refreshIcons, escapeHtml, debounce } from '/js/utils.js';
 import { sortRows, nextSort, sortHeader, statStrip, chips, keepFocus } from '/js/table-tools.js';
 import { scopeStats, inr, currentYm, monthLabel } from '/js/billing-shared.js';
+import { planAlerts, planState } from '/shared/plan-access.js';
 import { walletLevel } from '/shared/cost-math.js';
 
 const mainEl = document.getElementById('app-main');
 let allRows = [];
+let planRows = [];
 let sort = { key: 'due', dir: 'desc' };
 let planChip = 'all';   // 'all' | plan name (set by the due-by-plan chips)
 let statusChip = 'all'; // 'all' | 'owing' | 'settled' | 'lowwallet'
@@ -31,6 +33,8 @@ export function render() {
       </div>
     </div>
 
+    <div id="pay-plan-monitor"></div>
+    <h2 style="margin:20px 0 8px">Legacy usage and payments</h2>
     <div id="pay-kpis"><div class="skeleton" style="height:58px;margin-bottom:12px"></div></div>
 
     <div class="toolbar">
@@ -63,6 +67,7 @@ export function render() {
 
   document.getElementById('pay-plan-filter').addEventListener('change', (e) => { planChip = e.target.value; renderAll(); });
   document.getElementById('pay-search').addEventListener('input', debounce(renderAll, 120));
+  registerAction('open-plan-profile', (btn) => navigate(`profile/${btn.dataset.bid}/${btn.dataset.oid}/billing`));
   registerAction('open-payment-record', (btn) => navigate(`payments/${btn.dataset.bid}/${btn.dataset.oid}`));
   registerAction('pay-sort', (btn) => {
     const key = btn.dataset.key;
@@ -79,6 +84,7 @@ export function render() {
   });
 
   const unsubscribe = subscribe(() => {
+    planRows = flattenOutlets({ includeDisabled: true }).map(r => ({ ...r, billing: getRawBusinesses()[r.bid]?.outlets?.[r.oid]?.billing })).filter(r => r.billing?.planAccess?.version === 2);
     allRows = buildRows();
     renderAll();
   });
@@ -89,17 +95,33 @@ function renderAll() {
   if (!document.getElementById('pay-tbody')) return; // route already changed
   const sel = document.getElementById('pay-plan-filter');
   if (sel && sel.value !== planChip) sel.value = planChip;
+  renderPlanMonitor();
   renderKpis();
   renderPlanStrip();
   renderTable();
 }
 
+function renderPlanMonitor() {
+  const target = document.getElementById('pay-plan-monitor');
+  if (!target) return;
+  const rows = planRows.map(r => ({ ...r, alerts: planAlerts(r.billing) })).sort((a,b) => (b.alerts[0]?.priority || 0) - (a.alerts[0]?.priority || 0));
+  const money = paise => inr((paise || 0) / 100);
+  target.innerHTML = `<h2 style="margin:0 0 8px">Plan renewals &amp; channel credits</h2>
+    <p class="panel-sub">${rows.filter(r => r.alerts.some(a => a.priority === 3)).length} high-priority restaurants · expiry and Growth credit are advisory · open a restaurant to manage channel controls.</p>
+    <div class="glass-card table-card"><table class="data-table"><thead><tr><th>Restaurant / contact</th><th>Plan / due date</th><th>Growth credit</th><th>WhatsApp credit</th><th>Verified payments</th><th>Action required</th></tr></thead><tbody>
+    ${rows.length ? rows.map(r => {
+      const a = r.billing.planAccess, c = r.billing.planCredits || {}, status = planState(a).status;
+      const paid = Object.values(r.billing.planPurchases || {}).filter(p => p.appliedAt).reduce((n,p) => n + (p.amountPaise || 0), 0);
+      const until = a.plan === 'trial' ? a.trialEndsAt : a.paidUntil;
+      return `<tr class="row-link" data-action="open-plan-profile" data-bid="${escapeHtml(r.bid)}" data-oid="${escapeHtml(r.oid)}" role="button" tabindex="0"><td><b>${escapeHtml(r.outletName)}</b><span class="sub">${escapeHtml(r.contact)}</span></td><td>${escapeHtml(a.plan)} · ${escapeHtml(status)}<span class="sub">${until ? new Date(until).toLocaleDateString('en-IN') : 'Not set'}</span></td><td>${money(c.growthPaise)}</td><td>${a.whatsappActive ? money(c.whatsappPaise) : 'Not activated'}</td><td>${money(paid)}</td><td>${r.alerts.length ? r.alerts.map(x => `<span class="sub" style="color:${x.priority === 3 ? '#dc2626' : '#b45309'}">${escapeHtml(x.text)}</span>`).join('') : 'No warnings'}</td></tr>`;
+    }).join('') : '<tr><td colspan="6" class="table-empty">No restaurants on the new billing version yet.</td></tr>'}</tbody></table></div>`;
+}
 function buildRows() {
   const ym = currentYm();
   return flattenOutlets({ includeDisabled: true })
     .map((r) => {
       const outlet = getRawBusinesses()[r.bid]?.outlets?.[r.oid];
-      if (!outlet) return null;
+      if (!outlet || outlet.billing?.planAccess?.version === 2) return null;
       const all = scopeStats(outlet, { k: 'all' });
       const month = scopeStats(outlet, { k: 'month', ym });
       return {

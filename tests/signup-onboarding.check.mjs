@@ -12,7 +12,7 @@ const url = pathToFileURL(path.resolve('website/signup.html')).href;
 let failures = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failures++; };
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const page = await browser.newPage();
 
 // Test seam: the page imports ./signup-auth.js only when this is absent.
@@ -84,8 +84,8 @@ await page.route('**/*', r => {
 await page.goto(url + '?plan=starter');
 
 ok(!(await page.locator('#successMsg').isVisible()), 'success message hidden before submit');
-ok(await page.locator('input[value="starter"]').isChecked(), 'Starter link preselects Starter');
-ok(!(await page.locator('#waGroup').isVisible()), 'Starter skips WhatsApp setup');
+ok(await page.locator('input[name="plan"]').count() === 0, 'no plan selector on signup');
+ok(!(await page.locator('#waGroup').isVisible()), 'WhatsApp is not part of signup');
 
 async function fillForm() {
   await page.fill('#fBusiness', 'Spice Garden');
@@ -96,7 +96,6 @@ async function fillForm() {
   await page.fill('#fAdminName', 'Rahul');
   await page.fill('#fPassword', 'abcd1234');
   await page.fill('#fPassword2', 'abcd1234');
-  await page.click('.radio-card[data-value="starter"]', { force: true });
   await page.locator('#fTerms').check();
   await page.evaluate(() => document.querySelectorAll('#signupForm [required]').forEach(e => e.removeAttribute('required')));
 }
@@ -106,7 +105,6 @@ await page.fill('#fBusiness', 'Spice Garden'); await page.fill('#fOutlet', 'Spic
 await page.fill('#fPhone', '9724649971'); await page.fill('#fEmail', 'o@sg.com');
 await page.fill('#fAdminEmail', 'a@sg.com'); await page.fill('#fAdminName', 'Rahul');
 await page.fill('#fPassword', 'abcd1234'); await page.fill('#fPassword2', 'different1');
-await page.click('.radio-card[data-value="starter"]', { force: true });
 await page.evaluate(() => document.querySelectorAll('#signupForm [required]').forEach(e => e.removeAttribute('required'))); // bypass native bubbles to test our validation
 await page.evaluate(() => document.getElementById('signupForm').requestSubmit());
 ok(await page.locator('#fPassword2Err').isVisible(), 'mismatched passwords show inline error');
@@ -133,7 +131,7 @@ ok(calls.filter(c => c === 'POST requests').length === 2, 'retry re-sends the re
 ok((await page.evaluate(() => window.__fhSignupAuth.calls.length)) === 1, 'retry does not create a second Auth account');
 ok(!calls.some(c => c.includes('secrets')), 'the password is never written to the database');
 ok(okBody(), 'request carries authUid and no password field');
-ok(bodies.at(-1).plan === 'starter' && !('whatsappConnect' in bodies.at(-1)), 'Starter request does not ask to connect WhatsApp');
+ok(bodies.at(-1).plan === 'trial' && !('whatsappConnect' in bodies.at(-1)), 'trial request does not ask to connect WhatsApp');
 function okBody() {
   const b = bodies[bodies.length - 1] || {};
   const keys = Object.keys(b);
@@ -168,18 +166,13 @@ ok(calls.filter(c => c === 'POST requests').length === 2, 'a taken email with a 
 // email already taken + correct password -> resumes on the existing account
 await page.goto(url + '?plan=growth');
 await page.evaluate(() => { window.__fhTestMode = 'taken'; });
-ok(await page.locator('input[value="growth"]').isChecked(), 'Growth link preselects Growth');
-ok(await page.locator('#waGroup').isVisible() && !(await page.locator('#waOptIn').isChecked()), 'Growth makes WhatsApp opt-in');
+ok(await page.locator('input[name="plan"]').count() === 0, 'old Growth link does not preselect a plan');
 await fillForm();
-await page.click('.radio-card[data-value="growth"]', { force: true });
-await page.locator('#waOptIn').check();
-ok((await page.textContent('#initialTopUp')) === '₹1,500', 'Growth shows the correct initial wallet funding after WhatsApp opt-in');
 await page.evaluate(() => document.getElementById('signupForm').requestSubmit());
 await page.waitForSelector('#signupForm.is-done');
 const last = bodies[bodies.length - 1] || {};
 ok(last.authUid === 'uid-existing', 'a resumed signup reuses the existing account uid');
-ok(last.plan === 'growth' && last.whatsappConnect === 'meta', 'Growth records an explicit Meta setup request');
-ok((await page.textContent('#successInitialTopUp')) === '₹1,500', 'the signup handoff keeps the selected wallet requirement');
+ok(last.plan === 'trial' && !last.whatsappConnect, 'resumed signup starts a trial without WhatsApp');
 ok(bodies.filter(b => b.adminEmail === 'a@sg.com').length === 3, 'still exactly one request write per submit attempt');
 
 await page.goto('https://app.foodhubbie.in/register/index.html?plan=starter');
@@ -196,8 +189,8 @@ ok(await page.getByRole('heading',{ name:'Dashboard' }).isVisible(), 'ready work
 ok(!page.url().includes('?'), 'dashboard handoff has no credential or email parameters');
 
 await page.goto('https://foodhubbie.in/signup?plan=growth&ignored=private');
-await page.waitForURL('https://app.foodhubbie.in/register/index.html?plan=growth');
-ok(await page.locator('input[value="growth"]').isChecked(), 'public signup opens the dashboard-origin form with the selected plan');
+await page.waitForURL('https://app.foodhubbie.in/register/index.html');
+ok(await page.locator('input[name="plan"]').count() === 0, 'public signup opens dashboard-origin trial form without selecting a plan');
 
 await browser.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

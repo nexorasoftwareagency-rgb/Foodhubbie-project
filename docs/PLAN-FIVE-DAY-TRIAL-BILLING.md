@@ -1,0 +1,27 @@
+# FoodHubbie — five-day trial and prepaid plan lifecycle (draft; not production-ready)
+
+## Confirmed product decisions
+
+- No plan selector on public signup. Create the authenticated restaurant owner account, provision the tenant, and open the Admin Dashboard. Exact five-day (120-hour) setup trial, unrestricted Starter/Growth use; WhatsApp is always a separately paid activation.
+- Starter: ₹300/month paid in advance; POS and core operational features, excluding QR ordering, Customer App, riders and WhatsApp.
+- Growth: ₹300/month plus 1% on eligible QR and Customer App orders; initial advance ₹1,000 usage credit (₹1,300 combined). Monthly renewal ₹300; unused usage credit carries over. Replenish usage credit when needed.
+- WhatsApp ordering: independent 2.5% add-on, ₹1,500 advance credit; independent of base plan, including during trial. Separate promotional message billing is unchanged.
+- Successful base plan payment immediately ends trial. A WhatsApp-only payment does not end the base trial.
+- Expiry and insufficient Growth funds produce warnings—not automatic shutdown. Retain last base plan scope; an unconverted expired trial retains trial scope. Supreme Admin can contact the restaurant and selectively stop/resume channels. WhatsApp alone must automatically stop new orders on credit exhaustion; dashboard notice plus a FoodHubbie WhatsApp notice to the restaurant administrator. Existing orders and history remain available.
+- Existing restaurants stay on existing pricing until their next renewal. No recalculation of historical orders.
+
+## Changes in this draft
+- Public signup UI, authenticated tenant provisioning, setup tour, plan notices, public rate card and Admin billing cards.
+- Versioned plan access, server-priced quote, verified payment reducer, separate credit counters and a sandbox-only Cashfree API. Production checkout is explicitly disabled.
+- Advisory alerts and priority plan dashboard in Supreme Admin; per-channel stop/resume control record with operator/time metadata. Partial gates in Admin, RTDB order validation, and WhatsApp bot. The authoritative gate coverage is not complete.
+- Existing legacy billing untouched. New dashboard separates v2 plan payments from legacy usage figures.
+- Draft alert thresholds: due within 2 days and credit below 25% of the initial advance. Draft top-ups use the initial minimum. A Starter-to-Growth upgrade during an active month preserves the current month and charges only the initial Growth advance; downgrade at renewal. These are implementation choices to review.
+
+## Required before enabling public signup/payment on this model
+
+1. **Authoritative usage ledger.** Record each eligible verified-paid/fulfilled order using authoritative channel provenance and immutable fee basis (net eligible subtotal; exclude tax etc. per billing-v2 policy). POS zero. QR/App 100 bps; WhatsApp 250 bps. Integer paise rounding, unique outlet/order entry, adjustments/refund idempotency and reconciliation. Do not apply the rate to historical orders. Existing cost-math recomputes history and is not an acceptable implementation of an immutable ledger. Validate all actual order sources/writers (including server Admin SDK paths), then atomically debit corresponding plan credit. Growth can go below zero and warn; WhatsApp exhaustion must set whatsappFunded=false and stop new ordering while finishing existing orders. Publish credit and notices without allowing tenant writes. A verified top-up must restore only the funded status, never override an operator suspension. Add a durable notification outbox and retry/deduplicate dashboard and approved FoodHubbie WhatsApp admin notice.
+2. **Renewal migration.** Snapshot each legacy tenant's actual agreed rates, payments, balances and outstanding charges; derive the real next renewal date from authoritative records or request operator review if absent. At renewal only, write version 2 state with cutover timestamp and carry reconciled balances to the appropriate account; keep historical fee basis/reporting and legacy debt intact. Dry-run with per-outlet comparison and rollback plan; do not infer missing renewal dates.
+3. **Payments.** Configure isolated non-production Firebase project, Cashfree sandbox keys, test-site return origin, server endpoint and allowlisted SDK origins in CSP. Complete sandbox verification (paid/failed/cancelled/retried, duplicate and forged webhook, timeout/reconciliation, exact amount and currency, cross-tenant isolation); no production money until reviewed. Sandbox checkout must not unlock production tenants. Implement permanent payment receipt/reconciliation/audit and approve tax treatment and notices. Only after all gates pass, remove the explicit production checkout guard and perform controlled rollout.
+4. **Channel enforcement and verification.** Ensure QR, Customer App, POS, rider dispatch, WA bot/webview, channel-specific APIs and server writers obey operator control and plan exclusions without interrupting read/history or ongoing orders. Test all tenant roles and public anonymous readers in a Rules Emulator, plus an isolated new restaurant from signup to activation. Validate the actual dashboard UX on both desktop/mobile. Add periodic refresh of expiry warnings, operator contact workflow, read-only and cross-tenant tests.
+5. **Deploy only after review.** Existing main/production not modified. The draft is not ready for merge or deployment.
+

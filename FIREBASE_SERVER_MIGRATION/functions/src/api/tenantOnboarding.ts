@@ -38,6 +38,8 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { getBillingDefaults } = require(path.join(__dirname, '../vendor/shared/billing-defaults.cjs'));
 
+const { createTrial } = require(path.join(__dirname, '../vendor/shared/plan-access.js'));
+
 const MAX_BODY_BYTES = 100 * 1024;
 
 const DASHBOARD_ORIGINS: Array<string | RegExp> = [
@@ -90,6 +92,9 @@ export async function approveOnboardingRequest(
   const reqData = reqSnap.val();
   if (!reqData) throw new HttpError(404, 'Onboarding request not found');
   if (reqData.status !== 'pending') throw new HttpError(409, `Request already ${reqData.status}`);
+
+  const trialSignup = reqData.source === 'website' && reqData.plan === 'trial';
+  if (trialSignup && !reqData.authUid) throw new HttpError(422, 'Trial signup must have an Auth account');
 
   // New requests carry `authUid`: the applicant's browser created the Firebase
   // Auth user at signup, so no password ever exists in this process. Legacy
@@ -226,7 +231,7 @@ export async function approveOnboardingRequest(
       name: businessName,
       contactPhone: contactPhone || null,
       contactEmail: contactEmail || null,
-      plan: plan || 'starter',
+      plan: trialSignup ? 'trial' : plan || 'starter',
       createdAt: now,
       outlets: {
         [oid]: {
@@ -237,8 +242,8 @@ export async function approveOnboardingRequest(
           // Template data first, identity/security fields after it: a stray key
           // in a template must never unlock a new outlet or rewrite its login.
           ...(tplDefaults || {}),
-          whatsapp: { status: 'pending', ...(whatsappConnect ? { requestedConnect: whatsappConnect } : {}) },
-          locked: true,
+          whatsapp: { status: 'pending', ...(!trialSignup && whatsappConnect ? { requestedConnect: whatsappConnect } : {}) },
+          locked: !trialSignup,
           // Email only. The password lives in Firebase Auth and nowhere else.
           adminLogin: { email: adminEmail, updatedAt: now },
           settings: {
@@ -250,9 +255,13 @@ export async function approveOnboardingRequest(
       },
     },
     // Money lives at the ROOT, outside businesses/{bid} (tenant-writable).
-    [`walletBilling/${bid}/${oid}`]: getBillingDefaults(),
+    [`walletBilling/${bid}/${oid}`]: { ...getBillingDefaults(), ...(trialSignup ? { planAccess: createTrial(Date.now()) } : {}) },
     [`outletIndex/${oid}`]: { bid, name: outletName, createdAt: now },
     ...bankUpdates,
+    // Publish ready status atomically with the outlet so a retry cannot restart its trial.
+    ...(trialSignup ? { [`onboardingRequests/${reqKey}/status`]: 'approved',
+      [`onboardingRequests/${reqKey}/reviewedAt`]: now,
+      [`onboardingRequests/${reqKey}/reviewedBy`]: reviewerUid || null } : {}),
   });
 
   // Burn the secret + clear any legacy inline password AFTER user creation so a
@@ -291,7 +300,7 @@ async function handleProvision(req: any, res: any): Promise<void> {
   if (!row || row.authUid !== user.uid || !user.email || user.email.toLowerCase() !== String(row.adminEmail || '').toLowerCase()) {
     throw new HttpError(404, 'Signup request was not found');
   }
-  if (!['starter', 'growth'].includes(row.plan) || row.source !== 'website') {
+  if (!['trial', 'starter', 'growth'].includes(row.plan) || row.source !== 'website') {
     throw new HttpError(409, 'This signup uses assisted setup');
   }
   if (row.status === 'approved') { res.json({ ready: true }); return; }

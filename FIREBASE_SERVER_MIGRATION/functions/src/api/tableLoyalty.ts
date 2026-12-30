@@ -3,6 +3,7 @@ import { getAuth, getDB, initializeAdmin } from '../shared/firebase/admin';
 import { HttpError, readJsonBody, routeOf, loyaltyTenantFromToken } from '../shared/http/tenant';
 import { join } from 'node:path';
 
+const { planState } = require(join(__dirname, '../vendor/shared/plan-access.js'));
 const math = require(join(__dirname, '../vendor/shared/loyalty-math.js'));
 const paise = (value: unknown) => Math.max(0, Math.round((Number(value) || 0) * 100));
 
@@ -61,7 +62,7 @@ async function calculate(context: Pick<BillContext, 'db' | 'active' | 'outletPat
 export async function entitled(bid: string, oid: string) {
   const db = getDB();
   const plan = (await db.ref(`walletBilling/${bid}/${oid}/planAccess`).get()).val();
-  if (plan != null && (plan.version !== 1 || plan.plan !== 'growth')) return false;
+  if (plan != null && (plan.version === 2 ? !planState(plan).growth : plan.version !== 1 || plan.plan !== 'growth')) return false;
   return (await db.ref(`businesses/${bid}/outlets/${oid}/settings/features/loyalty`).get()).val() !== false;
 }
 

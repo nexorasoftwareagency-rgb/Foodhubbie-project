@@ -103,29 +103,14 @@
   <div class="wrap">
     <a href="/" style="color:var(--muted);text-decoration:none;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px;margin-bottom:28px">← Back to Home</a>
     <h1>Set up your restaurant</h1>
-    <p class="sub">Choose a plan, create your dashboard and set up your menu. There is no setup fee.</p>
+    <p class="sub">Create your dashboard and start your 5-day free setup trial. Choose your plan later.</p>
   </div>
 </section>
 
 <div class="wrap">
   <form class="form-card" id="signupForm" onsubmit="return handleSubmit(event)">
   <div class="form-fields">
-    <fieldset class="plan-fieldset">
-      <legend>Choose a plan</legend>
-      <div class="radio-group" id="planGroup" tabindex="-1">
-        <label class="radio-card" data-value="starter">
-          <input type="radio" name="plan" value="starter" required>
-          <div class="radio-title">Starter</div>
-          <div class="radio-desc">Counter POS, table QR, kitchen display, menu and core reports.</div>
-        </label>
-        <label class="radio-card" data-value="growth">
-          <input type="radio" name="plan" value="growth">
-          <div class="radio-title">Growth</div>
-          <div class="radio-desc">Everything in Starter plus your Restaurant Website, Customer App, delivery, rider dispatch and loyalty. WhatsApp is optional.</div>
-        </label>
-      </div>
-      <p class="hint"><a href="/pricing#plans">Compare features and rates</a> · <a href="/contact">Enterprise for multiple outlets</a></p>
-    </fieldset>
+    <div class="hint" style="padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:20px"><strong>5-day free trial</strong> — explore and set up your restaurant before choosing a paid plan. No payment is required to register.</div>
 
     <div class="row">
       <div>
@@ -176,30 +161,22 @@
 
     <hr style="border:0;border-top:1px solid var(--line);margin:24px 0">
 
-    <div id="waGroup" hidden>
-      <label class="terms-check" for="waOptIn">
-        <input type="checkbox" id="waOptIn" disabled>
-        <span>Set up WhatsApp ordering with Growth. Bot orders are charged at 2.5% after rate confirmation. Meta charges may apply separately.</span>
-      </label>
-    </div>
-    <p class="hint">Before taking online orders, verify your login email and fund the wallet from Billing. The initial top-up is <strong id="initialTopUp">₹1,000</strong>. Keep at least ₹250 in the wallet to stay live. Rates take effect when confirmed at outlet activation.</p>
-
     <label class="terms-check" for="fTerms">
       <input type="checkbox" id="fTerms" required>
       <span>I have read and agree to the <a href="/billing-policy" target="_blank" rel="noopener">Billing &amp; Cancellation</a>, <a href="/refund-policy" target="_blank" rel="noopener">Refund &amp; Termination</a>, <a href="/whatsapp-policy" target="_blank" rel="noopener">WhatsApp Messaging</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy</a> policies. *</span>
     </label>
 
     <div class="form-status" id="formStatus" role="alert" aria-live="polite"></div>
-    <button type="submit" class="submit-btn" id="submitBtn">Register Restaurant</button>
+    <button type="submit" class="submit-btn" id="submitBtn">Start Free Trial</button>
   </div>
 
     <div class="success" id="successMsg" role="status" tabindex="-1">
       <b id="signupSuccessTitle">Registration received!</b><br>
       <p id="signupDashboardStatus" hidden>Creating your dashboard. This page will open it automatically when it's ready.</p>
       <ol class="signup-steps" id="signupLegacySteps">
-        <li>Allow a few minutes for your <span id="successPlanName"></span> dashboard to be created, then sign in with the login you chose.</li>
+        <li>Your restaurant dashboard is being created. Sign in with the login you chose if you are not redirected.</li>
         <li>Verify your email using the link sent on your first login. You can set up your menu and tables while the outlet is getting ready.</li>
-        <li>To start taking online orders, add at least <strong id="successInitialTopUp"></strong> from Billing and check your activation status.</li>
+        <li>Choose a paid plan in your dashboard before or when your five-day trial ends.</li>
       </ol>
       <a class="success-cta" id="successLoginLink" href="#">Continue to the login screen</a>
       <button type="button" class="submit-btn" id="checkDashboard" hidden>Check dashboard status</button>
@@ -234,30 +211,10 @@
 <script>
   var TERMS_VERSION = '2026-10-21';
 
-  var planGroup = document.getElementById('planGroup');
-  var waOptIn = document.getElementById('waOptIn');
-
-  function syncSignupPlan() {
-    var growth = planGroup.querySelector('[value="growth"]').checked;
-    document.getElementById('waGroup').hidden = !growth;
-    waOptIn.disabled = !growth;
-    document.getElementById('initialTopUp').textContent = growth && waOptIn.checked ? '₹1,500' : '₹1,000';
+  // Registration lives on the dashboard origin so Firebase Auth stays signed in.
+  if (['https://foodhubbie.in', 'https://www.foodhubbie.in', 'https://foodhubbie-web.web.app'].includes(location.origin)) {
+    location.replace('https://app.foodhubbie.in/register/index.html');
   }
-
-  var requestedPlan = new URLSearchParams(location.search).get('plan');
-  if (['https://foodhubbie.in', 'https://www.foodhubbie.in'].includes(location.origin)) {
-    var dashboardRegistration = new URL('https://app.foodhubbie.in/register/index.html');
-    if (requestedPlan === 'starter' || requestedPlan === 'growth') {
-      dashboardRegistration.searchParams.set('plan', requestedPlan);
-    }
-    location.replace(dashboardRegistration.href);
-  }
-  if (requestedPlan === 'starter' || requestedPlan === 'growth') {
-    planGroup.querySelector('[value="' + requestedPlan + '"]').checked = true;
-  }
-  planGroup.addEventListener('change', syncSignupPlan);
-  waOptIn.addEventListener('change', syncSignupPlan);
-  syncSignupPlan();
 
   var DB_URL = 'https://foodhubbie-10-default-rtdb.firebaseio.com';
   // The Admin login screen, with the applicant's email pre-filled.
@@ -377,7 +334,6 @@
     if (v.adminPassword.length < 8) errs.push({ id: 'fPassword', msg: 'Use at least 8 characters.' });
     else if (v.adminPassword.length > 128) errs.push({ id: 'fPassword', msg: 'Use at most 128 characters.' });
     if (v.adminPassword !== v.adminPassword2) errs.push({ id: 'fPassword2', msg: 'Passwords do not match.' });
-    if (!v.plan) errs.push({ id: 'planGroup', msg: 'Select a plan.' });
     if (!v.terms) errs.push({ id: 'fTerms', msg: 'Please accept the policies to continue.' });
     return errs;
   }
@@ -386,7 +342,6 @@
     e.preventDefault();
     if (_submitting || _done) return false;
 
-    var plan = document.querySelector('input[name="plan"]:checked');
     var v = {
       businessName: document.getElementById('fBusiness').value.trim(),
       outletName: document.getElementById('fOutlet').value.trim(),
@@ -396,12 +351,10 @@
       adminName: document.getElementById('fAdminName').value.trim(),
       adminPassword: document.getElementById('fPassword').value,
       adminPassword2: document.getElementById('fPassword2').value,
-      plan: plan ? plan.value : '',
-      whatsappConnect: plan && plan.value === 'growth' && waOptIn.checked ? 'meta' : undefined,
       terms: document.getElementById('fTerms').checked
     };
 
-    ['fBusiness','fOutlet','fPhone','fEmail','fAdminEmail','fAdminName','fPassword','fPassword2','planGroup','fTerms']
+    ['fBusiness','fOutlet','fPhone','fEmail','fAdminEmail','fAdminName','fPassword','fPassword2','fTerms']
       .forEach(function (id) { fieldError(id, ''); });
     var status = document.getElementById('formStatus');
     status.textContent = '';
@@ -409,11 +362,9 @@
     var errs = validateForm(v);
     if (errs.length) {
       errs.forEach(function (er) {
-        // planGroup is a div, not an input: show its message in the status line instead.
-        if (er.id === 'planGroup') status.textContent = er.msg; else fieldError(er.id, er.msg);
+        fieldError(er.id, er.msg);
       });
-      var first = errs.find(function (er) { return er.id !== 'planGroup'; });
-      var target = document.getElementById(first ? first.id : 'planGroup');
+      var target = document.getElementById(errs[0].id);
       if (target && target.focus) target.focus();
       return false;
     }
@@ -453,8 +404,7 @@
             adminEmail: v.adminEmail,
             adminName: v.adminName,
             authUid: _accountUid,
-            plan: v.plan,
-            whatsappConnect: v.whatsappConnect,
+            plan: 'trial',
             template: '',
             source: 'website',
             status: 'pending',
@@ -479,7 +429,7 @@
       if (isAuth || isTaken) fieldError('fAdminEmail', isTaken ? signupErrorMessage(err) : '');
       _submitting = false;
       btn.disabled = false;
-      btn.textContent = (_reqKey || _accountUid) ? 'Retry Submit' : 'Register Restaurant';
+      btn.textContent = (_reqKey || _accountUid) ? 'Retry Submit' : 'Start Free Trial';
       return false;
     }
 
@@ -509,8 +459,6 @@
 
     document.getElementById('signupForm').classList.add('is-done');
     var ok = document.getElementById('successMsg');
-    document.getElementById('successPlanName').textContent = v.plan === 'growth' ? 'Growth' : 'Starter';
-    document.getElementById('successInitialTopUp').textContent = v.whatsappConnect ? '₹1,500' : '₹1,000';
     ok.classList.add('show');
     ok.focus();
 

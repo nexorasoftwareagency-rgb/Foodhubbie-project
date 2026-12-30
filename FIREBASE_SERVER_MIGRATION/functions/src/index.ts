@@ -25,6 +25,7 @@ export { tenantNotify } from './api/tenantNotify';
 // approve-onboarding (creates the tenant from a signup) and update-password.
 // Pure cloud (Auth admin + RTDB), no pm2/socket. Wired by `config/adminUrl`.
 export { tenantOnboarding } from './api/tenantOnboarding';
+export { tenantPlanBilling } from './api/tenantPlanBilling';
 export { gstRecords } from './api/gstRecords';
 // Batch 23s: the WhatsApp provisioning group (`/api/whatsapp/*`) that used to
 // live only on EC2 — WABA/number listing, verification + registration, Embedded

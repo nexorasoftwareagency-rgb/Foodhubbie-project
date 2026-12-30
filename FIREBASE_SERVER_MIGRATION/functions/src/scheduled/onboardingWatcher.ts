@@ -155,7 +155,7 @@ async function runCleanup(db: any, cfg: any, now: number): Promise<CleanupSummar
 
   for (const [key, r] of requests) {
     if (!r || r.reviewedBy !== 'auto-onboarding' || !r.bid || !r.oid) continue;
-    if (r.bid === DEMO_BID) continue;
+    if (r.bid === DEMO_BID || r.plan === 'trial') continue; // trial data must survive the five-day setup period
     const reviewedAt = Number(r.reviewedAt);
     if (!Number.isFinite(reviewedAt) || now - reviewedAt < UNVERIFIED_TTL_MS) continue;
 
@@ -319,7 +319,7 @@ export async function runOnboardingWatcher(
         await pushInquiry(
           db,
           `New restaurant: ${r.businessName}`,
-          `${r.outletName} signed up (${r.adminEmail}) and was created automatically. It is locked until its first wallet top-up (min ₹1,000) is recorded.`,
+          `${r.outletName} signed up (${r.adminEmail}) and was created automatically. ${r.plan === 'trial' ? 'Five-day trial started; no plan selected yet.' : 'Legacy signup: locked until wallet top-up.'}`,
           r
         );
         logger.info(`[OnboardingWatcher] approved ${key} -> ${out.bid}/${out.oid}`);

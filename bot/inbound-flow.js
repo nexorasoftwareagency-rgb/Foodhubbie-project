@@ -270,6 +270,13 @@ function createInboundFlow(o = {}) {
     // ---- wallet gate + webview token --------------------------------------
     async function getWalletGate() {
         try {
+            if (businessId && outlet) {
+                const access = (await db.ref(`walletBilling/${businessId}/${outlet}/planAccess`).once('value')).val();
+                if (access?.version === 2) {
+                    if (access.whatsappActive !== true || access.whatsappFunded !== true || access.stoppedChannels?.whatsapp === true) return 'closed';
+                    return null;
+                }
+            }
             const snap = await db.ref(at('walletGate')).once('value');
             return String(snap.val() || '').trim().toLowerCase() || null;
         } catch (e) {

@@ -1,3 +1,4 @@
+import { planState } from '../../shared/plan-access.js';
 /**
  * FoodHubbie ERP | SETUP CHECKLIST  (Admin/js/features/setup-checklist.js)
  *
@@ -48,6 +49,8 @@ async function collectTasks() {
     WALLET_AMOUNT = `\u20B9${(wallet ? wallet.minTopUp : MIN_TOPUP).toLocaleString('en-IN')}`;
     const user = auth.currentUser;
 
+    const version2 = billingSnap?.val()?.planAccess?.version === 2;
+    const access = planState(billingSnap?.val()?.planAccess);
     const tasks = [
         { id: 'profile', required: true, done: store ? !!(store.storeName && store.address) : null,
           title: 'Confirm your restaurant details',
@@ -69,13 +72,15 @@ async function collectTasks() {
           hint: 'Open the verification email, then use Check again in this dashboard.',
           cta: { label: 'Open email verification', verify: true } }] : []),
 
-        { id: 'topup', required: true, done: topUpDone,
+        ...(version2 ? [{ id: 'plan', required: false, done: access.status === 'active',
+          title: 'Choose and activate your plan', hint: 'Use the first five days to set up. Paying for a plan ends the trial and starts the subscription.',
+          cta: { label: 'Compare plans', tab: 'costs' } }] : [{ id: 'topup', required: true, done: topUpDone,
           title: `Add ${WALLET_AMOUNT} to your wallet`,
           hint: topUpDone
               ? 'Wallet funding is recorded.'
               : "This is your order balance, not a fee: it pays for the orders you take. Pay by UPI or bank transfer and we'll add it.",
           cta: { label: 'Contact us to top up', support: 'topup' },
-          secondary: { label: 'See wallet', tab: 'costs' } },
+          secondary: { label: 'See wallet', tab: 'costs' } }]),
 
     ];
     return { tasks, outletLabel: (store && store.storeName) || 'my restaurant' };
@@ -171,8 +176,8 @@ function render(el, tasks, outletLabel) {
            </div>`
         : allRequiredDone
             ? `<div class="setup-hero setup-hero--done">
-                   <div class="setup-hero__title">Ready for activation</div>
-                   <p class="setup-hero__hint">Your setup is complete. The dashboard will open for orders as soon as FoodHubbie activates the outlet.</p>
+                   <div class="setup-hero__title">${state.planAccess?.version === 2 ? 'Setup complete' : 'Ready for activation'}</div>
+                   <p class="setup-hero__hint">${state.planAccess?.version === 2 ? 'Explore your dashboard during the trial or choose a paid plan.' : 'Your setup is complete. The dashboard will open for orders as soon as FoodHubbie activates the outlet.'}</p>
                </div>`
             : `<div class="setup-hero">
                    <div class="setup-hero__title">Some steps could not be checked</div>
@@ -228,7 +233,7 @@ export async function loadSetupChecklist() {
     if (!el) return;
     // Setup mode only. On a live outlet the wallet alert owns balance messaging —
     // a "add ₹1,000" prompt on a restaurant that is already taking orders is wrong.
-    if (!state.locked) { el.style.display = 'none'; return; }
+    if (!state.locked && planState(state.planAccess).status !== 'trial') { el.style.display = 'none'; return; }
     // Whoever can edit the menu sets the restaurant up; cashiers and waiters never see it.
     if (!canAccessTab('menu')) { el.style.display = 'none'; return; }
     try {

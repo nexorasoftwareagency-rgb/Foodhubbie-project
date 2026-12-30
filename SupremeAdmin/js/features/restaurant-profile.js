@@ -8,6 +8,7 @@ import { detailValues, renderDetailView, renderDetailForm } from './templates/de
 import { renderAdminCreds, renderAdminForm } from './templates/admin-creds.js';
 import { loadWaTemplates, registerWaTemplateView, registerWaTemplateCreate, registerWaTemplateCreateInputs, postWithFeedback, waTemplatesLoadedFor, waTemplatesHtml, waLibrary } from './templates/wa-templates.js';
 import { loadQuota, quotaHtml, resetQuotaCache } from './templates/quota.js';
+import { planAlerts, planState } from '/shared/plan-access.js';
 import { appLink } from '/shared/app-link.js';
 
 const mainEl = document.getElementById('app-main');
@@ -193,7 +194,7 @@ function renderProfile(bid, oid, biz, outlet) {
 
     </div>
     <div class="pf-pane${currentTab === 'billing' ? ' active' : ''}" data-pane="billing" id="tabpanel-billing" role="tabpanel" aria-labelledby="tab-billing">
-    ${renderBillingCard(outlet, readOnly, bid, oid, biz, collapsedSections, billingDraft)}
+    ${outlet.billing?.planAccess?.version === 2 ? renderPlanControls(outlet.billing, readOnly) : renderBillingCard(outlet, readOnly, bid, oid, biz, collapsedSections, billingDraft)}
 
     </div>
     <div class="pf-pane${currentTab === 'whatsapp' ? ' active' : ''}" data-pane="whatsapp" id="tabpanel-whatsapp" role="tabpanel" aria-labelledby="tab-whatsapp">
@@ -1222,4 +1223,33 @@ registerAction('profile-record-payment', async () => {
       stats: scopeStats(o, { k: 'all' }),
     });
   }
+});
+
+function renderPlanControls(billing, readOnly) {
+  const a = billing.planAccess, c = billing.planCredits || {}, p = planState(a);
+  const until = a.plan === 'trial' ? a.trialEndsAt : a.paidUntil;
+  const receipts = Object.entries(billing.planPurchases || {}).filter(([,r]) => r.appliedAt).sort(([,a],[,b]) => b.appliedAt - a.appliedAt);
+  return `<div class="glass-card" style="padding:20px"><h2>Plan &amp; channel control</h2>
+    <p>${escapeHtml(a.plan)} · ${escapeHtml(p.status)} · ${until ? new Date(until).toLocaleDateString('en-IN') : 'No expiry recorded'}</p>
+    <p>Growth credit: ${inr((c.growthPaise || 0)/100)} · WhatsApp credit: ${inr((c.whatsappPaise || 0)/100)}</p>
+    ${planAlerts(billing).map(x => `<p style="color:${x.priority === 3 ? '#dc2626' : '#b45309'}">${escapeHtml(x.text)}</p>`).join('')}
+    <h3>Manual channel controls</h3><p class="panel-sub">Stopping a channel is distinct from plan expiry. Resuming respects paid plan scope and WhatsApp funding.</p>
+    ${[['pos','POS'],['qr','QR ordering'],['app','Customer App'],['riders','Riders'],['whatsapp','WhatsApp ordering']].map(([channel,label]) => `<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0"><span>${label} · ${a.stoppedChannels?.[channel] ? 'Manually stopped' : p[channel] ? 'Available' : 'Not entitled or funded'}</span>${readOnly ? '' : `<button class="btn btn-ghost btn-sm" data-action="plan-channel-control" data-channel="${channel}" data-stop="${a.stoppedChannels?.[channel] ? '0' : '1'}">${a.stoppedChannels?.[channel] ? 'Resume' : 'Stop'}</button>`}</div>`).join('')}
+    <h3 style="margin-top:16px">Verified plan payments</h3>
+    ${receipts.length ? receipts.map(([id,r]) => `<p>${new Date(r.appliedAt).toLocaleDateString('en-IN')} · ${escapeHtml(r.product)} · ${inr(r.amountPaise/100)}<span class="sub">${escapeHtml(id)}</span></p>`).join('') : '<p class="panel-sub">No verified payments yet.</p>'}
+    </div>`;
+}
+registerAction('plan-channel-control', async btn => {
+  if (isReadOnly()) return showToast('Your account is view-only.', 'error');
+  const bid = currentBid, oid = currentOid, channel = btn.dataset.channel, stop = btn.dataset.stop === '1';
+  if (!['pos','qr','app','riders','whatsapp'].includes(channel) || lastRaw?.[bid]?.outlets?.[oid]?.billing?.planAccess?.version !== 2) return;
+  if (!await showConfirm({ title: (stop ? 'Stop ' : 'Resume ') + channel + '?', body: 'This changes only the selected restaurant channel; historical records remain accessible.', confirmLabel: stop ? 'Stop channel' : 'Resume channel' })) return;
+  try {
+    const ref = firebase.database().ref(`walletBilling/${bid}/${oid}/planAccess`);
+    const actor = firebase.auth().currentUser?.uid;
+    if (!actor) return;
+    const result = await ref.transaction(a => a?.version === 2 ? { ...a, stoppedChannels: { ...a.stoppedChannels, [channel]: stop }, channelControl: { ...a.channelControl, [channel]: { stopped: stop, actor, at: firebase.database.ServerValue.TIMESTAMP } } } : undefined);
+    if (!result.committed) throw Error('Channel state changed');
+    showToast('Channel control saved.', 'success');
+  } catch (err) { showToast('Channel control failed. Please retry.', 'error'); }
 });

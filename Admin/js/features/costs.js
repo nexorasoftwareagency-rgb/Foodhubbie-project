@@ -1,3 +1,4 @@
+import { renderPlanBilling } from './plan-billing.js';
 /**
  * FoodHubbie ERP | COSTS TAB (Admin/js/features/costs.js)
  * ============================================================================
@@ -350,6 +351,18 @@ function _wireWallet() {
 
 export function loadCosts() {
     cleanupCosts();
+    const tab = document.getElementById('tab-costs');
+    let planHost = document.getElementById('planBillingHost');
+    if (state.planAccess?.version === 2 && tab) {
+        if (!planHost) { planHost = document.createElement('div'); planHost.id = 'planBillingHost'; tab.prepend(planHost); }
+        [...tab.children].forEach(child => { if (child !== planHost) child.style.display = 'none'; });
+        planHost.style.display = '';
+        planHost.textContent = 'Loading your plan…';
+        _unsubs.push(onValue(billingRef(), snap => renderPlanBilling(planHost, snap.val()), () => { planHost.textContent = 'Unable to load billing. Please try again.'; }));
+        return;
+    }
+    if (planHost && tab?.children) { planHost.style.display = 'none'; [...tab.children].forEach(child => { if (child !== planHost) child.style.display = ''; }); }
+
     _wireSubtabs();
     _wireRange();
     _wireWallet();

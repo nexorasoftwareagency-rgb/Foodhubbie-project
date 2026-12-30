@@ -55,6 +55,7 @@ const FILES = [
     // server-only walletBilling root as the control API; a stale copy here
     // would silently under-provision new tenants.
     'shared/billing-defaults.cjs',
+    'shared/plan-access.js',
     // Batch 23j: the nightly demo reseed. The builder and its static content are
     // plain CJS with no fs/no firebase-admin, so the Function and the CLI run
     // literally the same bytes (the CLI passed the money math in; so does the
