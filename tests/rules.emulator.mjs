@@ -136,6 +136,7 @@ const cases = [
     'businesses/b1/outlets/pizza/staff/junior':{role:'cashier',isActive:true,displayName:'Junior',discountCeilingPct:0,email:'junior@test.in'},
     'businesses/b1/outlets/pizza/emailIndex/abcd':'junior'
   }),200],
+  ['notify log: client cannot forge a delivery', () => call('PUT',OUT+'/notifyLog/fake',jwt('STAFFADMIN'),{sent:true}),'deny'],
   ['staff: manager creates cashier', () => call('PUT',OUT+'/staff/newcash',jwt('LOYMGR'),{role:'cashier',isActive:true,displayName:'Cashier',discountCeilingPct:0,email:'cash@test.in'}),200],
   ['staff: manager cannot promote to admin', () => call('PUT',OUT+'/staff/newcash/role',jwt('LOYMGR'),'admin'),'deny'],
   ['staff: cannot access employee pay', () => call('GET',OUT+'/staff/newcash/rate',jwt('FLOOR')),'deny'],
