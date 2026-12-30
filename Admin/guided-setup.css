@@ -1,0 +1,70 @@
+/* Keep the Settings scroller inside the content column, even on short laptops. */
+#tab-settings,#tab-settings>.panel,#tab-settings .settings-grid{min-width:0;max-width:100%;box-sizing:border-box}
+.fh-settings-rail{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;gap:6px;align-items:center;max-width:100%;min-width:0;margin:4px 0 18px}
+.fh-settings-rail>button{border:1px solid #dbe3ea;background:white;color:#164975;border-radius:12px;height:42px;font:24px/1 system-ui;cursor:pointer}
+.fh-settings-rail>button:disabled{opacity:.35;cursor:default}
+#fhSettingsTabs{display:flex;flex-wrap:nowrap;min-width:0;width:100%;box-sizing:border-box;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#a9bace transparent;touch-action:pan-x pan-y;margin:0;padding:4px;gap:4px}
+#fhSettingsTabs::-webkit-scrollbar{display:block;height:5px}
+#fhSettingsTabs::-webkit-scrollbar-thumb{background:#a9bace;border-radius:6px}
+#fhSettingsTabs .settings-subtab{flex:0 0 auto;min-height:40px;padding:9px 14px;font-size:13px;white-space:nowrap}
+#tab-settings .fh-alerts{grid-column:1/-1;min-width:0}
+.fh-alert-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#tab-settings .fh-alert-grid .notification-setting-group{padding:14px;margin:0;border:1px solid #dfe6ee;border-radius:14px;background:#f8fafc;min-width:0}
+.fh-alert-grid h5{font-size:13px;color:#19476c;margin:0 0 10px}
+.fh-alert-grid input{width:100%;box-sizing:border-box;min-width:0;background:white;min-height:40px}
+.fh-alert-grid p{font-size:13px;line-height:1.4;color:#516175;font-style:normal;margin:0 0 8px}
+.fh-alert-grid .notification-setting-group:nth-child(3){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;align-content:start}
+.fh-alert-grid .notification-setting-group:nth-child(3) h5{grid-column:1/-1}
+.fh-alert-grid label[for=settingManagerPin]{grid-column:2;grid-row:2}
+.fh-alert-grid #settingManagerPin{grid-column:2;grid-row:3}
+.fh-alert-grid label{font-size:12px;align-self:end}
+.fh-alert-grid .flex-row{flex-wrap:wrap}
+.fh-guide-open,#fhWelcome button,#fhCoach button{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#edf3fa;color:#174876;border:0;border-radius:10px;font:600 13px/1.25 inherit;font-family:inherit;font-size:13px;font-weight:600;min-height:36px;padding:8px 12px;cursor:pointer;white-space:normal}
+#fhCoach[hidden],#fhWelcome[hidden],#fhCoach button[hidden]{display:none!important}
+#fhGuideOpen{flex-shrink:0;white-space:nowrap}
+#fhGuideOpen span{border:1.5px solid;border-radius:50%;width:16px;height:16px;line-height:16px}
+#fhWelcome{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:16px 18px;background:#f1f7ff;border:1px solid #c7ddef;border-radius:16px;color:#163b62;margin:10px 0 16px}
+#fhWelcome div{flex:1 1 230px}
+#fhWelcome p{font-size:13px;line-height:1.5;margin:3px 0 0}
+#fhWelcome #fhWelcomeHide{font-size:20px;background:transparent}
+#fhCoach{position:fixed;z-index:2147483000;right:12px;bottom:max(14px,env(safe-area-inset-bottom));box-sizing:border-box;width:min(352px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:16px;background:#fff;color:#132f4d;box-shadow:0 14px 52px #0b254433,0 2px 8px #11274214;border:1px solid #c5d6e8;border-radius:20px;font-size:14px;line-height:1.45;text-align:left}
+#fhCoach.fh-mini{width:auto;padding:4px;bottom:76px}
+#fhCoach button:hover,#fhGuideOpen:hover{background:#ddeafa}
+#fhCoach .fh-primary,#fhWelcome #fhSetupOpen{background:#12497e;color:white}
+#fhCoach .fh-primary:hover,#fhWelcome #fhSetupOpen:hover{background:#0b325a}
+#fhCoach button:disabled{opacity:.45;cursor:default}
+#fhCoach .fh-coach-top,#fhCoach .fh-coach-nav,#fhCoach .fh-coach-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#fhCoach .fh-coach-top{justify-content:space-between}
+#fhCoach .fh-coach-top strong{flex:1;font-size:13px;color:#164879}
+#fhCoach .fh-coach-top button,#fhCoach .fh-restart{background:transparent;color:#41566e;padding:4px;min-height:30px;font-size:12px}
+#fhCoach .fh-coach-top button:last-child{font-size:23px;width:30px}
+#fhCoach .fh-coach-nav,#fhCoach .fh-coach-actions{margin-top:10px}
+#fhCoach .fh-coach-nav button,#fhCoach .fh-coach-actions button{flex:1;padding:8px 5px}
+#fhCoach h3{font-size:17px;line-height:1.2;margin:10px 0 6px;color:#132f4d}
+#fhCoach p{margin:8px 0 10px;font-size:14px;color:#31475e}
+#fhCoach small{display:block;color:#53667a;font-size:12px}
+#fhCoach #fhDirection{color:#945010}
+#fhCoach progress{display:block;width:100%;height:6px;accent-color:#df550e;margin-top:6px}
+#fhCoach input{width:100%;min-height:40px;padding:8px;border:1px solid #c9d6e4;border-radius:10px;box-sizing:border-box;font-size:16px}
+#fhCoach .fh-coach-list{max-height:min(47dvh,430px);overflow:auto;margin:8px 0}
+#fhCoach .fh-lesson{display:block;width:100%;text-align:left;padding:12px;background:#f6f9fd;margin:0 0 6px;line-height:1.4}
+#fhCoach .fh-lesson small{font-weight:400;margin-top:3px}
+#fhCoach .fh-lesson:hover{background:#e6effb}
+body .fh-spot{outline:3px solid #e9651a!important;outline-offset:3px!important;box-shadow:0 0 0 6px #ffb4684a!important;scroll-margin:16px}
+@media(max-width:760px){
+.fh-alert-grid{grid-template-columns:minmax(0,1fr)}
+.fh-guide-open#fhGuideOpen{position:fixed;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:105;background:#164879;color:white;box-shadow:0 3px 12px #19385529;border-radius:24px}
+#fhCoach{padding:12px;border-radius:16px;font-size:13px}
+#fhCoach p{font-size:13px;line-height:1.35}
+#fhCoach .fh-coach-actions button{min-height:40px}
+.fh-settings-rail{grid-template-columns:32px minmax(0,1fr) 32px;gap:3px}
+#fhSettingsTabs .settings-subtab{padding:9px 10px}
+}
+@media(max-width:460px){
+#tab-settings .fh-alert-grid .notification-setting-group:nth-child(3){display:block}
+.fh-alert-grid input{font-size:16px}
+}
+
+.mobile-header-right:has(#fhGuideMobile){display:flex;align-items:center;gap:5px}
+#fhGuideMobile{border-radius:50%;width:32px;min-height:32px;flex-shrink:0;padding:0;font-size:16px}
+@media(max-width:380px){.mobile-header-right:has(#fhGuideMobile) #mobileOutletBadge{max-width:55px;overflow:hidden;text-overflow:ellipsis}}

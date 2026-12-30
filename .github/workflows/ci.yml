@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, staff-kitchen-review]
+    branches: [main, master, staff-kitchen-review, guided-setup-review]
   pull_request:
 
 env:
@@ -32,14 +32,18 @@ jobs:
 
       - name: Install the Chromium binary for the browser guards
         run: npx playwright install --with-deps chromium
+      - name: Test guided setup and Settings navigation
+        run: node tests/guided-setup.browser.mjs
       - name: Check kitchen queue and Staff Management in Chromium
         run: |
           node tests/staff-kitchen.check.mjs
           node tests/staff-workspace.browser.mjs
       - name: Verify Admin build on review branch
-        if: github.ref == 'refs/heads/staff-kitchen-review'
+        if: github.ref == 'refs/heads/staff-kitchen-review' || github.ref == 'refs/heads/guided-setup-review'
         run: |
           node tools/build.mjs --admin
+          test -s Admin/dist/guided-setup.css
+          test -s Admin/dist/js/guided-setup.js
           test -s Admin/dist/staff-workspace.css
           test -s Admin/dist/js/kitchen-queue.js
 

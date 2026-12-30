@@ -1,0 +1,210 @@
+import { state } from './state.js';
+import { auth, Outlet, BUSINESS_ID } from './firebase.js';
+import { canAccessTab, switchTab, TAB_DEFS, SETUP_TABS } from './ui.js';
+import { guides, setup } from './guide-catalog.js';
+
+const $ = id => document.getElementById(id);
+const rail = $('fhSettingsTabs');
+if (rail) {
+    const prev = rail.previousElementSibling, next = rail.nextElementSibling;
+    const sync = () => {
+        const end = rail.scrollWidth - rail.clientWidth;
+        prev.disabled = rail.scrollLeft < 2;
+        next.disabled = rail.scrollLeft >= end - 2;
+    };
+    const move = sign => rail.scrollBy({left:sign * Math.max(140,rail.clientWidth * .76),behavior:'smooth'});
+    prev.onclick = () => move(-1);
+    next.onclick = () => move(1);
+    rail.addEventListener('scroll',sync,{passive:true});
+    new ResizeObserver(sync).observe(rail);
+    rail.addEventListener('wheel',e=>{
+        if(e.ctrlKey || e.shiftKey || Math.abs(e.deltaX)>=Math.abs(e.deltaY)) return;
+        const old=rail.scrollLeft;
+        rail.scrollLeft += e.deltaY * (e.deltaMode ? 32 : 1);
+        if(rail.scrollLeft!==old) e.preventDefault();
+    },{passive:false});
+    rail.addEventListener('click',e=>e.target.closest('button')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+    rail.addEventListener('keydown',e=>{
+        const tabs=[...rail.querySelectorAll('button')].filter(b=>b.getClientRects().length);
+        const i=tabs.indexOf(e.target);
+        const dest={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:tabs.length-1}[e.key];
+        if(i>=0 && dest!=null){e.preventDefault();tabs[(dest+tabs.length)%tabs.length].focus();}
+    });
+    sync();
+}
+
+const panel=document.createElement('aside');
+panel.id='fhCoach';
+panel.hidden=true;
+panel.setAttribute('aria-label','Guided setup');
+document.body.append(panel);
+const names=Object.fromEntries(TAB_DEFS);
+const current=()=>state.currentActiveTab || 'dashboard';
+const allowed=g=>!!auth.currentUser && !!state.adminData && canAccessTab(g.tab) &&
+    (!state.locked || SETUP_TABS.includes(g.tab)) &&
+    (g.tab===current() || !['loyalty','expenses'].includes(g.tab) || state.features?.[g.tab]===true);
+let owner='', progress={}, flow=null, index=0, target=null, mode='', mini=false, lastTab='', started=0, initial=false;
+const key=()=>auth.currentUser && state.adminData ? ['fhTours2',auth.currentUser.uid,BUSINESS_ID(),Outlet.current].join('/') : '';
+function save(){
+    try{localStorage.setItem(owner,JSON.stringify(progress));}catch{ /* private browsing */ }
+}
+function welcome(){
+    $('fhWelcome').hidden=!owner || !!progress.dismissed || !canAccessTab('dashboard') || !panel.hidden;
+    $('fhSetupOpen').textContent=progress.last?'Continue setup':'Start setup';
+}
+function clear(){
+    target?.classList.remove('fh-spot');
+    target=null;
+}
+function close(){
+    clear();panel.hidden=true;panel.replaceChildren();flow=null;mini=false;
+    welcome();
+}
+function refresh(){
+    const account=key();
+    if(account!==owner){
+        owner=account;
+        try{progress=JSON.parse(localStorage.getItem(owner))||{};}catch{progress={};}
+        close();
+    }
+    if(lastTab!==current()){
+        lastTab=current();
+        if(!panel.hidden && (!flow || flow.tab!==lastTab)) close();
+    }
+    if(flow && !allowed(flow)) close();
+    if(flow && !mini) locate();
+}
+function button(text,fn,style=''){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=text;b.className=style;b.onclick=fn;return b;
+}
+function node(tag,value){
+    const n=document.createElement(tag);n.textContent=value;return n;
+}
+function draw(title){
+    clear();mini=false;panel.hidden=false;panel.style.cssText='';panel.className='';panel.replaceChildren();
+    $('fhWelcome').hidden=true;
+    const top=node('div','');top.className='fh-coach-top';
+    top.append(node('strong',title));
+    if(flow) top.append(button('Minimise',minimise));
+    const exit=button('×',close);exit.setAttribute('aria-label','Close guide');top.append(exit);panel.append(top);
+}
+function menu(kind='here'){
+    refresh();if(!owner)return;
+    flow=null;mode=kind;draw('Restaurant guide');
+    const nav=node('div','');nav.className='fh-coach-nav';
+    for(const [id,t] of [['here','This page'],['setup','First setup'],['all','All guides']])
+        nav.append(button(t,()=>menu(id),mode===id?'fh-primary':''));
+    panel.append(nav);
+    const list=node('div','');list.className='fh-coach-list';
+    const items=(mode==='setup'?setup.map(k=>guides.find(g=>g.key===k)):guides)
+        .filter(g=>g && allowed(g) && (mode!=='here'||g.tab===current()));
+    if(mode==='here' && current()==='staff-management') items.sort((a,b)=>Number(b.key==='staff-cycle')-Number(a.key==='staff-cycle'));
+    panel.append(node('p',mode==='setup'?'Choose Menu Bank or add dishes yourself. Skip tasks your outlet does not use. Ticks track lessons reviewed.':
+        mode==='here'?names[current()]+' · Learn on this page. You control every change.':'Choose a task. Finish or save any open form before switching pages.'));
+    if(mode==='all'){
+        const search=document.createElement('input');search.placeholder='Find a task or page';search.type='search';
+        search.oninput=()=>{for(const b of list.children)b.hidden=!b.textContent.toLowerCase().includes(search.value.trim().toLowerCase());};
+        panel.append(search);
+    }
+    for(const g of items){
+        const step=progress[g.key];
+        const b=button('',()=>start(g,Number.isInteger(step)?step:0),'fh-lesson');
+        b.append(node('strong',(step==='done'?'✓ ':'')+g.title),node('small',names[g.tab]+' · '+(Number.isInteger(step)?'Resume at '+(step+1)+' of ':'')+g.steps.length+' steps'));
+        list.append(b);
+    }
+    panel.append(list);
+    if(mode==='here')panel.append(button('Read page notes',()=>{close();document.querySelector('[data-action=openPageGuide]')?.click();}));
+    panel.querySelector('.fh-lesson')?.focus({preventScroll:true});
+}
+async function start(g,i){
+    if(!allowed(g))return close();
+    const account=owner, previous=mode;
+    if(current()!==g.tab){
+        close();
+        await switchTab(g.tab);
+        refresh();
+        if(current()!==g.tab||account!==owner||!allowed(g))return;
+    }
+    mode=previous;flow=g;index=Math.min(i,g.steps.length-1);render();
+}
+function forward(){
+    if(!flow)return;
+    if(index+1<flow.steps.length){index++;render();return;}
+    progress[flow.key]='done';progress.last=flow.key;save();menu(mode);
+}
+function minimise(){
+    clear();mini=true;panel.className='fh-mini';panel.style.cssText='';
+    panel.replaceChildren(button('Resume guide · '+(index+1)+' / '+flow.steps.length,render,'fh-primary'));
+}
+function render(){
+    if(!flow||!allowed(flow))return close();
+    const step=flow.steps[index];
+    progress[flow.key]=index;progress.last=flow.key;save();
+    draw((index+1)+' / '+flow.steps.length+' · '+names[flow.tab]);
+    const meter=document.createElement('progress');meter.max=flow.steps.length;meter.value=index+1;
+    const heading=node('h3',step.label);heading.setAttribute('aria-live','polite');
+    const hint=node('small','');hint.id='fhDirection';hint.setAttribute('role','status');
+    const actions=node('div','');actions.className='fh-coach-actions';
+    const back=button('Back',()=>{if(index>0){index--;render();}});back.disabled=index===0;
+    actions.append(button('Guides',()=>menu(mode)),back,button(index===flow.steps.length-1?'Finish':step.click?'Skip':'Next',forward,'fh-primary'));
+    panel.append(meter,heading,node('p',step.detail),hint,actions);
+    if(index>0)panel.append(button('Restart',()=>{index=0;render();},'fh-restart'));
+    started=Date.now();initial=true;locate();
+}
+function visible(el){
+    if(!el||!el.getClientRects().length||getComputedStyle(el).visibility==='hidden')return false;
+    return !el.closest('[hidden], [aria-hidden=true]');
+}
+function locate(){
+    const step=flow.steps[index];
+    const el=[...document.querySelectorAll(step.selector)].find(visible);
+    const hint=$('fhDirection');
+    if(!el){
+        clear();initial=true;
+        const gate=flow.tab==='staff-management' && visible($('smGate'));
+        hint.textContent=gate?'Complete the staff access check or ask an administrator to enable it.':
+          Date.now()-started<1100?'Looking for this control…':'Control unavailable. Open the required form or page, check your access, or skip this step.';
+        return;
+    }
+    if(el!==target){
+        clear();target=el;el.classList.add('fh-spot');
+        if(initial){initial=false;el.scrollIntoView({block:'center',inline:'nearest'});}
+    }
+    hint.textContent=el.matches(':disabled')?'This control is disabled. Complete its prerequisites first.':
+        step.click?'Click the highlighted control to continue.':'Review the highlight, then continue when ready.';
+    position();
+}
+function position(){
+    if(!target||mini||!flow)return;
+    const r=target.getBoundingClientRect(), box=panel.getBoundingClientRect();
+    const view=window.visualViewport, w=view?.width||innerWidth,h=view?.height||innerHeight;
+    const top=view?.offsetTop||0, gap=12;
+    const right=w-box.width-gap;
+    let x=right,y=top+h-box.height-gap;
+    if(r.right+gap<right)x=right;
+    else if(r.left>box.width+gap*2)x=gap;
+    else if(r.bottom+gap>y)y=top+gap;
+    panel.style.left=Math.max(6,x)+'px';panel.style.top=Math.max(top+6,y)+'px';
+    panel.style.bottom=panel.style.right='auto';
+}
+document.addEventListener('click',e=>{
+    if(!flow || mini || !target || !flow.steps[index].click || e.target.closest('#fhCoach'))return;
+    const match=e.target.closest(flow.steps[index].selector);
+    if(!match||match.matches(':disabled'))return;
+    const old=flow,n=index;
+    requestAnimationFrame(()=>{if(flow===old && index===n && !mini)forward();});
+},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)close();});
+document.addEventListener('scroll',position,true);
+window.addEventListener('resize',position);
+window.visualViewport?.addEventListener('resize',position);
+$('fhGuideOpen').onclick=()=>panel.hidden?menu():close();
+$('fhGuideMobile').onclick=$('fhGuideOpen').onclick;
+$('fhSetupOpen').onclick=()=>menu('setup');
+$('fhWelcomeHide').onclick=()=>{progress.dismissed=true;save();welcome();};
+document.addEventListener('tenantResolved',refresh);
+window.addEventListener('fh-staff-exit',close);
+new MutationObserver(refresh).observe($('currentTabTitle'),{childList:true,subtree:true,characterData:true});
+setInterval(()=>{if(!document.hidden && (!panel.hidden||!owner||!auth.currentUser||owner!==key()))refresh();},400);
+refresh();

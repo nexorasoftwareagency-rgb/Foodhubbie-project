@@ -181,6 +181,7 @@
 
     <link rel="stylesheet" href="mobile-overrides.css?v=5.4.30" fetchpriority="high">
     <link rel="stylesheet" href="staff-workspace.css?v=1">
+    <link rel="stylesheet" href="guided-setup.css?v=1">
     <link rel="stylesheet" href="kitchen-queue.css?v=1">
     <link rel="stylesheet" href="pos-checkout-mobile.css?v=1">
 
@@ -862,6 +863,7 @@
                 </div>
 
                 <div class="mobile-header-right">
+                    <button type="button" id="fhGuideMobile" class="fh-guide-open" aria-label="Open step-by-step guide">?</button>
 
                     <div class="flex-row flex-center flex-gap-10">
 
@@ -947,7 +949,10 @@
 
                         title="Exit Admin System">Logout</button>
 
-                    <button class="btn-text" data-action="openPageGuide" title="How to use this page" aria-label="How to use this page">
+                    <button type="button" class="fh-guide-open" id="fhGuideOpen" aria-label="Open step-by-step guide" title="Step-by-step guide">
+                        <span aria-hidden="true">?</span> Guide
+                    </button>
+                    <button hidden style="display:none" class="btn-text" data-action="openPageGuide" title="How to use this page" aria-label="How to use this page">
 
                         <i data-lucide="help-circle"></i>
 
@@ -962,6 +967,11 @@
             <!-- DASHBOARD TAB -->
 
             <div id="tab-dashboard" class="tab-content">
+                <div id="fhWelcome" hidden>
+                    <div><strong>Set up your restaurant</strong><p>Follow the highlighted controls, from your first dish to your first sale.</p></div>
+                    <button type="button" id="fhSetupOpen">Start setup</button>
+                    <button type="button" id="fhWelcomeHide" aria-label="Dismiss setup reminder">×</button>
+                </div>
 
                 <!-- WALLET LOW-BALANCE ALERT (filled by features/wallet-alert.js) -->
                 <div id="walletAlert" class="panel mt-8 mb-16" style="display:none;" role="status"></div>
@@ -2099,7 +2109,9 @@
 
                     </div>
 
-                    <div class="settings-subtabs">
+                    <div class="fh-settings-rail">
+                    <button type="button" aria-label="Previous settings" aria-controls="fhSettingsTabs" class="fh-prev">‹</button>
+                    <div class="settings-subtabs" id="fhSettingsTabs">
                         <button class="settings-subtab active" data-subtab="general">General</button>
                         <button class="settings-subtab" data-subtab="tax-services">Tax & Services</button>
                         <button class="settings-subtab" data-subtab="whatsapp-bot">WhatsApp Bot & Promos</button>
@@ -2112,6 +2124,8 @@
                         <button class="settings-subtab" data-subtab="qr-menu-offer">QR Menu Offer Control</button>
                         <button class="settings-subtab" data-subtab="features">Features</button>
                         <button class="settings-subtab" data-subtab="security-audit">Security Audit</button>
+                    </div>
+                    <button type="button" aria-label="Next settings" aria-controls="fhSettingsTabs" class="fh-next">›</button>
                     </div>
 
                     <div class="settings-grid">
@@ -2940,59 +2954,56 @@
 
                         <!-- Admin Notifications -->
 
-                        <div class="glass-card p-20" data-settings-section="general">
+                        <div class="glass-card p-20 grid-full fh-alerts" data-settings-section="general">
 
                             <h4 class="mb-14"><i data-lucide="bell-ring" class="icon-16"></i> Order Notifications</h4>
+                            <div class="fh-alert-grid">
 
 
 
-                            <div class="notification-setting-group mb-20">
+                            <div class="notification-setting-group">
 
                                 <h5 class="mb-8 text-muted-small text-upper ls-sm">WhatsApp Alerts</h5>
 
-                                <label class="form-label-small">Notification WhatsApp Number</label>
+                                <label for="settingAdminPhone" class="form-label-small">WhatsApp number</label>
 
-                                <input type="text" id="settingAdminPhone" class="form-input mb-8"
+                                <input type="tel" id="settingAdminPhone" class="form-input mb-8"
 
                                     placeholder="e.g. 919876543210">
 
-                                <p class="text-secondary-small note-small">* Existing behavior: Orders forwarded via
-
-                                    bot.</p>
+                                <p class="text-secondary-small note-small">Include the country code. The bot forwards orders here.</p>
 
                             </div>
 
 
 
-                            <div class="divider-dashed mb-20"></div>
+                            
 
 
 
-                            <div class="notification-setting-group mb-20">
+                            <div class="notification-setting-group">
 
                                 <h5 class="mb-8 text-muted-small text-upper ls-sm">Delivery Security</h5>
 
-                                <label class="form-label-small">Verification Backup Code (Admin Fallback)</label>
+                                <label for="settingDeliveryBackupCode" class="form-label-small">Backup code</label>
 
-                                <input type="password" id="settingDeliveryBackupCode" class="form-input mb-8"
+                                <input type="password" id="settingDeliveryBackupCode" inputmode="numeric" maxlength="4" autocomplete="off" class="form-input mb-8"
 
                                     placeholder="e.g. 1234"
 
                                     title="Fallback code for riders in case customer is unavailable">
 
-                                <p class="text-secondary-small note-small">* Use this 4-digit code to bypass customer
-
-                                    OTP if needed.</p>
+                                <p class="text-secondary-small note-small">Keep this four-digit fallback private. Use it only if the customer OTP is unavailable.</p>
 
                             </div>
 
 
 
-                            <div class="notification-setting-group mb-20">
+                            <div class="notification-setting-group">
 
                                 <h5 class="mb-8 text-muted-small text-upper ls-sm">Discount Approval</h5>
 
-                                <label class="form-label-small">Approval Ceiling (% of bill)</label>
+                                <label for="settingDiscCeilingPct" class="form-label-small">Approval Ceiling (% of bill)</label>
 
                                 <input type="number" id="settingDiscCeilingPct" class="form-input mb-8" min="0" max="100"
 
@@ -3000,11 +3011,9 @@
 
                                     title="Manual discounts above this percentage need a manager PIN. 0 turns it off.">
 
-                                <p class="text-secondary-small note-small">* Manual discounts above this % require a
+                                <p class="text-secondary-small note-small">Higher discounts need a manager PIN. Enter 0 to turn approval off.</p>
 
-                                    manager PIN. Set 0 to disable.</p>
-
-                                <label class="form-label-small">Manager PIN</label>
+                                <label for="settingManagerPin" class="form-label-small">Manager PIN</label>
 
                                 <input type="password" id="settingManagerPin" class="form-input mb-8" maxlength="12"
 
@@ -3012,15 +3021,13 @@
 
                                     title="4-12 digit PIN that approves a discounted bill. Leave blank to keep the current one.">
 
-                                <p class="text-secondary-small note-small">* 4-12 digits, stored hashed. Leave blank
-
-                                    to keep the existing PIN.</p>
+                                <p class="text-secondary-small note-small">Use 4–12 digits. Leave blank to keep the current PIN.</p>
 
                             </div>
 
 
 
-                            <div class="divider-dashed mb-20"></div>
+                            
 
 
 
@@ -3028,9 +3035,7 @@
 
                                 <h5 class="mb-8 text-muted-small text-upper ls-sm">Browser & App Push</h5>
 
-                                <p class="text-secondary-small mb-14">Get instant sound & visual alerts on this device
-
-                                    even if the app is in background.</p>
+                                <p class="text-secondary-small mb-14">Allow alerts on this device, then send a test.</p>
 
 
 
@@ -3062,6 +3067,7 @@
 
                             </div>
 
+                        </div>
                         </div>
 
 
@@ -8918,6 +8924,7 @@
     <script type="module" src="js/bot-status.js?v=5.4.5"></script>
 
     <script type="module" src="js/main.js?v=5.4.9"></script>
+    <script type="module" src="js/guided-setup.js?v=1"></script>
 
 <!-- CUSTOMER NOTIFICATION CHECKLIST COMPOSER -->
 
