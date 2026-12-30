@@ -8,7 +8,7 @@ import { auth, db, Outlet, tenantRef, serverTimestamp, ref, get, set, update, qu
 import { confirmPlanUsage } from './plan-usage.js';
 import { state } from '../state.js';
 import { escapeHtml, showToast, playNotificationSound, startContinuousSound, stopContinuousSound, syncAppBadge, logAudit, calculateDistance, getFeeFromSlabs, addRiderNotification, getISTDateString, getSkeletonRows, formatOrderId } from '../utils.js';
-import { showAlert, addNotification, highlightOrder } from './notifications.js';
+import { freshPlacedOrder, showOrderCard, dismissOrderCard, addNotification, highlightOrder } from './notifications.js';
 import { showPaymentPicker } from '../ui-utils.js';
 import { autoDeductStock } from './inventory.js';
 import { logger } from '../utils/logger.js';
@@ -50,6 +50,7 @@ let _ordersChildUnsub = null;
 let _ordersChangedUnsub = null;
 
 export function initRealtimeListeners() {
+    dismissOrderCard();
     if (_ordersUnsub) { _ordersUnsub(); _ordersUnsub = null; }
     if (_ordersChildUnsub) { _ordersChildUnsub(); _ordersChildUnsub = null; }
     if (_ordersChangedUnsub) { _ordersChangedUnsub(); _ordersChangedUnsub = null; }
@@ -69,11 +70,8 @@ export function initRealtimeListeners() {
         if (!order) return;
         state.orderStatusSeen.set(snap.key, order.status || '');
         if (firstLoad) return;
-        const orderTime = typeof order.createdAt === 'number' ? order.createdAt : new Date(order.createdAt).getTime();
-        const isRecent = orderTime && (Date.now() - orderTime) < 120000;
-        const isPostLoad = orderTime && orderTime > loadTime - 5000;
-        if (order.status === "Placed" && isRecent && isPostLoad) {
-            showAlert(order);
+        if (freshPlacedOrder(order, loadTime)) {
+            showOrderCard(order, snap.key);
             addNotification(`New Order #${formatOrderId(order.orderId || snap.key)}`, `Order for ₹${order.total} is placed.`, 'new', state.currentOutlet, snap.key);
             state.unacknowledgedOrders.add(snap.key);
             syncAppBadge();
@@ -90,8 +88,8 @@ export function initRealtimeListeners() {
             const prevStatus = state.orderStatusSeen.get(snap.key);
             state.orderStatusSeen.set(snap.key, order.status || '');
             // Notify only on a real transition INTO Placed (not edits to an existing Placed order)
-            if (order.status === "Placed" && prevStatus !== "Placed" && !state.unacknowledgedOrders.has(snap.key)) {
-                showAlert(order);
+            if (!firstLoad && freshPlacedOrder(order, loadTime) && prevStatus !== "Placed" && !state.unacknowledgedOrders.has(snap.key)) {
+                showOrderCard(order, snap.key);
                 addNotification(`New Order #${formatOrderId(order.orderId || snap.key)}`, `Order for ₹${order.total} is placed.`, 'new', state.currentOutlet, snap.key);
                 state.unacknowledgedOrders.add(snap.key);
                 syncAppBadge();
@@ -102,6 +100,7 @@ export function initRealtimeListeners() {
             }
             // Stop continuous sound when order is no longer "Placed"
             if (order.status !== "Placed") {
+                dismissOrderCard(snap.key);
                 state.unacknowledgedOrders.delete(snap.key);
                 syncAppBadge();
                 if (state.unacknowledgedOrders.size === 0) {

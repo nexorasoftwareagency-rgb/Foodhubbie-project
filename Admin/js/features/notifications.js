@@ -1,58 +1,96 @@
 import { state } from '../state.js';
 import { escapeHtml, playNotificationSound, formatOrderId, stopContinuousSound, syncAppBadge } from '../utils.js';
 
-/**
- * SHOW ALERT
- * Displays a non-intrusive alert box at the top of the screen.
- * NOTE: Shares #alertContainer with showToast (ui-utils.js). They are visually
- * distinct via .alert-box vs .toast classes; do not collapse the two systems.
- */
-export function showAlert(data, type = 'info') {
-    const container = document.getElementById('alertContainer');
-    if (!container) return;
-
-    const div = document.createElement('div');
-    div.className = `alert-box ${type}`;
-
-    if (typeof data === 'string') {
-        div.innerHTML = `
-            <div class="alert-content">
-                <div class="alert-title">${type === "success" ? "✔️" : "ℹ️"} Message</div>
-                <div class="alert-sub">${escapeHtml(data)}</div>
-            </div>
-        `;
-        div.onclick = () => div.remove();
-    } else {
-        const order = data;
-        const orderKey = order.orderId || order.id || '----';
-        const outletIcon = '🏪';
-        
-        // Calculate item count from any format (cart, items, or single item)
-        const cartItems = order.cart ? (Array.isArray(order.cart) ? order.cart : Object.values(order.cart)) : null;
-        const itemsList = cartItems || (order.items ? (Array.isArray(order.items) ? order.items : Object.values(order.items)) : []);
-        const itemCount = itemsList.length || (order.item ? 1 : 0);
-
-        div.innerHTML = `
-            <div class="alert-content" data-action="switchTab" data-tab="orders">
-                <div class="alert-title">${outletIcon} New Order #${escapeHtml(formatOrderId(order.orderId || orderKey))}</div>
-                <div class="alert-sub">₹${escapeHtml(order.total)} • ${itemCount} item(s)</div>
-            </div>
-            <button class="alert-print-btn" data-action="printReceiptById" data-id="${escapeHtml(orderKey)}">🖨️ Print</button>
-        `;
-        
-        // The click delegation in main.js will handle the data-actions.
-        // We just need to ensure the alert-box itself is removed.
-        div.addEventListener('click', (e) => {
-            if (!e.target.closest('.alert-print-btn')) {
-                div.remove();
-            }
-        });
-    }
-
-    container.appendChild(div);
-    setTimeout(() => { if (div.parentElement) div.remove(); }, 10000); 
+// Only the active outlet's realtime listener owns foreground order alerts.
+export function freshPlacedOrder(order, since, now = Date.now()) {
+    if (order.status !== 'Placed' || order.training === true || order.source === 'TRAINING') return false;
+    const created = Number(order.createdAt) || Date.parse(order.createdAt);
+    return created > since - 5000 && now - created < 120000 && created <= now + 5000;
 }
 
+const inbox = new Map();
+let timer;
+export function dismissOrderCard(key) {
+    const first = inbox.keys().next().value;
+    if (key == null) inbox.clear();
+    else inbox.delete(key);
+    if (key == null || key === first) renderNextOrder();
+    else updateQueue();
+}
+
+function updateQueue() {
+    const count = document.querySelector('#fh-order-card small');
+    if (count) count.textContent = inbox.size > 1 ? '+' + (inbox.size - 1) + ' more' : '';
+}
+
+export function showOrderCard(order, key) {
+    inbox.set(key, order);
+    if (inbox.size === 1) renderNextOrder();
+    else updateQueue();
+}
+
+function renderNextOrder() {
+    clearTimeout(timer);
+    document.getElementById('fh-order-card')?.remove();
+    for (const [key, order] of inbox) {
+        if (freshPlacedOrder(order, 0)) break;
+        inbox.delete(key);
+    }
+    if (!inbox.size) return;
+    const [key, order] = inbox.entries().next().value;
+    const list = Object.values(order.cart || order.items || {}).filter(Boolean);
+    const qty = item => Number(item.qty || item.quantity) || 1;
+    const units = list.reduce((sum, item) => sum + qty(item), 0);
+    const summary = list.slice(0, 2).map(item => qty(item) + ' × ' + (item.name || item.item || 'Item')).join(' · ');
+    const mode = order.tableNo ? 'Table ' + order.tableNo : order.type || 'Order';
+    const price = Number(order.total || 0).toLocaleString('en-IN', {style:'currency', currency:'INR'});
+    const card = document.createElement('aside');
+    card.id = 'fh-order-card';
+    card.setAttribute('aria-label', 'Incoming orders');
+    card.innerHTML = `
+        <style>
+        #fh-order-card{position:fixed;right:14px;top:max(72px,env(safe-area-inset-top));z-index:9990;
+          box-sizing:border-box;width:min(350px,calc(100vw - 28px));max-height:calc(100dvh - 90px);overflow:auto;
+          border:1px solid #e7ddd6;border-top:4px solid #e6530b;border-radius:16px;padding:12px 16px 16px;
+          background:white;color:#192334;box-shadow:0 10px 36px #18203029;font:500 14px/1.45 system-ui;text-align:left}
+        #fh-order-card .row-fh{display:flex;align-items:center;gap:10px;margin:0}
+        #fh-order-card span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+        #fh-order-card strong{font-size:18px;font-variant-numeric:tabular-nums}
+        #fh-order-card b{color:#ac3906;background:#fff0e5;padding:4px 9px;border-radius:8px;font-size:12px}
+        #fh-order-card .info-fh{color:#536174;font-size:13px;margin:4px 0 14px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+        #fh-order-card button{border:1px solid #d9dfe6;border-radius:10px;background:white;color:#243349;min-height:42px;padding:0 14px;font:600 14px system-ui;cursor:pointer}
+        #fh-order-card button:hover{filter:brightness(.94)}
+        #fh-order-card button:first-of-type[data-action]{background:#be4107;border-color:#be4107;color:white;flex:1}
+        #fh-order-card button[aria-label]{margin-left:auto;border:0;font-size:22px;padding:0 10px;min-height:36px}
+        @media(max-width:600px){#fh-order-card{top:auto;bottom:max(14px,env(safe-area-inset-bottom))}}
+        </style>
+        <div role="status" aria-atomic="true">
+          <div class="row-fh"><b>New order</b><small></small><button type="button" aria-label="Dismiss notification">×</button></div>
+          <div class="row-fh"><span>#${escapeHtml(formatOrderId(order.orderId || key))}</span><strong>${price}</strong></div>
+          <div class="row-fh"><span>${escapeHtml(mode)} · ${escapeHtml(order.customerName || 'Walk-in guest')}</span></div>
+          <div class="info-fh">${units ? units + (units === 1 ? ' item' : ' items') + ' · ' : ''}${escapeHtml(summary || order.item || 'See order details')}${list.length > 2 ? ' …' : ''}</div>
+        </div>
+        <div class="row-fh">
+          <button type="button" data-action="openOrderDrawer">View order</button>
+          <button type="button" data-action="printReceiptById">Print</button>
+        </div>`;
+    card.querySelectorAll('[data-action]').forEach(button => { button.dataset.id = key; });
+    const pause = () => clearTimeout(timer);
+    const resume = () => {
+        pause();
+        if (!card.matches(':hover, :focus-within')) timer = setTimeout(() => dismissOrderCard(key), 12000);
+    };
+    card.onmouseenter = card.onfocusin = pause;
+    card.onmouseleave = resume;
+    card.onfocusout = () => queueMicrotask(() => { if (card.isConnected) resume(); });
+    card.onclick = event => {
+        // Let the document's delegated View and Print handlers run first.
+        if (event.target.closest('button')) setTimeout(() => dismissOrderCard(key), 0);
+    };
+    document.body.appendChild(card);
+    updateQueue();
+    resume();
+}
 /**
  * ADD NOTIFICATION
  * Adds a notification to the in-app notification list and triggers sound/OS alerts.
@@ -79,7 +117,7 @@ export function addNotification(title, sub, type = 'info', outlet = null, orderK
     if (type === 'new' || type === 'delivered') {
         playNotificationSound();
         // Map in-app type vocabulary (new/delivered) to the SW's color keys
-        showNativeNotification(title, sub, orderKey, { type: type === 'new' ? 'new_order' : 'delivered' });
+        if (type !== 'new' || document.hidden) showNativeNotification(title, sub, orderKey, { type: type === 'new' ? 'new_order' : 'delivered' });
     }
 }
 
@@ -151,7 +189,7 @@ export function updateNotificationSettingsUI() {
 
 export function testNotification() {
     playNotificationSound();
-    if (Notification.permission !== "granted") {
+    if (!('Notification' in window) || Notification.permission !== "granted") {
         requestNotificationPermission();
     } else {
         showNativeNotification("Test Alert Successful", "New orders will appear exactly like this!");

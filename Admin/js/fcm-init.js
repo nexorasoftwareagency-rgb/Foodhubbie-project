@@ -71,6 +71,8 @@ function initFCM() {
 
   onMessage(msg, (payload) => {
     const data = payload.data || {};
+    // Active outlet listener handles these after checking time and status.
+    if (data.type === 'new_order') return;
     const title = data.title || payload.notification?.title || 'New Alert';
     const body = data.body || payload.notification?.body || '';
     showToast(`${title}: ${body}`, 'info');
