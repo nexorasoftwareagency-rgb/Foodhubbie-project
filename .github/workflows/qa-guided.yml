@@ -1,0 +1,23 @@
+name: Verify training outlet
+on:
+  push:
+    branches: [guided-outlet-live-qa]
+permissions:
+  contents: read
+concurrency: foodhubbie-guide-outlet
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix bot --ignore-scripts --no-audit --no-fund
+      - name: Verify isolated training data
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node tools/qa-guided.cjs
