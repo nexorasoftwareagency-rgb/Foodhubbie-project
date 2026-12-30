@@ -72,7 +72,7 @@ const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     let pth = decodeURIComponent(url.pathname);
     if (pth === '/page') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
-    if (pth === '/Admin/shared/loyalty-math.js') pth = '/shared/loyalty-math.js'; // Admin build copies shared/ into dist/shared
+    if (['/Admin/shared/loyalty-math.js', '/Admin/shared/plan-access.js'].includes(pth)) pth = pth.replace('/Admin/shared/', '/shared/'); // Admin build copies shared/ into dist/shared
     if (OVERRIDE[pth]) { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(OVERRIDE[pth]); }
     const p = path.join(root, pth);
     if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
