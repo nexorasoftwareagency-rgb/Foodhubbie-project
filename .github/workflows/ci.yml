@@ -415,6 +415,10 @@ jobs:
           npm ci --prefix FIREBASE_SERVER_MIGRATION/functions
           npm run build --prefix FIREBASE_SERVER_MIGRATION/functions
           node --test tests/plan-usage-phase2.check.cjs
+          index=FIREBASE_SERVER_MIGRATION/functions/src/index.ts
+          cp "$index" "$RUNNER_TEMP/trial-functions-index.ts"
+          trap 'cp "$RUNNER_TEMP/trial-functions-index.ts" "$index"' EXIT
+          node FIREBASE_SERVER_MIGRATION/functions/scripts/omit-pilot-exports.cjs "$index"
           npx -y firebase-tools deploy --only functions:tenantOnboarding,functions:onboardingWatcher,functions:supremePlanControl,functions:tableLoyalty,functions:onOrderBillingChange,functions:onWalletLedgerChange,functions:onWalletGateTouched,functions:walletGateReconcile --project ${{ env.FIREBASE_PROJECT }} --non-interactive
 
       # The rules step above already proves the service-account credential works
