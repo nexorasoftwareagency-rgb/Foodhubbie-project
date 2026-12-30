@@ -160,19 +160,20 @@ function locate(){
     const step=flow.steps[index];
     const el=[...document.querySelectorAll(step.selector)].find(visible);
     const hint=$('fhDirection');
+    const announce=message=>{if(hint.textContent!==message)hint.textContent=message;};
     if(!el){
         clear();initial=true;
         const gate=flow.tab==='staff-management' && visible($('smGate'));
-        hint.textContent=gate?'Complete the staff access check or ask an administrator to enable it.':
-          Date.now()-started<1100?'Looking for this control…':'Control unavailable. Open the required form or page, check your access, or skip this step.';
+        announce(gate?'Complete the staff access check or ask an administrator to enable it.':
+          Date.now()-started<1100?'Looking for this control…':'Control unavailable. Open the required form or page, check your access, or skip this step.');
         return;
     }
     if(el!==target){
         clear();target=el;el.classList.add('fh-spot');
         if(initial){initial=false;el.scrollIntoView({block:'center',inline:'nearest'});}
     }
-    hint.textContent=el.matches(':disabled')?'This control is disabled. Complete its prerequisites first.':
-        step.click?'Click the highlighted control to continue.':'Review the highlight, then continue when ready.';
+    announce(el.matches(':disabled')?'This control is disabled. Complete its prerequisites first.':
+        step.click?'Click the highlighted control to continue.':'Review the highlight, then continue when ready.');
     position();
 }
 function position(){
