@@ -358,15 +358,6 @@ export async function loadStoreSettings() {
         state.features.staffManagement = featSnap.val()?.staffManagement === true;
         setChecked('featureStaffManagement', state.features.staffManagement);
         applyStaffManagementFeatureUI();
-        // Gate the sub-tab on the flag (same pattern as the Expenses nav gate)
-        const smTab = document.querySelector('.settings-subtab[data-subtab="staff-management"]');
-        if (smTab) {
-            smTab.style.display = state.features.staffManagement ? '' : 'none';
-            if (!state.features.staffManagement && smTab.classList.contains('active')) {
-                document.querySelector('.settings-subtab[data-subtab="general"]')?.click();
-            }
-        }
-
         // 2a-4. Loyalty feature flag
         state.features.loyalty = featSnap.val()?.loyalty === true;
         setChecked('featureLoyalty', state.features.loyalty);
@@ -847,13 +838,6 @@ document.addEventListener('click', async (e) => {
             el.style.display = el.dataset.settingsSection === tab ? '' : 'none';
         });
         renderOrderingPlanNotice(tab);
-        // Lazy-load Staff Management module when tab is shown
-        if (tab === 'staff-management') {
-            import('../features/staff-management.js').then(m => {
-                m.loadStaffList().then(() => m.renderStaffTable());
-                m.renderRolesList();
-            }).catch(e => console.error('[Settings] Staff Management load failed:', e));
-        }
         // Lazy-load Security Audit module when tab is shown
         if (tab === 'security-audit') {
             import('../features/security-audit.js').then(m => {

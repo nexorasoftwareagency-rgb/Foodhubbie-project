@@ -1,3 +1,4 @@
+import { kitchenQueue } from '../kitchen-queue.js';
 /**
  * FoodHubbie ERP | TABLE MANAGEMENT MODULE  (Admin/js/features/tables.js)
  * ============================================================================
@@ -178,12 +179,22 @@ function _ordersForGroup(sessionId, groupId) {
  * work just like a table order. Matches the #badge-live count exactly
  * (Placed / Confirmed / Ready); terminal statuses never reach the kitchen.
  */
-function _kitchenOrders() {
-    const ACTIVE = new Set(['Placed', 'Confirmed', 'Ready']);
-    return Object.entries(_orders)
-        .map(([id, o]) => ({ id, ...o }))
-        .filter(o => ACTIVE.has(o.status))
-        .sort((a, b) => _ms(b.createdAt) - _ms(a.createdAt));
+function _kitchenQueue() { return kitchenQueue(_orders, _tables, _sessions); }
+function _kitchenOrders() { return _kitchenQueue().active; }
+
+function renderKitchenReview(review) {
+    document.querySelectorAll('.kds-review').forEach(box => {
+        box.hidden = !review.length;
+        box.querySelector('summary').textContent = 'Earlier tickets to review (' + review.length + ')';
+        box.querySelector('.kds-review-list').innerHTML = review.map(order => {
+            const when = order.createdAt ? new Date(order.createdAt).toLocaleString('en-IN', {
+                day:'numeric', month:'short', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Kolkata'
+            }) : 'Time unavailable';
+            const label = '#' + escapeHtml(formatOrderId(order.orderId || order.id)) + ' · ' + escapeHtml(order.status) + ' · ' + escapeHtml(when);
+            return canAccessTab('orders') ? '<button type="button" data-action="openOrderDrawer" data-id="' +
+                escapeHtml(order.id) + '">' + label + ' →</button>' : '<span>' + label + '</span>';
+        }).join('');
+    });
 }
 
 const _customerSyncedOrderIds = new Set();
@@ -539,7 +550,12 @@ function _renderKDS() {
     // Get all active kitchen orders, newest first (newest at the top of the
     // column). `_kitchenOrders` covers every channel (Dine-in + WhatsApp /
     // webview / delivery), so there is no Online-first sort to apply here.
-    const allOrders = _kitchenOrders();
+    const { active: allOrders, review } = _kitchenQueue();
+    renderKitchenReview(review);
+    for (const badge of document.querySelectorAll('#badge-live, #badge-live-mobile')) {
+        badge.textContent = String(allOrders.length);
+        badge.classList.toggle('hidden', !allOrders.length);
+    }
 
     const groups = { New: [], Confirmed: [], Ready: [] };
     allOrders.forEach(o => {
@@ -634,7 +650,14 @@ async function _policeExpiredSessions() {
     }
 }
 
+let lastKitchenMinute = 0;
 function _tickKDS() {
+    const minute = Math.floor(Date.now() / 60000);
+    if (minute !== lastKitchenMinute && ['live','tables'].includes(state.currentActiveTab)) {
+        lastKitchenMinute = minute;
+        _renderKDS();
+        _renderLiveOrdersList();
+    }
     document.querySelectorAll('.kitchen-elapsed').forEach(el => {
         const created = Number(el.getAttribute('data-created-at')) || Date.now();
         el.textContent = _elapsedLabel(created);
@@ -2343,7 +2366,7 @@ async function _advanceOrder(orderId, nextStatus) {
             }
             orderData = o;
             tableId = o.tableId;
-            return { ...o, status: nextStatus, updatedAt: Date.now() };
+            return { ...o, status: nextStatus, statusUpdatedAt: Date.now(), updatedAt: Date.now() };
         });
         if (!orderData) {
             const o = _orders[orderId];
@@ -2352,7 +2375,7 @@ async function _advanceOrder(orderId, nextStatus) {
             return;
         }
         if (_orders[orderId]) {
-            _orders[orderId] = { ..._orders[orderId], status: nextStatus, updatedAt: Date.now() };
+            _orders[orderId] = { ..._orders[orderId], status: nextStatus, statusUpdatedAt: Date.now(), updatedAt: Date.now() };
         }
         _renderAll();
 
@@ -3289,6 +3312,7 @@ export function loadTableManagement() {
 }
 
 window.__tables = {
+    kitchenCount: orders => kitchenQueue(orders, _tables, _sessions).active.length,
     openEditor: _openTableEditor,
     delete: _deleteTable, openDrawer: _openTableDrawer, closeDrawer: _closeTableDrawer,
     openQr: _openQrModal, bulkPrint: _bulkQrPrint, exportCsv: _exportTablesCsv,

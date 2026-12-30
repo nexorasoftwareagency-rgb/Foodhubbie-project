@@ -1196,9 +1196,9 @@ function createDemoSeedCore({ now, money, fixtures: fx, live }) {
     // Keep in sync with TAB_DEFS in Admin/js/ui.js — a saved roles copy missing a
     // tab hides that nav item for the role (drifted once: 'app-notifications').
     const ALL_TABS = ['dashboard', 'orders', 'live', 'walkin', 'tables', 'promotions', 'discounts',
-        'menu', 'categories', 'combos', 'menu-browser', 'inventory', 'riders', 'customers', 'loyalty',
-        'chat', 'reports', 'riderAnalytics', 'feedback', 'liveTracker', 'payments', 'expenses',
-        'notifications', 'app-notifications', 'costs', 'settings'];
+        'menu', 'categories', 'combos', 'inventory', 'staff-management', 'riders', 'loyalty', 'chat', 'reports',
+        'riderAnalytics', 'feedback', 'liveTracker', 'payments', 'expenses', 'notifications',
+        'customer-app', 'customers', 'costs', 'settings'];
 
     function buildSettings({ rnd, fx }) {
         const store = {

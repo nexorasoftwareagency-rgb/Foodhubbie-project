@@ -117,6 +117,30 @@ const cases = [
   ['client forges a redemption record', () => call('PUT', `${CUST}/rewards/forged`, null, { rewardId: 'free_fries', label: 'Free Fries', cost: 0, code: 'LOYAL0000', status: 'active', redeemedAt: 1, outlet: 'pizza' }), 'deny'],
   ['client reads its own redemptions', () => call('GET', `${CUST}/rewards`, ANON1), 200],
   // ── phone privacy: customer data is readable only by registered devices ──
+  ...['staff','attendance','leave','shifts','payrollRuns','audit/staffChanges'].flatMap(path =>
+    ['STAFFADMIN','LOYMGR','LOYOWNER','CASH','FLOOR','CUSTOM','OTHERMGR','OFFMGR'].map(uid =>
+      ['staff: '+uid+' reads '+path, () => call('GET', OUT+'/'+path, jwt(uid)),
+        ['STAFFADMIN','LOYMGR','LOYOWNER'].includes(uid) ? 200 : 'deny'])),
+  ['staff: no parent read', () => call('GET','/businesses/b1',jwt('CASH')), 'deny'],
+  ['staff: no outlet read', () => call('GET',OUT,jwt('FLOOR')), 'deny'],
+  ['staff: manager cannot grant roles', () => call('PUT',OUT+'/settings/roles/lead',jwt('LOYMGR'),{name:'Lead',level:1,tabs:['staff-management']}),'deny'],
+  ['staff: admin creates custom role', () => call('PUT',OUT+'/settings/roles/lead',jwt('STAFFADMIN'),{name:'Lead',level:0,tabs:['live']}),200],
+  ['staff: manager records shift', () => call('PUT',OUT+'/shifts/2026-W52',jwt('LOYMGR'),{CASH:[{day:2,startMinute:60,endMinute:120}]}),200],
+  ['staff: custom role cannot delete', () => call('DELETE',OUT+'/shifts/2026-W52',jwt('CUSTOM')),'deny'],
+  ['staff: cashier cannot alter attendance', () => call('PUT',OUT+'/attendance/2026-12-29/CASH',jwt('CASH'),{inAt:'2026-12-29T11:00:00Z'}),'deny'],
+  ['staff: manager can clock in', () => call('PUT',OUT+'/attendance/2026-12-29/CASH',jwt('LOYMGR'),{inAt:'2026-12-29T11:00:00Z'}),200],
+  ['staff: manager closes payroll', () => call('PUT',OUT+'/payrollRuns/run1',jwt('LOYMGR'),{periodStart:'2026-12-01',periodEnd:'2026-12-31',lines:[{netPay:10}],closedAt:'2026-12-31'}),200],
+  ['staff: payroll cannot be erased', () => call('DELETE',OUT+'/payrollRuns/run1',jwt('STAFFADMIN')),'deny'],
+  ['staff: manager provisions login, staff and email index together', () => call('PATCH','/',jwt('LOYMGR'),{
+    'admins/junior': {role:'cashier',outlet:'pizza',businessId:'b1',email:'junior@test.in',name:'Junior'},
+    'businesses/b1/outlets/pizza/staff/junior':{role:'cashier',isActive:true,displayName:'Junior',discountCeilingPct:0,email:'junior@test.in'},
+    'businesses/b1/outlets/pizza/emailIndex/abcd':'junior'
+  }),200],
+  ['notify log: client cannot forge a delivery', () => call('PUT',OUT+'/notifyLog/fake',jwt('STAFFADMIN'),{sent:true}),'deny'],
+  ['staff: manager creates cashier', () => call('PUT',OUT+'/staff/newcash',jwt('LOYMGR'),{role:'cashier',isActive:true,displayName:'Cashier',discountCeilingPct:0,email:'cash@test.in'}),200],
+  ['staff: manager cannot promote to admin', () => call('PUT',OUT+'/staff/newcash/role',jwt('LOYMGR'),'admin'),'deny'],
+  ['staff: cannot access employee pay', () => call('GET',OUT+'/staff/newcash/rate',jwt('FLOOR')),'deny'],
+  ['staff: manager cannot create privileged login', () => call('PUT','/admins/promote',jwt('LOYMGR'),{email:'test@example.org',businessId:'b1',outlet:'pizza',role:'Admin'}),'deny'],
   ['loyalty: owner edits program', () => call('PUT', OUT + '/loyalty/config/expiryDays', jwt('LOYOWNER'), 45), 200],
   ['loyalty: manager cannot edit program', () => call('PUT', OUT + '/loyalty/config/expiryDays', jwt('LOYMGR'), 12), 'deny'],
   ['loyalty: manager cannot adjust points', () => call('PUT', CUST + '/loyalty/pointsAdjustment', jwt('LOYMGR'), 4), 'deny'],
@@ -156,6 +180,12 @@ const cases = [
 
 await seed({
   admins: { ADMIN1: { email: 'a@b.c', outlet: 'pizza' },
+    STAFFADMIN: { outlet:'pizza', role:'Admin', businessId:'b1' },
+    CASH: { outlet:'pizza', role:'cashier', businessId:'b1' },
+    FLOOR: { outlet:'pizza', role:'waiter', businessId:'b1' },
+    CUSTOM: { outlet:'pizza', role:'lead', businessId:'b1' },
+    OTHERMGR: { outlet:'cake', role:'manager', businessId:'b1' },
+    OFFMGR: { outlet:'pizza', role:'manager', businessId:'b1' },
     LOYOWNER: { outlet: 'pizza', role:'Owner', businessId:'b1' },
     LOYMGR: { outlet:'pizza', role:'Manager', businessId:'b1' } },
   riderIndex: { RIDER1: { bid: 'b1', outlet: 'pizza' } },
@@ -164,6 +194,7 @@ await seed({
     b1: {
       outlets: {
         pizza: {
+          staff: { OFFMGR:{ role:'manager', isActive:false }, CASH:{ role:'cashier', isActive:true } },
           orders: {
             'SEED-APP-PLACED': appOrder({ orderId: 'SEED-APP-PLACED' }),
             'SEED-APP-PLACED2': appOrder({ orderId: 'SEED-APP-PLACED2' }),
