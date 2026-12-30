@@ -1136,21 +1136,22 @@ async function renderAttendanceToday() {
             const uid = btn.dataset.uid, dir = btn.dataset.att;
             const path = Outlet.ref(`attendance/${today}/${uid}`);
             try {
-                if (dir === 'in') {
-                    await set(path, { inAt: new Date().toISOString(), outAt: null, minutes: null });
-                    showToast(`${staffName(uid)} clocked in`, 'success');
-                } else {
-                    const snap = await get(path);
-                    const a = snap.val() || {};
-                    if (!a.inAt) return showToast('No clock-in recorded for today', 'error');
-                    const outAt = new Date().toISOString();
-                    const minutes = Math.max(0, Math.round((new Date(outAt) - new Date(a.inAt)) / 60000));
-                    await update(path, { outAt, minutes });
-                    showToast(`${staffName(uid)} clocked out — ${fmtHrs(minutes)}`, 'success');
-                }
+                btn.disabled = true;
+                const now = new Date().toISOString();
+                const seed = (await get(path)).val();
+                requireStaffAccess();
+                const result = await runTransaction(path, current => {
+                    const a = current || seed;
+                    if (dir === 'in') return a?.inAt ? undefined : { inAt: now };
+                    if (!a?.inAt || a.outAt) return;
+                    return { ...a, outAt: now, minutes: Math.max(0, Math.round((Date.parse(now) - Date.parse(a.inAt)) / 60000)) };
+                });
+                if (!canViewStaffManagement()) return;
+                showToast(result.committed ? `${staffName(uid)} clocked ${dir}` : 'Attendance already changed. Refreshed.', result.committed ? 'success' : 'warning');
                 renderAttendanceToday();
                 loadAttendanceHistory();
             } catch (e) {
+                btn.disabled = false;
                 showToast(e.message || 'Attendance write failed', 'error');
             }
         };

@@ -732,7 +732,8 @@ function updateLiveBadge() {
     const liveBadgeMobile = document.getElementById('badge-live-mobile');
     if (!liveBadge && !liveBadgeMobile) return;
     // KDS-visible only: kitchen-active orders across all channels.
-    const count = kitchenQueue(Object.fromEntries(state.ordersMap)).active.length;
+    const tickets = Object.fromEntries(state.ordersMap);
+    const count = window.__tables?.kitchenCount?.(tickets) ?? kitchenQueue(tickets).active.length;
     [liveBadge, liveBadgeMobile].forEach(el => {
         if (!el) return;
         el.innerText = count;

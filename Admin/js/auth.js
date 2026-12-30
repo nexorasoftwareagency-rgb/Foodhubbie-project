@@ -13,6 +13,7 @@ const ADMIN_CONFIG = {
     SUPER_ADMIN_EMAIL: "roshanisudha@gmail.com"
 };
 
+let _staffGuards = [];
 let _disabledUnsub = null;
 
 function cleanupSession() {
@@ -112,6 +113,8 @@ export function initAuth() {
     }
 
     onAuthStateChanged(auth, async (user) => {
+        _staffGuards.splice(0).forEach(stop => stop());
+        window.dispatchEvent(new Event('fh-staff-exit'));
         // Auth boundary: shift uid always tracks the current login (shared tills)
         if (user) sessionStorage.setItem('counterStaffUid', user.uid);
         else clearCounterStaffSession();
@@ -140,7 +143,7 @@ export function initAuth() {
 
         console.log("[Auth] State Change:", user.email, "Verified:", user.emailVerified);
         
-        let adminData = null;
+        let adminData = null, initialLogin = null;
         let adminNodeExists = false;
         try {
             // Ensure global paths are used for system-wide nodes
@@ -156,6 +159,7 @@ export function initAuth() {
             }
             
             adminData = adminSnap.val();
+            initialLogin = adminData && { ...adminData };
             
             // --- Tiered Access Logic Injection ---
             const email = user.email.toLowerCase();
@@ -399,6 +403,28 @@ export function initAuth() {
         // uid must survive onto state.adminData — staff creation (createdBy),
         // logStaffChange (actorUid) and self-guards all read it.
         adminData.uid = adminData.uid || user.uid;
+        if (!adminData.isSuper && !adminData.isSupreme && adminData.outlet) {
+            const oid = adminData.outlet, bid = adminData.businessId || BUSINESS_BY_OUTLET[oid];
+            const revoke = () => {
+                if (auth.currentUser?.uid !== user.uid) return;
+                window.dispatchEvent(new Event('fh-staff-exit'));
+                showAccessDenied('Staff access changed', 'Sign in again or contact your administrator.');
+                signOut(auth);
+            };
+            if (bid) {
+                const activeRef = ref(db, `businesses/${bid}/outlets/${oid}/staff/${user.uid}/isActive`);
+                if ((await get(activeRef)).val() === false) return revoke();
+                _staffGuards.push(onValue(activeRef, snap => { if (snap.val() === false) revoke(); }));
+            }
+            if (initialLogin?.role) {
+                const initial = initialLogin;
+                _staffGuards.push(onValue(ref(db, `admins/${user.uid}`), snap => {
+                    const record = snap.val();
+                    if (!record || record.role !== initial.role || record.outlet !== initial.outlet ||
+                        record.businessId !== initial.businessId || record.disabled || record.isActive === false) revoke();
+                }));
+            }
+        }
         state.adminData = adminData;
         if (adminData.businessId) window.currentBusinessId = adminData.businessId;
         sessionStorage.setItem('adminIsLoggedIn', 'true');

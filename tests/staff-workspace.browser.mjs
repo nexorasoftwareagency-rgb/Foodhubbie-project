@@ -52,7 +52,7 @@ try {
  await fill('#staffName','Asha K');
  await click('#staffSubmitBtn');
  await p.waitForFunction(()=>records.staff.junior.displayName==='Asha K');
- await tab('roles');await click('#btnAddRole');await fill('#roleName','Helper');await click('#roleSaveBtn');
+ await tab('roles');await click('#btnAddRole');await fill('#roleName','Helper');await click('#roleSelectAllTabs');await click('#roleSaveBtn');
  await p.waitForFunction(()=>Object.values(records.settings.roles||{}).some(x=>x.name==='Helper'));
  await tab('attendance');await click('[data-att=in]');await click('[data-att=out]');
  await tab('shifts');await fill('[data-shift-field=start]','09:00');await fill('[data-shift-field=end]','17:00');await click('#btnShiftSave');

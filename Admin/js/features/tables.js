@@ -3307,6 +3307,7 @@ export function loadTableManagement() {
 }
 
 window.__tables = {
+    kitchenCount: orders => kitchenQueue(orders, _tables, _sessions).active.length,
     openEditor: _openTableEditor,
     delete: _deleteTable, openDrawer: _openTableDrawer, closeDrawer: _closeTableDrawer,
     openQr: _openQrModal, bulkPrint: _bulkQrPrint, exportCsv: _exportTablesCsv,
