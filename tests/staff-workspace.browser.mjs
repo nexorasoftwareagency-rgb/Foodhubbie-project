@@ -13,7 +13,7 @@ const files={
  '/shared/payroll-math.js':read('shared/payroll-math.js'),
  '/js/state.js':"export const state=window.state={currentActiveTab:'staff-management',adminData:{role:'Admin',uid:'boss'},features:{}};",
  '/js/ui.js':"import {state} from './state.js';export const loadLucide=async()=>null;"+ui.slice(ui.indexOf('export const TAB_DEFS'),ui.indexOf('export const canEditTab')),
- '/js/utils.js':`export const logAudit=()=>{},showToast=msg=>console.log('Toast',msg),showConfirm=async()=>true,hashPin=String,hashEmail=()=>'hash',escapeHtml=String,showPinModal=()=>{},capitalize=String,formatRelativeTime=String,logStaffChange=()=>{},showPinPrompt=()=>{};`,
+ '/js/utils.js':`export const logAudit=()=>{},showToast=msg=>console.log('Toast',msg),showConfirm=async()=>true,hashPin=()=>'pin-test',hashEmail=()=>'hash',escapeHtml=String,showPinModal=()=>{},capitalize=String,formatRelativeTime=String,logStaffChange=()=>{},showPinPrompt=()=>{};`,
  '/js/firebase.js':`
  const data=window.records={}, listeners=new Map(), clean=p=>p.replace(/^businesses\\/b\\/outlets\\/o\\//,'');
  const snap=p=>{const value=structuredClone(clean(p).split('/').reduce((a,k)=>a?.[k],data)??null);
@@ -25,7 +25,7 @@ const files={
  push=(p,v)=>set(p+'/request',v),remove=p=>set(p,null),
  onValue=(p,fn)=>{listeners.set(p,fn);fn(snap(p));return ()=>listeners.delete(p)},
  query=String,orderByChild=String,equalTo=String,runTransaction=async(p,fn)=>{const v=fn(snap(p).val());if(v!==undefined)await set(p,v);return {committed:v!==undefined,snapshot:snap(p)}},
- auth={currentUser:{uid:'boss'}},signOut=()=>{},createUserWithEmailAndPassword=async()=>({user:{uid:'junior'}}),sendPasswordResetEmail=async()=>{},getSecondaryAuth=()=>({});
+ auth={currentUser:{uid:'boss'}},signOut=()=>{},createUserWithEmailAndPassword=async()=>({user:{uid:'junior'}}),sendPasswordResetEmail=async()=>{window.mails=(window.mails||0)+1},getSecondaryAuth=()=>({});
  `
 };
 const browser=await chromium.launch({args:['--no-sandbox']});
@@ -52,16 +52,30 @@ try {
  await fill('#staffName','Asha K');
  await click('#staffSubmitBtn');
  await p.waitForFunction(()=>records.staff.junior.displayName==='Asha K');
+ await click('.btn-reset-pin');await p.waitForFunction(()=>records.staff.junior.counterPinHash==='pin-test');
+ await click('.btn-send-password-reset');await p.waitForFunction(()=>window.mails===2);
+ await click('.btn-disable-staff');await p.waitForFunction(()=>records.staff.junior.isActive===false);
+ await click('.btn-enable-staff');await p.waitForFunction(()=>records.staff.junior.isActive===true);
  await tab('roles');await click('#btnAddRole');await fill('#roleName','Helper');await click('#roleSelectAllTabs');await click('#roleSaveBtn');
  await p.waitForFunction(()=>Object.values(records.settings.roles||{}).some(x=>x.name==='Helper'));
  await tab('attendance');await click('[data-att=in]');await click('[data-att=out]');
  await tab('shifts');await fill('[data-shift-field=start]','09:00');await fill('[data-shift-field=end]','17:00');await click('#btnShiftSave');
  await p.waitForFunction(()=>!!records.shifts);
+ await click('[data-shift-add]');
+ await p.locator('[data-shift-field=start]').nth(1).fill('15:00');
+ await p.locator('[data-shift-field=end]').nth(1).fill('18:00');
+ await click('#btnShiftSave');
+ assert.equal(await p.evaluate(()=>Object.values(records.shifts)[0].junior.length),1);
  await tab('leave');await click('#btnLeaveAdd');
  const today=new Date().toISOString().slice(0,10);
- await fill('#leaveFrom',today);await fill('#leaveTo',today);await click('#btnLeaveSubmit');await click('[data-leave-approve]');
+ await fill('#leaveFrom',today);await fill('#leaveTo',today);await click('#btnLeaveSubmit');await click('[data-leave-reject]');
+ await p.waitForFunction(()=>records.leave.request.status==='rejected');
+ await click('#btnLeaveAdd');await click('#btnLeaveSubmit');await click('[data-leave-approve]');
  await p.waitForFunction(()=>records.leave.request.status==='approved');
- await tab('payroll');await click('#btnPayPreview');await click('#btnPayClose');
+ await tab('payroll');await click('#btnPayPreview');
+ const [csv]=await Promise.all([p.waitForEvent('download'),click('#btnPayCsv')]);
+ assert.match(read(await csv.path()),/Asha K/);
+ await click('#btnPayClose');
  await p.waitForFunction(()=>!!records.payrollRuns);
  await p.setViewportSize({width:360,height:780});
  for(const role of ['Manager','cashier','custom']){

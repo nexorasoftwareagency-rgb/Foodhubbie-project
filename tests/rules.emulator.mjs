@@ -131,6 +131,11 @@ const cases = [
   ['staff: manager can clock in', () => call('PUT',OUT+'/attendance/2026-12-29/CASH',jwt('LOYMGR'),{inAt:'2026-12-29T11:00:00Z'}),200],
   ['staff: manager closes payroll', () => call('PUT',OUT+'/payrollRuns/run1',jwt('LOYMGR'),{periodStart:'2026-12-01',periodEnd:'2026-12-31',lines:[{netPay:10}],closedAt:'2026-12-31'}),200],
   ['staff: payroll cannot be erased', () => call('DELETE',OUT+'/payrollRuns/run1',jwt('STAFFADMIN')),'deny'],
+  ['staff: manager provisions login, staff and email index together', () => call('PATCH','/',jwt('LOYMGR'),{
+    'admins/junior': {role:'cashier',outlet:'pizza',businessId:'b1',email:'junior@test.in',name:'Junior'},
+    'businesses/b1/outlets/pizza/staff/junior':{role:'cashier',isActive:true,displayName:'Junior',discountCeilingPct:0,email:'junior@test.in'},
+    'businesses/b1/outlets/pizza/emailIndex/abcd':'junior'
+  }),200],
   ['staff: manager creates cashier', () => call('PUT',OUT+'/staff/newcash',jwt('LOYMGR'),{role:'cashier',isActive:true,displayName:'Cashier',discountCeilingPct:0,email:'cash@test.in'}),200],
   ['staff: manager cannot promote to admin', () => call('PUT',OUT+'/staff/newcash/role',jwt('LOYMGR'),'admin'),'deny'],
   ['staff: cannot access employee pay', () => call('GET',OUT+'/staff/newcash/rate',jwt('FLOOR')),'deny'],

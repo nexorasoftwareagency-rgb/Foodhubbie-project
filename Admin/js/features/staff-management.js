@@ -175,7 +175,7 @@ export async function loadStaffList() {
 
 export async function createStaffAccount({ email, displayName, role, initialPassword, payType, rate, ceilingPct = 0 }) {
     requireStaffAccess();
-    console.log('[StaffManagement] Creating staff account:', email, role);
+    
     
     // Validate role against this outlet's role definitions
     if (!getRoles()[role]) {
@@ -268,7 +268,7 @@ export async function createStaffAccount({ email, displayName, role, initialPass
 
 export async function updateStaff(uid, updates) {
     requireStaffAccess();
-    console.log('[StaffManagement] Updating staff:', uid, updates);
+    
     
     const oldSnap = await get(Outlet.staff(uid));
     if (!oldSnap.exists()) throw new Error('Staff not found');
@@ -290,9 +290,9 @@ export async function updateStaff(uid, updates) {
     if (updates.role && !getRoles()[updates.role]) {
         throw new Error('Invalid role');
     }
-    // Cannot assign a role above your own level (peer allowed)
-    if (updates.role && roleLevel(actorRole) < roleLevel(updates.role)) {
-        throw new Error('You cannot assign a role higher than your own');
+    // Cannot assign a role above your own level (peers excluded)
+    if (updates.role && !canEditRole(actorRole, updates.role)) {
+        throw new Error('Choose a role below your own');
     }
     // Only an Owner may assign the Owner role to another staff member.
     if (updates.role === 'owner' && state.adminData?.role?.toLowerCase() !== 'owner') {
@@ -331,6 +331,7 @@ export async function resetCounterPin(uid) {
     
     const oldSnap = await get(Outlet.staff(uid));
     if (!oldSnap.exists()) throw new Error('Staff not found');
+    if (!canEditRole(state.adminData.role, oldSnap.val().role)) throw new Error('Select a junior staff member.');
     const oldHash = oldSnap.val().counterPinHash;
     
     // Generate 4-digit temp PIN (crypto-secure)
@@ -344,7 +345,7 @@ export async function resetCounterPin(uid) {
     const updates = {};
     updates[`staff/${uid}/counterPinHash`] = hash;
     updates[`counterPinIndex/${hash}`] = uid;
-    if (oldHash) {
+    if (oldHash && oldHash !== hash) {
         updates[`counterPinIndex/${oldHash}`] = null;
     }
     await update(ref(db, `businesses/${BUSINESS_ID()}/outlets/${Outlet.current}`), updates);
@@ -367,6 +368,7 @@ export async function disableStaff(uid) {
     const oldSnap = await get(Outlet.staff(uid));
     if (!oldSnap.exists()) throw new Error('Staff not found');
     
+    if (!canEditRole(state.adminData.role, oldSnap.val().role)) throw new Error('Select a junior staff member.');
     await update(Outlet.staff(uid), { isActive: false });
     await logStaffChange('staff_disable', uid, { isActive: true }, { isActive: false }, 'Account disabled by owner');
     
@@ -378,6 +380,8 @@ export async function enableStaff(uid) {
     requireStaffAccess();
     console.log('[StaffManagement] Enabling staff:', uid);
     
+    const target = (await get(Outlet.staff(uid))).val();
+    if (!target || !canEditRole(state.adminData.role, target.role)) throw new Error('Select a junior staff member.');
     await update(Outlet.staff(uid), { isActive: true });
     await logStaffChange('staff_enable', uid, { isActive: false }, { isActive: true }, 'Account re-enabled by owner');
     
@@ -1191,10 +1195,12 @@ function initShiftsPage() {
     if (!weekInput.value) {
         // Default: current ISO week (input type=week value format 'YYYY-Www')
         const now = new Date();
-        const jan4 = new Date(now.getFullYear(), 0, 4);
-        const dow = jan4.getDay() || 7;
-        const week = Math.ceil((((now - jan4) / DAY_MS) + dow) / 7);
-        weekInput.value = `${now.getFullYear()}-W${String(week).padStart(2, '0')}`;
+        // ISO weeks belong to the year containing Thursday, including at New Year.
+        const thursday = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+        thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+        const year = thursday.getUTCFullYear();
+        const week = 1 + Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * DAY_MS));
+        weekInput.value = `${year}-W${String(week).padStart(2, '0')}`;
     }
     weekInput.onchange = loadShiftWeek;
     document.getElementById('btnShiftSave').onclick = saveShiftWeek;
