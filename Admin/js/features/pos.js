@@ -1,3 +1,4 @@
+import { planState } from '../../shared/plan-access.js';
 /**
  * FoodHubbie ERP | POS (WALK-IN) MODULE
  * Handles walk-in sales, menu selection, cart management, and receipt generation.
@@ -26,7 +27,12 @@ let _lastWalkinSearch = ''; // guard: skip re-render when debounced dish-search 
  * Reads the public walletGate flag from the outlet
  */
 async function assertWalletGate() {
-    const { Outlet, get } = await import('../firebase.js');
+    const { Outlet, get, billingRef } = await import('../firebase.js');
+    const access = (await get(billingRef('planAccess'))).val();
+    if (access?.version === 2) {
+        if (!planState(access).pos) { const e = new Error('PLAN_EXPIRED'); e.userMessage = 'FoodHubbie has suspended your POS channel. Contact support.'; throw e; }
+        return null;
+    }
     const snap = await get(Outlet.ref('walletGate'));
     const gate = snap.exists() ? String(snap.val()) : null;
     if (gate === 'closed') {

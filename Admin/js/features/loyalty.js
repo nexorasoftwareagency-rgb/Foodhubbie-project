@@ -1,3 +1,4 @@
+import { planState } from '../../shared/plan-access.js';
 // ============================================================================
 // LOYALTY ADMIN — controller for the Loyalty tab (fetch, save, wire events).
 // All markup and display maths live in ./loyalty-view.js (pure, unit-tested).
@@ -662,7 +663,7 @@ export async function loadLoyalty() {
     try {
         const plan = (await get(billingRef('planAccess'))).val();
         if (load !== _runToken || outlet !== Outlet.current) return;
-        if (plan && (plan.version !== 1 || plan.plan !== 'growth')) {
+        if (plan && (plan.version === 2 ? !planState(plan).growth : plan.version !== 1 || plan.plan !== 'growth')) {
             container.textContent = 'Upgrade your plan to Growth to use Loyalty.';
             return;
         }

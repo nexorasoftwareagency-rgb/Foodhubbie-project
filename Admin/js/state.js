@@ -57,6 +57,8 @@ export const state = {
 
     // Locked outlet — admin can log in but can't use anything until Supreme Admin unlocks
     locked: false,
+    planAccess: null,
+    planCredits: null,
 
     // Continuous notification sound
     unacknowledgedOrders: new Set(),  // Order IDs with sound playing

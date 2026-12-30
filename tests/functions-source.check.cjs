@@ -299,8 +299,8 @@ ok(/createUser\(\{\s*email:\s*adminEmail,\s*password:\s*legacyPassword\b/.test(o
 ok(/adminLogin: \{ email: adminEmail, updatedAt: now \}/.test(onboarding),
     'the new outlet stores the admin EMAIL only (no password on a tenant-readable node)');
 ok(/passwordUpdatedAt: Date\.now\(\)/.test(onboarding), 'update-password stores only email + passwordUpdatedAt');
-ok(/locked: true/.test(onboarding), 'a new outlet starts locked');
-ok(/walletBilling\/\$\{bid\}\/\$\{oid\}`\]: getBillingDefaults\(\)/.test(onboarding),
+ok(/locked: !trialSignup/.test(onboarding), 'legacy outlet starts locked; a trial outlet is unlocked');
+ok(/walletBilling\/\$\{bid\}\/\$\{oid\}`\]: \{ \.\.\.getBillingDefaults\(\)/.test(onboarding),
     'wallet defaults are written to the server-only root (never businesses/{bid}/billing)');
 ok(/outletIndex\/\$\{oid\}`\]: \{ bid, name: outletName, createdAt: now \}/.test(onboarding),
     'the outletIndex pointer is written (admins/riders depend on it)');
@@ -309,7 +309,7 @@ ok(/onboardingSecrets\/\$\{reqKey\}`\)\.set\(null\)/.test(onboarding) && /adminP
 // Anchor on the object literal, not a bare word: the file's header comment also
 // mentions `locked: true` and would make a bare indexOf() compare the prose.
 const tplSpreadAt = onboarding.indexOf('...(tplDefaults || {}),');
-const lockedPropAt = onboarding.indexOf('locked: true,');
+const lockedPropAt = onboarding.indexOf('locked: !trialSignup,');
 ok(tplSpreadAt > 0 && lockedPropAt > tplSpreadAt,
     'template defaults are spread BEFORE identity/security fields',
     `tpl@${tplSpreadAt} locked@${lockedPropAt}`);

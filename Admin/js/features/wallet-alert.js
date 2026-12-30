@@ -44,7 +44,7 @@ export async function loadWalletAlert() {
     el.style.display = 'none';
     // Setup mode: the checklist already explains the wallet step, and a negative balance
     // there means "not unlocked yet", not "you are about to be cut off".
-    if (state.locked) return;
+    if (state.locked || state.planAccess?.version === 2) return;
     // Same audience as the Cost tab; staff without access don't manage money.
     if (!canAccessTab('costs')) return;
     try {

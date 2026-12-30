@@ -41,6 +41,8 @@ document.body.append(panel);
 const names=Object.fromEntries(TAB_DEFS);
 const current=()=>state.currentActiveTab || 'dashboard';
 const allowed=g=>!!auth.currentUser && !!state.adminData && canAccessTab(g.tab) &&
+    (g.key !== 'plans' || state.planAccess?.version === 2) &&
+    (g.key !== 'usage' || state.planAccess?.version !== 2) &&
     (!state.locked || SETUP_TABS.includes(g.tab)) &&
     (g.tab===current() || !['loyalty','expenses'].includes(g.tab) ||
         state.features?.[g.tab==='expenses'?'expense':g.tab]===true);

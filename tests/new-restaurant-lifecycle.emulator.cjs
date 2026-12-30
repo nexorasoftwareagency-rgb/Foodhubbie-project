@@ -47,8 +47,10 @@ const setPublication=(active,updatedBy)=>({bid,oid,active,updatedBy,updatedAt:ts
     if(name==='path')return path;
     if(name==='firebase-functions/v2/https')return {onRequest:(_opts,handler)=>handler};
     if(name==='firebase-functions/v2')return {logger:{warn(){},error(){}}};
+    if(name==='../shared/billing-v2/pilot')return {planUsagePilotEnabled:async()=>false};
     if(name==='../shared/firebase/admin')return {getDB:()=>emuDB,getAuth:()=>emuAuth,serverTimestamp:ts,initializeAdmin:async()=>{}};
     if(name==='../shared/http/tenant')return {HttpError:class extends Error{constructor(status,message){super(message);this.status=status;}}};
+    if(name.endsWith('plan-access.js'))return require(path.join(root,'shared/plan-access.js'));
     if(name.endsWith('billing-defaults.cjs'))return require(path.join(root,'shared/billing-defaults.cjs'));
     throw Error(name);
   }

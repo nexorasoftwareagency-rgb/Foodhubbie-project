@@ -65,7 +65,7 @@ export const SUMMARY_ROOT = 'meta/walletWatch';
 
 /** Only an explicitly armed, non-demo outlet is ever gated. */
 export function isArmed(bid: string, billing: any): boolean {
-  return bid !== DEMO_BID && !!(billing && billing.wallet && billing.wallet.enforce === true);
+  return bid !== DEMO_BID && billing?.planAccess?.version !== 2 && !!(billing && billing.wallet && billing.wallet.enforce === true);
 }
 
 /** Stored value for a computed wallet: '' (open) | 'low' | 'closed'. */

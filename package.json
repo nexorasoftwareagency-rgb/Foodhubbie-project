@@ -66,6 +66,7 @@
     "test:demo-reseed": "node tests/demo-reseed.check.cjs",
     "test:image-convert": "node tests/image-convert-removal.check.cjs",
     "test:onboarding-create": "node tests/onboarding-create.check.cjs",
+    "test:plan-usage": "npm run build --prefix FIREBASE_SERVER_MIGRATION/functions && node --test tests/plan-usage-phase2.check.cjs",
     "test:wallet-gate": "node tests/wallet-gate.check.cjs",
     "test:webhook-inbox": "node tests/webhook-inbox.check.cjs",
     "test:order-status-alert": "node tests/order-status-alert.check.cjs",

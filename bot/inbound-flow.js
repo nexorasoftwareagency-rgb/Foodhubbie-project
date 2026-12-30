@@ -268,13 +268,23 @@ function createInboundFlow(o = {}) {
     }
 
     // ---- wallet gate + webview token --------------------------------------
+    let knownPlanV2 = false;
     async function getWalletGate() {
         try {
+            if (businessId && outlet) {
+                const access = (await db.ref(`walletBilling/${businessId}/${outlet}/planAccess`).once('value')).val();
+                if (access?.version === 2) {
+                    knownPlanV2 = true;
+                    const credit = (await db.ref(`walletBilling/${businessId}/${outlet}/planCredits/whatsappPaise`).once('value')).val();
+                    if (access.whatsappActive !== true || access.whatsappFunded !== true || !(credit > 0) || access.stoppedChannels?.whatsapp === true) return 'closed';
+                    return null;
+                }
+            }
             const snap = await db.ref(at('walletGate')).once('value');
             return String(snap.val() || '').trim().toLowerCase() || null;
         } catch (e) {
             log('[WALLET] gate read failed', e.message);
-            return null; // fail open — a DB hiccup must never take ordering down
+            return knownPlanV2 ? 'closed' : null; // legacy remains fail-open; v2 paid WhatsApp is fail-closed
         }
     }
 
@@ -288,11 +298,14 @@ function createInboundFlow(o = {}) {
         // crypto, not Math.random(): this token is the customer's identity in the
         // webview (it pre-fills their phone), so it must not be guessable.
         const token = crypto.randomBytes(12).toString('hex');
-        await db.ref(at(`webviewTokens/${token}`)).set({
-            phone: p10,
-            createdAt: new Date(now()).toISOString(),
-            used: false,
-        });
+        const issuedAt = now();
+        const path = at(`webviewTokens/${token}`);
+        const publicToken = { phone: p10, createdAt: new Date(issuedAt).toISOString(), used: false };
+        // Same trusted provenance as the socket writer. Never rely on a
+        // client-supplied source hint or the public webview token alone.
+        if (path.startsWith(`businesses/${businessId}/outlets/${outlet}/`) && typeof db.ref().update === 'function') {
+            await db.ref().update({ [path]: publicToken, [`billingWhatsAppIntents/${businessId}/${outlet}/${token}`]: { phone: p10, issuedAt } });
+        } else await db.ref(path).set(publicToken);
         session.webviewToken = token;
         session.webviewTokenAt = now();
         return token;
@@ -608,6 +621,7 @@ if (require.main === module) {
                     async once() { return snapOf(data.get(p)); },
                     async set(v) { setLocal(p, v); },
                     async update(v) {
+                        if (!p) { for (const [key,val] of Object.entries(v || {})) setLocal(key,val); return; }
                         const cur = data.get(p);
                         const base = (cur && typeof cur === 'object' && !Array.isArray(cur)) ? { ...cur } : {};
                         for (const [k, val] of Object.entries(v || {})) base[k] = val;
@@ -661,6 +675,7 @@ if (require.main === module) {
         assert.strictEqual(btn.opts.title, 'Order Now');
         const token = btn.opts.url.split('token=')[1];
         assert.strictEqual(db.data.get(resolvePath(`webviewTokens/${token}`)).phone, '9900000001');
+        assert.strictEqual(db.data.get(`billingWhatsAppIntents/roshani-pizza/pizza/${token}`).phone, '9900000001');
         assert.strictEqual(db.data.get(resolvePath('bot/chatState/9900000001')).step, 'WEBVIEW');
 
         // 3. Token is reused within 30 min (no duplicate token node).

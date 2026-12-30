@@ -1,4 +1,4 @@
-import { auth, db, Outlet, EmailAuthProvider, ref, get, onValue, onAuthStateChanged, signInWithEmailAndPassword, signOut, reauthenticateWithCredential, serverTimestamp, set, push, BUSINESS_BY_OUTLET } from './firebase.js';
+import { auth, db, Outlet, EmailAuthProvider, ref, get, onValue, onAuthStateChanged, signInWithEmailAndPassword, signOut, reauthenticateWithCredential, serverTimestamp, set, push, billingRef, BUSINESS_BY_OUTLET } from './firebase.js';
 import { state } from './state.js';
 import { showToast, logAudit, clearCounterStaffSession } from './utils.js';
 import * as ui from './ui.js';
@@ -15,9 +15,13 @@ const ADMIN_CONFIG = {
 
 let _staffGuards = [];
 let _disabledUnsub = null;
+let _planUnsub = null;
 
 function cleanupSession() {
     if (_disabledUnsub) { _disabledUnsub(); _disabledUnsub = null; }
+    if (_planUnsub) { _planUnsub(); _planUnsub = null; }
+    state.planAccess = null;
+    state.planCredits = null;
 }
 
 
@@ -438,7 +442,7 @@ export function initAuth() {
         state.currentOutlet = window.currentOutlet;
 
         // Handle Multi-Outlet Logic (Supreme/Super Admin and Owner)
-        if (adminData.isSuper || adminData.isSupreme || adminData.role?.toLowerCase() === 'owner') {
+        if (adminData.isSuper || adminData.isSupreme) {
             const switcher = document.getElementById('outletSwitcher');
             const switcherMobile = document.getElementById('outletSwitcherMobile');
             
@@ -560,6 +564,21 @@ export function initAuth() {
             }
         };
         await loadOutletGates(gatesPrefetch);
+        if (!adminData.isSuper && !adminData.isSupreme) {
+            try {
+                const b = (await get(billingRef())).val() || {};
+                state.planAccess = b.planAccess || null;
+                state.planCredits = b.planCredits || null;
+            } catch (e) { console.warn('[Auth] Plan status load failed:', e); }
+            _planUnsub?.();
+            _planUnsub = onValue(billingRef(), s => {
+                const b = s.val() || {};
+                state.planAccess = b.planAccess || null;
+                state.planCredits = b.planCredits || null;
+                ui.renderPlanBanner();
+            }, e => console.warn('[Auth] Plan listener failed:', e));
+            ui.renderPlanBanner();
+        }
 
         // Inventory toggles hydrate at boot pre-auth (read throws
         // permission-denied -> localStorage fallback -> false on fresh

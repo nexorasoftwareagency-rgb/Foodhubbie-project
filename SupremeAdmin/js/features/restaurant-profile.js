@@ -8,6 +8,7 @@ import { detailValues, renderDetailView, renderDetailForm } from './templates/de
 import { renderAdminCreds, renderAdminForm } from './templates/admin-creds.js';
 import { loadWaTemplates, registerWaTemplateView, registerWaTemplateCreate, registerWaTemplateCreateInputs, postWithFeedback, waTemplatesLoadedFor, waTemplatesHtml, waLibrary } from './templates/wa-templates.js';
 import { loadQuota, quotaHtml, resetQuotaCache } from './templates/quota.js';
+import { planAlerts, planState } from '/shared/plan-access.js';
 import { appLink } from '/shared/app-link.js';
 
 const mainEl = document.getElementById('app-main');
@@ -31,7 +32,9 @@ let currentTab = 'overview'; // one of PROFILE_TABS — in-page tab rail state
 // Draft for the Billing card inputs (token qty/price) — same idea as
 // detailEdit: survives the live re-render ticks so a half-typed grant form
 // isn't wiped by an incoming botStatus/usage update.
-let billingDraft = null; // { qty, priceRs }
+let billingDraft = null;
+let migrationDraft = null;
+let migrationPreview = null; // { qty, priceRs }
 
 function reRenderProfile() {
   const biz = lastRaw?.[currentBid];
@@ -45,6 +48,7 @@ export function render(bid, oid, tab) {
   currentTab = PROFILE_TABS.includes(tab) ? tab : 'overview';
   adminEdit = null;
   detailEdit = null;
+  migrationDraft = null; migrationPreview = null;
   billingDraft = null; // scoped to this navigation — must not leak onto another outlet's card
   resetQuotaCache(); // the cached quota card belongs to the outlet we are leaving
   collapsedSections.clear();
@@ -193,7 +197,7 @@ function renderProfile(bid, oid, biz, outlet) {
 
     </div>
     <div class="pf-pane${currentTab === 'billing' ? ' active' : ''}" data-pane="billing" id="tabpanel-billing" role="tabpanel" aria-labelledby="tab-billing">
-    ${renderBillingCard(outlet, readOnly, bid, oid, biz, collapsedSections, billingDraft)}
+    ${outlet.billing?.planAccess?.version === 2 ? renderPlanControls(outlet.billing, readOnly) : renderBillingCard(outlet, readOnly, bid, oid, biz, collapsedSections, billingDraft) + renderMigrationReview(readOnly)}
 
     </div>
     <div class="pf-pane${currentTab === 'whatsapp' ? ' active' : ''}" data-pane="whatsapp" id="tabpanel-whatsapp" role="tabpanel" aria-labelledby="tab-whatsapp">
@@ -364,6 +368,11 @@ function renderProfile(bid, oid, biz, outlet) {
 
   // Keep the Billing card inputs' values in module state across live
   // re-renders (render restores them via value= below).
+  document.querySelectorAll('[data-migration-field]').forEach(el => el.addEventListener('change', () => {
+    migrationDraft = { ...(migrationDraft || {}), [el.dataset.migrationField]: el.type === 'checkbox' ? el.checked : el.value };
+    migrationPreview = null;
+    reRenderProfile();
+  }));
   document.querySelectorAll('[data-billing-draft]').forEach((el) => {
     el.addEventListener('input', () => {
       billingDraft = { ...(billingDraft || {}), [el.dataset.billingDraft]: el.value };
@@ -1222,4 +1231,83 @@ registerAction('profile-record-payment', async () => {
       stats: scopeStats(o, { k: 'all' }),
     });
   }
+});
+
+function renderPlanControls(billing, readOnly) {
+  const a = billing.planAccess, c = billing.planCredits || {}, p = planState(a);
+  const until = a.plan === 'trial' ? a.trialEndsAt : a.paidUntil;
+  const receipts = Object.entries(billing.planPurchases || {}).filter(([,r]) => r.appliedAt).sort(([,a],[,b]) => b.appliedAt - a.appliedAt);
+  return `<div class="glass-card" style="padding:20px"><h2>Plan &amp; channel control</h2>
+    <p>${escapeHtml(a.plan)} · ${escapeHtml(p.status)} · ${until ? new Date(until).toLocaleDateString('en-IN') : 'No expiry recorded'}</p>
+    <p>Growth credit: ${inr((c.growthPaise || 0)/100)} · WhatsApp credit: ${inr((c.whatsappPaise || 0)/100)}</p>
+    <p>Verified usage fees: Growth ${inr((billing.planUsage?.totals?.growthFeesPaise || 0)/100)} · WhatsApp ${inr((billing.planUsage?.totals?.whatsappFeesPaise || 0)/100)}</p>
+    ${billing.legacyPlanSnapshot ? `<p>Frozen legacy balance: ${inr(billing.legacyPlanSnapshot.remainingLegacyBalancePaise/100)} · cutover ${new Date(billing.legacyPlanSnapshot.cutoverAt).toLocaleDateString('en-IN')}</p>` : ''}
+    ${Object.values(billing.planNoticeOutbox || {}).map(n => `<p class="panel-sub">WhatsApp exhaustion notice · ${escapeHtml(n.state || 'pending')} · ${new Date(n.createdAt).toLocaleString('en-IN')}</p>`).join('')}
+
+    ${planAlerts(billing).map(x => `<p style="color:${x.priority === 3 ? '#dc2626' : '#b45309'}">${escapeHtml(x.text)}</p>`).join('')}
+    <h3>Manual channel controls</h3><p class="panel-sub">Stopping a channel is distinct from plan expiry. Resuming respects paid plan scope and WhatsApp funding.</p>
+    ${[['pos','POS'],['qr','QR ordering'],['app','Customer App'],['riders','Riders'],['whatsapp','WhatsApp ordering']].map(([channel,label]) => `<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0"><span>${label} · ${a.stoppedChannels?.[channel] ? 'Manually stopped' : p[channel] ? 'Available' : 'Not entitled or funded'}</span>${readOnly ? '' : `<button class="btn btn-ghost btn-sm" data-action="plan-channel-control" data-channel="${channel}" data-stop="${a.stoppedChannels?.[channel] ? '0' : '1'}">${a.stoppedChannels?.[channel] ? 'Resume' : 'Stop'}</button>`}</div>`).join('')}
+    <h3 style="margin-top:16px">Verified plan payments</h3>
+    ${receipts.length ? receipts.map(([id,r]) => `<p>${new Date(r.appliedAt).toLocaleDateString('en-IN')} · ${escapeHtml(r.product)} · ${inr(r.amountPaise/100)}<span class="sub">${escapeHtml(id)}</span></p>`).join('') : '<p class="panel-sub">No verified payments yet.</p>'}
+    </div>`;
+}
+registerAction('plan-channel-control', async btn => {
+  if (isReadOnly()) return showToast('Your account is view-only.', 'error');
+  const bid = currentBid, oid = currentOid, channel = btn.dataset.channel, stop = btn.dataset.stop === '1';
+  if (!['pos','qr','app','riders','whatsapp'].includes(channel) || lastRaw?.[bid]?.outlets?.[oid]?.billing?.planAccess?.version !== 2) return;
+  if (!await showConfirm({ title: (stop ? 'Stop ' : 'Resume ') + channel + '?', body: 'This changes only the selected restaurant channel; historical records remain accessible.', confirmLabel: stop ? 'Stop channel' : 'Resume channel' })) return;
+  try {
+    await planControlApi('/channel', { bid, oid, channel, stop });
+    showToast('Channel control saved.', 'success');
+  } catch (err) { showToast('Channel control failed. Please retry.', 'error'); }
+});
+
+async function planControlApi(path, body) {
+  const token = await firebase.auth().currentUser?.getIdToken();
+  if (!token) throw Error('Sign in first');
+  const response = await fetch((window.FOODHUBBIE_SUPREME_PLAN_ENDPOINT || 'https://us-central1-foodhubbie-10.cloudfunctions.net/supremePlanControl') + path, {
+    method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + token }, body:JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || 'Plan control unavailable');
+  return data;
+}
+
+function renderMigrationReview(readOnly) {
+  if (!window.FOODHUBBIE_SUPREME_PLAN_ENDPOINT) return '<div class="glass-card" style="padding:20px;margin-top:12px"><h2>Next renewal migration</h2><p class="panel-sub">Migration is available in the isolated billing pilot only. Existing records remain unchanged.</p></div>';
+  const d = migrationDraft || {}, p = migrationPreview;
+  return `<div class="glass-card" style="padding:20px;margin-top:12px"><h2>Next renewal migration</h2>
+    <p class="panel-sub">Review the actual legacy balance and confirmed renewal date before moving this outlet. Prior order fees never change. Pilot only.</p>
+    ${readOnly ? '<p>Full Supreme Admin access is required to prepare a migration.</p>' : `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+    <label>Confirmed renewal date/time (local)<input class="text-input" type="datetime-local" data-migration-field="renewal" value="${escapeHtml(d.renewal || '')}"></label>
+    <label>Agreed base plan<select class="text-input" data-migration-field="plan"><option value="">Select plan</option><option value="starter" ${d.plan === 'starter' ? 'selected' : ''}>Starter</option><option value="growth" ${d.plan === 'growth' ? 'selected' : ''}>Growth</option></select></label>
+    <label>Growth credit allocation (₹)<input class="text-input" type="number" min="0" step=".01" data-migration-field="growth" value="${escapeHtml(d.growth || '0')}"></label>
+    <label>WhatsApp credit allocation (₹)<input class="text-input" type="number" min="0" step=".01" data-migration-field="whatsapp" value="${escapeHtml(d.whatsapp || '0')}"></label>
+    <label><input type="checkbox" data-migration-field="whatsappChosen" ${d.whatsappChosen ? 'checked' : ''}> Restaurant opted into WhatsApp add-on</label></div>
+    <button class="btn btn-ghost btn-sm" data-action="review-plan-migration">Preview reconciled migration</button>
+    ${p ? `<div style="padding:12px 0"><p>Legacy balance: <b>${inr(p.balancePaise/100)}</b> · frozen orders: ${p.orderCount} · old order fees: ${inr(p.orderFeesPaise/100)}</p><p>Keep separate legacy balance: ${inr(p.remainingLegacyBalancePaise/100)} · Allocation Growth ${inr(p.allocation.growthPaise/100)} · WhatsApp ${inr(p.allocation.whatsappPaise/100)}</p>
+    <button class="btn btn-primary btn-sm" data-action="apply-plan-migration" ${p.canApply ? '' : 'disabled'}>Apply reviewed migration at renewal</button>${p.canApply ? '' : '<p>Renewal has not arrived.</p>'}</div>` : ''}
+    `}</div>`;
+}
+function migrationRequest() {
+  const d = migrationDraft || {};
+  const renewalAt = Date.parse(d.renewal);
+  if (!Number.isFinite(renewalAt) || !['starter','growth'].includes(d.plan)) throw Error('Confirm the actual renewal date and agreed plan first.');
+  return {bid:currentBid,oid:currentOid,renewalAt,plan:d.plan,growthAllocationPaise:Math.round(Number(d.growth||0)*100),
+    whatsappAllocationPaise:Math.round(Number(d.whatsapp||0)*100),whatsappChosen:d.whatsappChosen===true};
+}
+registerAction('review-plan-migration', async () => {
+  if (isReadOnly()) return;
+  try { migrationPreview = await planControlApi('/migration-preview',migrationRequest()); reRenderProfile(); }
+  catch(e) { showToast(e.message,'error'); }
+});
+registerAction('apply-plan-migration', async () => {
+  if (isReadOnly() || !migrationPreview?.canApply) return;
+  if (!await showConfirm({title:'Apply renewed plan?',body:'Freeze the exact reviewed legacy fees and move only the assigned credit. No historic repricing or fake payment confirmation.',confirmLabel:'Apply migration'})) return;
+  try {
+    const request=migrationRequest();
+    await planControlApi('/migration-apply',{...request,approvedHash:migrationPreview.reviewedHash});
+    migrationPreview=null;showToast('Migration applied. Renewal payment is still required.','success');
+  } catch(e) { showToast(e.message,'error'); }
 });

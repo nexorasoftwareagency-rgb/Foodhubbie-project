@@ -281,6 +281,11 @@ guide('notifications','inbox','Triage notifications',`
 guide('payments','payments','Check payment records',`
 #payDataTable|Read the payment list|Compare the dates, references and amounts shown for the current outlet.
 #payDataTableBody, #payDataTable|Reconcile a payment|Match each entry to its source record. Check the payment status before treating it as settled.`);
+guide('costs','plans','Activate your plan after setup',`
+#tab-costs|Your five-day setup trial|Use the free five-day trial to configure your restaurant. New QR and Customer App ordering pause at expiry unless Growth is activated. POS and existing order history stay available.
+[data-plan-buy=starter]|Starter plan|₹300/month for POS and core restaurant management. QR, Customer App, riders and WhatsApp ordering are not included.
+[data-plan-buy=growth]|Growth plan|₹300/month plus 1% on eligible QR and Customer App orders. Initial prepaid usage credit ₹1,000. Pay only once the checkout is available and verify activation.
+[data-plan-buy=whatsapp]|WhatsApp add-on|Separate optional activation at 2.5%, using ₹1,500 prepaid credit. It is not included in the trial or base subscription.`);
 guide('costs','usage','Reconcile usage and charges',`
 #costDateFrom|Start date|Use the beginning of the billing period.
 #costDateTo|End date|Use the final date of the statement.
@@ -293,7 +298,7 @@ guide('expenses','expense','Record a business expense',`
 #expenseDate|Check the date|Use the date on the receipt.
 #expenseDescription|Describe the purchase|Add the supplier and a useful reference. Check the amount again and save. Verify the new entry and approval status.`);
 
-export const setup = ['store','tax','bank','category','dish','tables','stock','hire','shifts','alerts','sale','orders','kitchen','attendance','leave','payroll','report'];
+export const setup = ['store','tax','bank','category','dish','tables','stock','hire','shifts','alerts','sale','orders','kitchen','attendance','leave','payroll','report','plans'];
 
 
 guide('settings','branch','Set branch reward sharing',`
