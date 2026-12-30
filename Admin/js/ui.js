@@ -84,7 +84,7 @@ const ALL_TABS = TAB_DEFS.map(t => t[0]);
 // Discounts is in: offers can be prepared before go-live and the tab has no side effects.
 // Chat is NOT in: it is the customer-conversation tab, and the WhatsApp connection is done by Supreme.
 // The database rules also refuse order/table-session writes while locked; this list is the friendly UI layer.
-export const SETUP_TABS = ['dashboard', 'staff-management', 'menu', 'categories', 'combos', 'tables', 'discounts', 'inventory', 'settings', 'costs', 'notifications', 'customer-app'];
+export const SETUP_TABS = ['dashboard', 'menu', 'categories', 'combos', 'staff-management', 'tables', 'discounts', 'inventory', 'settings', 'costs', 'notifications', 'customer-app'];
 const _allExcept = (skip) => ALL_TABS.filter(t => !skip.includes(t));
 
 // Built-in matrix — the default for every outlet until an admin saves a

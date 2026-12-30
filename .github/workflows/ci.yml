@@ -36,6 +36,12 @@ jobs:
         run: |
           node tests/staff-kitchen.check.mjs
           node tests/staff-workspace.browser.mjs
+      - name: Verify Admin build on review branch
+        if: github.ref == 'refs/heads/staff-kitchen-review'
+        run: |
+          node tools/build.mjs --admin
+          test -s Admin/dist/staff-workspace.css
+          test -s Admin/dist/js/kitchen-queue.js
 
       - name: Encoding guard (no mojibake / BOM / C1 controls)
         run: node tests/encoding-check.mjs

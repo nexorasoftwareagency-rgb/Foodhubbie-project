@@ -1215,6 +1215,7 @@ export async function assignRider(id, riderId) {
         const currentStatus = (order.status || "").toLowerCase();
         if (currentStatus === "placed") {
             updateData.status = "Confirmed";
+            updateData.statusUpdatedAt = Date.now();
             
             // Handle Stock Deduction on Auto-Confirmation during Rider Assignment
             if (!order.stockDeducted) {

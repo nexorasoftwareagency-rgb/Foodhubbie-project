@@ -542,20 +542,20 @@ export function renderStaffTable() {
                 
                 const actions = canManage && staff.uid !== auth.currentUser.uid && canEditRole(state.adminData.role,staff.role) ? `
                     <div class="flex-row flex-gap-4">
-                        <button class="btn-icon-secondary btn-edit-staff" data-uid="${staff.uid}" title="Edit">
+                        <button class="btn-icon-secondary btn-edit-staff" data-uid="${escapeHtml(staff.uid)}" title="Edit">
                             <i data-lucide="edit-2" class="icon-14"></i>
                         </button>
-                        <button class="btn-icon-secondary btn-reset-pin" data-uid="${staff.uid}" title="Reset Counter PIN">
+                        <button class="btn-icon-secondary btn-reset-pin" data-uid="${escapeHtml(staff.uid)}" title="Reset Counter PIN">
                             <i data-lucide="key" class="icon-14"></i>
                         </button>
-                        <button class="btn-icon-secondary btn-send-password-reset" data-uid="${staff.uid}" data-email="${escapeHtml(staff.email)}" data-name="${escapeHtml(staff.displayName)}" title="Send Password Reset Email">
+                        <button class="btn-icon-secondary btn-send-password-reset" data-uid="${escapeHtml(staff.uid)}" data-email="${escapeHtml(staff.email)}" data-name="${escapeHtml(staff.displayName)}" title="Send Password Reset Email">
                             <i data-lucide="mail" class="icon-14"></i>
                         </button>
                         ${staff.isActive ? 
-                            `<button class="btn-icon-danger btn-disable-staff" data-uid="${staff.uid}" title="Disable Account">
+                            `<button class="btn-icon-danger btn-disable-staff" data-uid="${escapeHtml(staff.uid)}" title="Disable Account">
                                 <i data-lucide="user-x" class="icon-14"></i>
                             </button>` :
-                            `<button class="btn-icon-success btn-enable-staff" data-uid="${staff.uid}" title="Enable Account">
+                            `<button class="btn-icon-success btn-enable-staff" data-uid="${escapeHtml(staff.uid)}" title="Enable Account">
                                 <i data-lucide="user-check" class="icon-14"></i>
                             </button>`
                         }
@@ -563,7 +563,7 @@ export function renderStaffTable() {
                 ` : '<span class="text-muted-small">View only</span>';
                 
                 rows.push(`
-                    <tr data-uid="${staff.uid}" class="staff-row" style="border-top:1px solid var(--border-color);">
+                    <tr data-uid="${escapeHtml(staff.uid)}" class="staff-row" style="border-top:1px solid var(--border-color);">
                         <td style="padding:12px 16px;min-width:180px;">
                             <div style="font-weight:500;">${escapeHtml(staff.displayName)}</div>
                             <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(staff.email)}</div>
@@ -1106,13 +1106,18 @@ function initAttendancePage() {
 }
 
 async function renderAttendanceToday() {
+    const epoch = pageEpoch;
     const list = document.getElementById('attTodayList');
     const today = ymdLocal(new Date());
     let att = {};
     try {
         const snap = await get(Outlet.ref(`attendance/${today}`));
         att = snap.val() || {};
-    } catch (e) { console.warn('[Staff] attendance read failed', e); }
+    } catch {
+        if (epoch === pageEpoch) list.textContent = 'Could not load attendance. Use Refresh to retry.';
+        return;
+    }
+    if (epoch !== pageEpoch || !canViewStaffManagement()) return;
 
     const staff = _staffListCache.filter(s => s.isActive !== false);
     if (!staff.length) { list.innerHTML = '<p class="text-muted-small p-20 text-center">No staff yet.</p>'; return; }
@@ -1163,10 +1168,16 @@ async function renderAttendanceToday() {
 }
 
 async function loadAttendanceHistory() {
+    const epoch = pageEpoch;
     const body = document.getElementById('attHistoryBody');
     const today = new Date();
     const dates = Array.from({ length: 7 }, (_, i) => ymdLocal(new Date(today.getTime() - i * DAY_MS)));
     const snaps = await Promise.all(dates.map(d => get(Outlet.ref(`attendance/${d}`)).catch(() => null)));
+    if (epoch !== pageEpoch || !canViewStaffManagement()) return;
+    if (snaps.includes(null)) {
+        body.innerHTML = '<tr><td colspan="5">Could not load attendance history. Please refresh.</td></tr>';
+        return;
+    }
     const rows = [];
     dates.forEach((d, i) => {
         const dayAtt = (snaps[i] && snaps[i].val()) || {};
@@ -1252,18 +1263,24 @@ function renderShiftGrid(weekData) {
 const weekInputValue = () => document.getElementById('shiftWeek').value;
 
 async function loadShiftWeek() {
+    const epoch = pageEpoch, week = weekInputValue();
+    byId('btnShiftSave').disabled = true;
     const body = document.getElementById('shiftGridBody');
     body.innerHTML = '<tr><td colspan="8" class="text-center text-muted p-20">Loading...</td></tr>';
     try {
         const snap = await get(Outlet.ref(`shifts/${weekInputValue()}`));
+        if (epoch !== pageEpoch || week !== weekInputValue() || !canViewStaffManagement()) return;
         renderShiftGrid(snap.val() || {});
+        byId('btnShiftSave').disabled = false;
     } catch (e) {
+        if (epoch !== pageEpoch || week !== weekInputValue()) return;
         body.innerHTML = '<tr><td colspan="8" class="text-center text-muted p-20">Could not load shifts.</td></tr>';
     }
 }
 
 async function saveShiftWeek() {
     if (!canViewStaffManagement()) return;
+    if (byId('btnShiftSave').disabled) return;
     const weekId = weekInputValue();
     if (!weekStartMs(weekId)) return showToast('Pick a valid week', 'error');
     // Collect inputs in DOM order → per-uid/day list of {start,end} pairs.
@@ -1408,6 +1425,7 @@ async function submitLeaveRequest() {
 // Approved UNPAID leave days overlapping [periodStart, periodEnd] → { uid: days }
 async function unpaidLeaveDaysInPeriod(periodStart, periodEnd) {
     const out = {};
+    const covered = new Map();
     // Payroll must include approved leave even when the Leave page was never opened.
     const leave = (await get(Outlet.ref('leave'))).val() || {};
     for (const l of Object.values(leave)) {
@@ -1415,8 +1433,10 @@ async function unpaidLeaveDaysInPeriod(periodStart, periodEnd) {
         const from = l.from > periodStart ? l.from : periodStart;
         const to = l.to < periodEnd ? l.to : periodEnd;
         if (to < from) continue; // no overlap with the period
-        const days = daysInclusiveLocal(from, to);
-        out[l.uid] = (out[l.uid] || 0) + days;
+        if (!covered.has(l.uid)) covered.set(l.uid, new Set());
+        const days = covered.get(l.uid);
+        for (let t = Date.parse(from); t <= Date.parse(to); t += DAY_MS) days.add(t);
+        out[l.uid] = days.size;
     }
     return out;
 }
@@ -1492,15 +1512,51 @@ async function previewPayroll() {
     }
     const snaps = await Promise.all(dates.map(d => get(Outlet.ref(`attendance/${d}`))));
     const minutesByUid = {};
+    let missing;
     snaps.forEach((s, i) => {
         const dayAtt = (s && s.val()) || {};
         for (const [uid, a] of Object.entries(dayAtt)) {
-            if (a && a.minutes != null) minutesByUid[uid] = (minutesByUid[uid] || 0) + a.minutes;
+            if (a?.inAt && a.minutes == null && staff.some(person => person.uid === uid))
+                missing ||= { uid, day: dates[i], inAt: a.inAt };
+            if (a && a.minutes != null) minutesByUid[uid] = (minutesByUid[uid] || 0) + Number(a.minutes);
         }
     });
     const unpaidDays = await unpaidLeaveDaysInPeriod(periodStart, periodEnd);
     if (epoch !== pageEpoch || !canViewStaffManagement() || periodStart !== byId('payPeriodStart').value ||
         periodEnd !== byId('payPeriodEnd').value || tipPool !== (Number(byId('payTipPool').value) || 0)) return;
+    if (missing) {
+        const { uid, day, inAt } = missing;
+        const note = byId('payPreviewNote');
+        note.textContent = `${staffName(uid)} clocked in on ${day} at ${fmtHM(inAt)}. Enter the actual clock-out time before calculating pay. `;
+        const field = document.createElement('input'), save = document.createElement('button');
+        field.type = 'datetime-local';
+        field.setAttribute('aria-label','Missing clock-out time');
+        save.type = 'button';
+        save.className = 'btn-secondary';
+        save.textContent = 'Save and recalculate';
+        note.append(field,save);
+        save.onclick = async () => {
+            if (!canViewStaffManagement() || epoch !== pageEpoch) return;
+            const end = Date.parse(field.value), elapsed = end - Date.parse(inAt);
+            if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed > DAY_MS || end > Date.now())
+                return showToast('Choose a past clock-out within 24 hours after clock-in.', 'warning');
+            save.disabled = true;
+            try {
+                const path = Outlet.ref(`attendance/${day}/${uid}`);
+                const seed = (await get(path)).val();
+                if (!canViewStaffManagement() || epoch !== pageEpoch) return;
+                const correctedBy = auth.currentUser.uid;
+                const result = await runTransaction(path, current => {
+                    const entry = current || seed;
+                    if (entry?.inAt !== inAt || entry.outAt) return;
+                    return { ...entry, outAt: new Date(end).toISOString(), minutes: Math.round(elapsed / 60000), correctedBy, correctedAt: new Date().toISOString() };
+                });
+                if (!result.committed) showToast('Clock record changed. Rechecking payroll.', 'warning');
+                if (epoch === pageEpoch && canViewStaffManagement()) byId('btnPayPreview').click();
+            } catch { save.disabled = false; showToast('Could not save the clock-out. Please retry.', 'error'); }
+        };
+        return;
+    }
     const lines = computePayroll({ periodStart, periodEnd, tipPool, staff, minutesByUid, unpaidLeaveDaysByUid: unpaidDays });
     _payPreview = { periodStart, periodEnd, tipPool, lines };
 

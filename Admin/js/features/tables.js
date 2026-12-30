@@ -2361,7 +2361,7 @@ async function _advanceOrder(orderId, nextStatus) {
             }
             orderData = o;
             tableId = o.tableId;
-            return { ...o, status: nextStatus, updatedAt: Date.now() };
+            return { ...o, status: nextStatus, statusUpdatedAt: Date.now(), updatedAt: Date.now() };
         });
         if (!orderData) {
             const o = _orders[orderId];
@@ -2370,7 +2370,7 @@ async function _advanceOrder(orderId, nextStatus) {
             return;
         }
         if (_orders[orderId]) {
-            _orders[orderId] = { ..._orders[orderId], status: nextStatus, updatedAt: Date.now() };
+            _orders[orderId] = { ..._orders[orderId], status: nextStatus, statusUpdatedAt: Date.now(), updatedAt: Date.now() };
         }
         _renderAll();
 

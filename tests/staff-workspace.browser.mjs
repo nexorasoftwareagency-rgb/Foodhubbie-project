@@ -72,11 +72,21 @@ try {
  await p.waitForFunction(()=>records.leave.request.status==='rejected');
  await click('#btnLeaveAdd');await click('#btnLeaveSubmit');await click('[data-leave-approve]');
  await p.waitForFunction(()=>records.leave.request.status==='approved');
+ await p.evaluate(day=>{
+   records.attendance[day].junior={inAt:new Date(Date.now()-7200000).toISOString()};
+   records.leave.request.paid=false;
+   records.leave.duplicate={...records.leave.request};
+ },today);
  await tab('payroll');await click('#btnPayPreview');
+ await fill('#payPreviewNote input',new Date(Date.now()-3600000).toISOString().slice(0,16));
+ await click('#payPreviewNote button');
+ await p.waitForFunction(day=>records.attendance[day].junior.correctedBy==='boss',today);
  const [csv]=await Promise.all([p.waitForEvent('download'),click('#btnPayCsv')]);
  assert.match(read(await csv.path()),/Asha K/);
  await click('#btnPayClose');
  await p.waitForFunction(()=>!!records.payrollRuns);
+ const deduction=await p.evaluate(()=>Object.values(Object.values(records.payrollRuns)[0].lines)[0].unpaidLeaveDeduction);
+ assert.ok(deduction>900 && deduction<1100,'overlapping unpaid leave counts once');
  await p.setViewportSize({width:360,height:780});
  for(const role of ['Manager','cashier','custom']){
    await p.evaluate(async r=>{window.dispatchEvent(new Event('fh-staff-exit'));state.adminData.role=r;await sm.mountStaff()},role);
