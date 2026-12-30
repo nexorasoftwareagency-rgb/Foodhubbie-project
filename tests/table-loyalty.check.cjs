@@ -44,6 +44,7 @@ mod.require = name => {
         loyaltyTenantFromToken: async req => { if (!req.headers.authorization) throw new HttpError(401, 'Sign in'); return actor; } };
     if (name === 'node:path') return require(name);
     if (name.endsWith('vendor/shared/loyalty-math.js') || name.endsWith('vendor\\shared\\loyalty-math.js')) return require('../shared/loyalty-math.js');
+    if (name.replace(/\\/g, '/').endsWith('vendor/shared/plan-access.js')) return require('../shared/plan-access.js');
     throw new Error(`Unexpected test dependency ${name}`);
 };
 mod._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: {
