@@ -69,7 +69,39 @@ async function main(){
       for(const pane of ['roles','attendance','shifts','leave','payroll']){
         await click('[data-sm-page='+pane+']');await wait('[data-sm-pane='+pane+']');
       }
-      await click('#btnPayPreview');await wait('#payPreviewBody tr');await wait('#payRunsList [data-run-csv]');
+      await click('#btnPayPreview');
+      const attendance=await db(path+'/attendance');
+      let fixed=0;
+      const field='#payPreviewNote input[type=datetime-local]';
+      const waitResult=()=>wait(field+', #payPreviewBody tr');
+      await waitResult();
+      for(const day of Object.keys(attendance).sort()){
+        for(const staff of ['staff_s1','staff_s3']){
+          const a=attendance[day][staff];
+          if(!a?.inAt || a.outAt || !await $(field).isVisible())continue;
+          const note=await $('#payPreviewNote').innerText();
+          const person=await db(path+'/staff/'+staff+'/displayName');
+          if(!note.includes(person)||!note.includes(day))continue;
+          const end=Math.min(Date.now()-120000,Date.parse(a.inAt)+8*3600000);
+          if(end<=Date.parse(a.inAt))continue;
+          await $(field).fill(new Date(end+19800000).toISOString().slice(0,16));
+          await click('#payPreviewNote button');
+          await p.waitForFunction(prev=>document.querySelector('#payPreviewNote').innerText!==prev,note);
+          await waitResult();fixed++;
+        }
+      }
+      console.log('QA corrected sample attendance '+fixed);
+      if(await $(field).isVisible()){
+        const saved=Object.values(await db(path+'/payrollRuns'))[0];
+        await $('#payPeriodStart').fill(saved.periodStart);await $('#payPeriodEnd').fill(saved.periodEnd);await click('#btnPayPreview');
+        console.log('QA previewing closed period');
+      }
+      await wait('#payPreviewBody tr');await wait('#payRunsList [data-run-csv]');
+      const rows=await p.locator('#payPreviewBody tr').count();assert.equal(rows,5);
+      const [download]=await Promise.all([p.waitForEvent('download'),click('#btnPayCsv')]);
+      const csv=require('node:fs').readFileSync(await download.path(),'utf8');
+      assert(csv.includes('NetPay')&&csv.trim().split('\n').length===6);
+      console.log('Verified export of five payroll lines and historical closed run');
       console.log('QA payroll preview lines '+await p.locator('#payPreviewBody tr').count());
     }else{
       await click('#fhCoach [aria-label="Close guide"]');
@@ -80,6 +112,11 @@ async function main(){
         console.log('Verified settings scrolling, four notification panels, store name');
       }
       if(id==='menu'){
+        for(const group of ['categories','combos','menu']){
+          await click('.mc-subtab[data-tab='+group+']:visible');await wait('#tab-'+group+':visible');
+          await click('#fhGuideOpen');await wait('#fhCoach .fh-lesson');await click('#fhCoach [aria-label="Close guide"]');
+          console.log('Verified menu section '+group);
+        }
         await p.getByText('Margherita',{exact:true}).first().waitFor({state:'visible'});
         await click('#fhGuideOpen');await p.locator('#fhCoach .fh-lesson').filter({hasText:'Create a dish from scratch'}).click();
         await click('#btnAddDishChoice.fh-spot');await click('[data-choice=self].fh-spot');await wait('#dishCategory.fh-spot');
@@ -92,6 +129,11 @@ async function main(){
   }catch(e){failed.push(id);console.log('Issue '+id+' '+e.name+' '+String(e.message).split('\n').filter(x=>x.includes('waiting for locator')).join(' ').slice(0,105));await p.reload({waitUntil:'domcontentloaded'});await wait('#fhGuideOpen');}
  }
  console.log('QA summary '+(sections.length-failed.length)+' of '+sections.length+' modules; errors '+errors.length+' '+[...new Set(errors)].join(','));
+ await p.setViewportSize({width:390,height:844});
+ await p.goto('https://app.foodhubbie.in/index.html#settings',{waitUntil:'domcontentloaded'});
+ await p.reload({waitUntil:'domcontentloaded'});
+ await wait('#fhGuideMobile');await click('#fhGuideMobile');await wait('#fhCoach .fh-lesson');
+ console.log('Verified mobile guide opens');
  if(failed.length)throw Error('Incomplete '+failed.join(','));
  }finally{await browser.close()}
 }
