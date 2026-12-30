@@ -1,0 +1,59 @@
+/* Team workspace and the KDS handover list */
+#tab-staff-management{max-width:1440px;margin-inline:auto;min-width:0;color:var(--text-primary)}
+#tab-staff-management [hidden],.kds-review[hidden]{display:none!important}
+#smGate,.sm-panel,#smGuide,.kds-review{background:var(--card-bg,#fff);border:1px solid var(--border-color,#dbe4df);border-radius:16px}
+#smGate{padding:26px;line-height:1.65}
+#smGate button{margin-top:16px}
+.sm-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 24px;background:#103e33;color:white;border-radius:18px}
+.sm-head h2{color:white;margin:4px 0;font-size:26px;letter-spacing:-.6px}
+.sm-head p{margin:0;color:#dbefe5;font-size:14px}
+.sm-kicker{font-size:12px;letter-spacing:2px;font-weight:700;color:#9edcc7}
+#btnAddStaff{background:#ffcf98;color:#402211;display:inline-flex;align-items:center;gap:8px;min-height:44px;white-space:nowrap;border-radius:11px;padding:10px 16px;font-weight:700}
+#btnAddStaff svg{width:18px;height:18px}
+#smGuide{margin:12px 0}
+#smGuide summary,.kds-review summary{cursor:pointer;padding:14px 18px;font-size:14px;font-weight:650}
+#smGuide summary span{float:right;color:var(--text-secondary);font-weight:500}
+.sm-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;padding:0 14px 14px}
+.sm-steps button{border:1px solid var(--border-color,#dae4df);border-radius:12px;padding:12px;text-align:left;background:transparent;color:inherit;font:inherit;font-size:13px;line-height:1.5;cursor:pointer}
+.sm-steps button:hover{border-color:#32886a}
+.sm-steps b{display:block;font-size:14px;margin-bottom:4px}
+.sm-panel{overflow:hidden;min-width:0}
+#smWorkspace .sm-subtabs{display:flex;flex-wrap:wrap;gap:6px;padding:12px;border-bottom:1px solid var(--border-color);margin:0}
+#smWorkspace .sm-subtab{flex:1 1 auto;border:0;border-radius:9px;min-height:42px;background:transparent;color:inherit;padding:8px 12px;font-size:14px;font-weight:600;cursor:pointer}
+#smWorkspace .sm-subtab.active{background:#16604d;color:#fff}
+#smWorkspace [data-sm-pane]{padding:18px;overflow:auto}
+#smWorkspace .flex-between,.sm-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sm-filters input,.sm-filters select{background:transparent;color:inherit;border:1px solid var(--border-color,#cbd8d2);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;min-height:42px;max-width:100%}
+#smWorkspace button:focus-visible,#smWorkspace summary:focus-visible{outline:3px solid #ec892d;outline-offset:2px}
+#smWorkspace .staff-row button{min-height:36px;min-width:36px}
+#smWorkspace .table-container{max-width:100%;overflow:auto}
+#smWorkspace table{font-size:14px}
+#smWorkspace th{font-size:12px;letter-spacing:.3px}
+.kds-review{margin:8px 0;flex:none;font-size:13px;max-height:32vh;overflow:auto}
+.kds-review summary{padding:10px 14px}
+.kds-review p{padding:0 14px 10px;margin:0}
+.kds-review-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));padding:0 12px 12px;gap:8px}
+.kds-review-list>*{background:transparent;color:inherit;text-align:left;border:1px solid var(--border-color);border-radius:8px;padding:10px;font:inherit}
+.kds-review-list button{cursor:pointer}
+@media(max-width:720px){
+.sm-head{padding:16px;flex-wrap:wrap}
+.sm-head h2{font-size:22px}
+.sm-head p{font-size:12px}
+#smWorkspace .sm-subtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:8px;gap:4px}
+#smWorkspace .sm-subtab{white-space:normal;font-size:13px;padding:6px 2px}
+#smWorkspace [data-sm-pane]{padding:12px}
+.sm-filters{width:100%;gap:6px}
+.sm-filters input{flex:1;min-width:0}
+.sm-filters select{width:105px}
+#smWorkspace input,#smWorkspace select{font-size:16px}
+#smWorkspace .staff-table,#smWorkspace .staff-table tbody,#smWorkspace .staff-table .role-header-row{display:block;width:100%}
+#smWorkspace .staff-table thead{display:none}
+#smWorkspace .staff-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 0}
+#smWorkspace .staff-row td{padding:0!important;text-align:left!important;min-width:0!important;overflow-wrap:anywhere}
+#smWorkspace .staff-row td:first-child,#smWorkspace .staff-row td:last-child{grid-column:1/-1}
+#smWorkspace .staff-row td:nth-child(2)::before{content:"PIN "}
+#smWorkspace .staff-row td:nth-child(3)::before{content:"Discount "}
+#smWorkspace .staff-row td:nth-child(4)::before{content:"Last login "}
+#smWorkspace .staff-row button{min-height:42px;min-width:42px}
+#smWorkspace .role-header-row td{display:block;width:100%}
+}

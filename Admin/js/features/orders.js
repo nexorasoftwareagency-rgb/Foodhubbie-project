@@ -1,3 +1,4 @@
+import { kitchenQueue } from '../kitchen-queue.js';
 /**
  * FoodHubbie ERP | ORDERS FEATURE
  * Handles real-time order synchronization, rendering, and status updates.
@@ -731,12 +732,7 @@ function updateLiveBadge() {
     const liveBadgeMobile = document.getElementById('badge-live-mobile');
     if (!liveBadge && !liveBadgeMobile) return;
     // KDS-visible only: kitchen-active orders across all channels.
-    let count = 0;
-    state.ordersMap.forEach(o => {
-        if (!o) return;
-        const status = (o.status || '').trim();
-        if (status === 'Placed' || status === 'Confirmed' || status === 'Ready') count++;
-    });
+    const count = kitchenQueue(Object.fromEntries(state.ordersMap)).active.length;
     [liveBadge, liveBadgeMobile].forEach(el => {
         if (!el) return;
         el.innerText = count;

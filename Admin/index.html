@@ -180,6 +180,7 @@
     <link rel="stylesheet" href="style.css?v=5.4.20" fetchpriority="high">
 
     <link rel="stylesheet" href="mobile-overrides.css?v=5.4.30" fetchpriority="high">
+    <link rel="stylesheet" href="staff-workspace.css?v=1">
     <link rel="stylesheet" href="kitchen-queue.css?v=1">
     <link rel="stylesheet" href="pos-checkout-mobile.css?v=1">
 
@@ -643,6 +644,10 @@
 
 
                 <li class="nav-group-label">People</li>
+
+                <li id="menu-staff-management" style="display:none">
+                    <button data-action="switchTab" data-tab="staff-management" class="nav-btn"><i data-lucide="users"></i> <span>Staff Management</span></button>
+                </li>
 
                 <li id="menu-riders" title="Manage Delivery Staff and Status">
 
@@ -1299,6 +1304,7 @@
                         <button type="button" data-kds-view="preparing" aria-pressed="false"><span class="kds-view-label">Preparing</span><span class="kds-count" data-kds-count="preparing">0</span></button>
                         <button type="button" data-kds-view="ready" aria-pressed="false"><span class="kds-view-label">Ready</span><span class="kds-count" data-kds-count="ready">0</span></button>
                     </div>
+                    <details class="kds-review" hidden><summary></summary><p>These tickets have no kitchen update in 12 hours or no recorded time. Check the order before closing it. No status or payment has changed.</p><div class="kds-review-list"></div></details>
                     <div class="kds-columns">
                         <section class="kds-column" data-kds-stage="new" aria-labelledby="kds-new-label">
                             <div class="kds-column-header kds-header-new"><h5 class="kds-column-title" id="kds-new-label">New</h5><span data-kds-count="new" class="kds-count">0</span></div>
@@ -1465,6 +1471,327 @@
             </div>
 
             <!-- RIDERS TAB -->
+
+            <section id="tab-staff-management" class="tab-content hidden" aria-label="Staff Management">
+                <div id="smGate" role="status">Checking staff access…</div>
+                <div id="smWorkspace" hidden>
+                    <header class="sm-head">
+                        <div><span class="sm-kicker">PEOPLE</span><h2>Your team</h2><p id="smTeamSummary" aria-live="polite">Loading team…</p></div>
+                        <button type="button" id="btnAddStaff" class="btn-primary"><i data-lucide="user-plus"></i>Add staff</button>
+                    </header>
+                    <details id="smGuide">
+                        <summary>Set up your team <span>4 steps</span></summary>
+                        <div class="sm-steps">
+                            <button type="button" data-sm-go="roles"><b>1. Review access</b>Check what each role can do.</button>
+                            <button type="button" data-sm-go="add"><b>2. Add your team</b>Choose a role, pay type and rate.</button>
+                            <button type="button" data-sm-go="shifts"><b>3. Plan the week</b>Assign shifts and clock in on Attendance.</button>
+                            <button type="button" data-sm-go="payroll"><b>4. Check payroll</b>Review leave and hours before closing a run.</button>
+                        </div>
+                    </details>
+                    <div class="sm-panel">
+                            <div class="sm-subtabs" role="tablist" aria-label="Staff Management pages">
+
+                                <button type="button" class="sm-subtab active" data-sm-page="staff" role="tab" aria-selected="true">Team</button>
+
+                                <button type="button" class="sm-subtab" data-sm-page="roles" role="tab" aria-selected="false">Roles &amp; Access</button>
+
+                                <button type="button" class="sm-subtab" data-sm-page="attendance" role="tab" aria-selected="false">Attendance</button>
+
+                                <button type="button" class="sm-subtab" data-sm-page="shifts" role="tab" aria-selected="false">Shifts</button>
+
+                                <button type="button" class="sm-subtab" data-sm-page="leave" role="tab" aria-selected="false">Leave</button>
+
+                                <button type="button" class="sm-subtab" data-sm-page="payroll" role="tab" aria-selected="false">Payroll</button>
+
+                            </div>
+
+                            <!-- Page 1: Staff accounts -->
+
+                            <div data-sm-pane="staff">
+
+                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
+
+                                    <span id="smStaffCount" class="text-muted-small">Loading staff…</span>
+
+                                    <div class="sm-filters">
+                                        <input type="search" id="smSearch" aria-label="Search staff" placeholder="Search name, email or role">
+                                        <select id="smStatus" aria-label="Filter staff status"><option value="all">All staff</option><option value="active">Active</option><option value="disabled">Disabled</option></select>
+                                    </div>
+
+                                </div>
+
+                            <div class="table-container" style="overflow-x:auto;">
+
+                                <table class="staff-table" style="width:100%;border-collapse:collapse;">
+
+                                    <thead>
+
+                                        <tr style="background:var(--bg-subtle);">
+
+                                            <th style="padding:12px 16px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Name</th>
+
+                                            <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Counter PIN</th>
+
+                                            <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Discount Ceiling</th>
+
+                                            <th style="padding:12px 16px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Last Signed In</th>
+
+                                            <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Status</th>
+
+                                            <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Actions</th>
+
+                                        </tr>
+
+                                    </thead>
+
+                                    <tbody id="staffTableBody">
+
+                                        <tr>
+
+                                            <td colspan="6" class="text-center text-muted p-30">Loading...</td>
+
+                                        </tr>
+
+                                    </tbody>
+
+                                </table>
+
+                            </div>
+
+                            </div>
+
+                            <!-- Page 2: Roles & Tab Access -->
+
+                            <div data-sm-pane="roles" style="display:none;">
+
+                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
+
+                                    <span class="text-muted-small">Define which dashboard tabs each role can open. Custom roles apply to this outlet only.</span>
+
+                                    <button id="btnAddRole" class="btn-primary"><i data-lucide="plus" class="icon-14"></i> New Role</button>
+
+                                </div>
+
+                                <div id="rolesList"></div>
+
+                            </div>
+
+                            <!-- Page 3: Attendance (clock in/out) -->
+
+                            <div data-sm-pane="attendance" style="display:none;">
+
+                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
+
+                                    <span id="attDateLabel" class="text-muted-small"></span>
+
+                                    <button id="btnAttRefresh" class="btn-secondary"><i data-lucide="refresh-cw" class="icon-14"></i> Refresh</button>
+
+                                </div>
+
+                                <div id="attTodayList"></div>
+
+                                <h4 class="mb-8" style="margin-top:20px;"><i data-lucide="history" class="icon-16"></i> Last 7 days</h4>
+
+                                <div class="table-container" style="overflow-x:auto;">
+
+                                    <table class="staff-table" style="width:100%;border-collapse:collapse;">
+
+                                        <thead>
+
+                                            <tr style="background:var(--bg-subtle);">
+
+                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Staff</th>
+
+                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Date</th>
+
+                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">In</th>
+
+                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Out</th>
+
+                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Hours</th>
+
+                                            </tr>
+
+                                        </thead>
+
+                                        <tbody id="attHistoryBody">
+
+                                            <tr><td colspan="5" class="text-center text-muted p-20">Loading...</td></tr>
+
+                                        </tbody>
+
+                                    </table>
+
+                                </div>
+
+                            </div>
+
+                            <!-- Page 4: Shift planner (weekly grid + clash check) -->
+
+                            <div data-sm-pane="shifts" style="display:none;">
+
+                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
+
+                                    <input type="week" id="shiftWeek" class="form-input" style="width:auto;" aria-label="Shift week">
+
+                                    <button id="btnShiftSave" class="btn-primary"><i data-lucide="save" class="icon-14"></i> Save Week</button>
+
+                                </div>
+
+                                <div class="table-container" style="overflow-x:auto;">
+
+                                    <table class="staff-table" style="width:100%;border-collapse:collapse;">
+
+                                        <thead>
+
+                                            <tr style="background:var(--bg-subtle);" id="shiftGridHead"></tr>
+
+                                        </thead>
+
+                                        <tbody id="shiftGridBody"></tbody>
+
+                                    </table>
+
+                                </div>
+
+                                <small class="text-muted-small">24h times. Same staff overlapping on the same day is blocked on save. Leave both times blank for a day off.</small>
+
+                            </div>
+
+                            <!-- Page 5: Leave requests -->
+
+                            <div data-sm-pane="leave" style="display:none;">
+
+                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
+
+                                    <span class="text-muted-small">Approved UNPAID days feed payroll deductions.</span>
+
+                                    <button id="btnLeaveAdd" class="btn-primary"><i data-lucide="plus" class="icon-14"></i> Request Leave</button>
+
+                                </div>
+
+                                <div id="leaveAddForm" class="glass-card p-16 mb-16" style="display:none;">
+
+                                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+
+                                        <div class="form-group-mini"><label class="form-label-small">Staff</label><select id="leaveStaff" class="form-input"></select></div>
+
+                                        <div class="form-group-mini"><label class="form-label-small">From</label><input type="date" id="leaveFrom" class="form-input"></div>
+
+                                        <div class="form-group-mini"><label class="form-label-small">To</label><input type="date" id="leaveTo" class="form-input"></div>
+
+                                        <div class="form-group-mini"><label class="form-label-small" style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="leavePaid"> Paid</label></div>
+
+                                        <button id="btnLeaveSubmit" class="btn-primary">Save Request</button>
+
+                                    </div>
+
+                                </div>
+
+                                <div class="table-container" style="overflow-x:auto;">
+
+                                    <table class="staff-table" style="width:100%;border-collapse:collapse;">
+
+                                        <thead>
+
+                                            <tr style="background:var(--bg-subtle);">
+
+                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Staff</th>
+
+                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">From</th>
+
+                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">To</th>
+
+                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Paid</th>
+
+                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Status</th>
+
+                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Actions</th>
+
+                                            </tr>
+
+                                        </thead>
+
+                                        <tbody id="leaveTableBody">
+
+                                            <tr><td colspan="6" class="text-center text-muted p-20">Loading...</td></tr>
+
+                                        </tbody>
+
+                                    </table>
+
+                                </div>
+
+                            </div>
+
+                            <!-- Page 6: Payroll run -->
+
+                            <div data-sm-pane="payroll" style="display:none;">
+
+                                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;" class="mb-16">
+
+                                    <div class="form-group-mini"><label class="form-label-small">Period start</label><input type="date" id="payPeriodStart" class="form-input"></div>
+
+                                    <div class="form-group-mini"><label class="form-label-small">Period end</label><input type="date" id="payPeriodEnd" class="form-input"></div>
+
+                                    <div class="form-group-mini"><label class="form-label-small">Tip pool (&#8377;)</label><input type="number" id="payTipPool" class="form-input" min="0" step="0.01" placeholder="0"></div>
+
+                                    <button id="btnPayPreview" class="btn-primary"><i data-lucide="calculator" class="icon-14"></i> Preview</button>
+
+                                    <button id="btnPayClose" class="btn-primary" style="display:none;"><i data-lucide="lock" class="icon-14"></i> Close Run</button>
+
+                                    <button id="btnPayCsv" class="btn-secondary" style="display:none;"><i data-lucide="download" class="icon-14"></i> CSV</button>
+
+                                </div>
+
+                                <div class="table-container" style="overflow-x:auto;">
+
+                                    <table class="staff-table" style="width:100%;border-collapse:collapse;">
+
+                                        <thead>
+
+                                            <tr style="background:var(--bg-subtle);">
+
+                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Staff</th>
+
+                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Type</th>
+
+                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Hours</th>
+
+                                                <th style="padding:10px 14px;text-align:right;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Base Pay</th>
+
+                                                <th style="padding:10px 14px;text-align:right;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Tips</th>
+
+                                                <th style="padding:10px 14px;text-align:right;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Unpaid Leave</th>
+
+                                                <th style="padding:10px 14px;text-align:right;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Net Pay</th>
+
+                                            </tr>
+
+                                        </thead>
+
+                                        <tbody id="payPreviewBody">
+
+                                            <tr><td colspan="7" class="text-center text-muted p-20">Pick a period and preview.</td></tr>
+
+                                        </tbody>
+
+                                    </table>
+
+                                </div>
+
+                                <small id="payPreviewNote" class="text-muted-small"></small>
+
+                                <h4 class="mb-8" style="margin-top:20px;"><i data-lucide="lock" class="icon-16"></i> Closed runs</h4>
+
+                                <div id="payRunsList" class="text-muted-small">Loading...</div>
+
+                            </div>
+
+                        </div>
+
+                </div>
+            </section>
 
             <section id="tab-riders" class="tab-content hidden">
 
@@ -1784,7 +2111,6 @@
                         <button class="settings-subtab" data-subtab="receipt-dev">Receipt & Dev</button>
                         <button class="settings-subtab" data-subtab="qr-menu-offer">QR Menu Offer Control</button>
                         <button class="settings-subtab" data-subtab="features">Features</button>
-                        <button class="settings-subtab" data-subtab="staff-management">Staff Management</button>
                         <button class="settings-subtab" data-subtab="security-audit">Security Audit</button>
                     </div>
 
@@ -2233,320 +2559,6 @@
                                             </div>
 
 </div>
-
-                            </div>
-
-                        </div>
-
-                        <!-- Staff Management -->
-
-                        <div class="glass-card p-20 grid-full" data-settings-section="staff-management">
-
-                            <div class="flex-between mb-20" style="flex-wrap:wrap;gap:10px;align-items:center;">
-
-                                <div>
-
-                                    <h4 class="mb-4"><i data-lucide="users" class="icon-16"></i> Staff Management</h4>
-
-                                    <p class="text-muted-small">Manage staff accounts, roles, discount ceilings and counter PINs. Only Owners and Super Admins can make changes.</p>
-
-                                </div>
-
-                            </div>
-
-                            <div class="sm-subtabs" role="tablist" aria-label="Staff Management pages">
-
-                                <button type="button" class="sm-subtab active" data-sm-page="staff" role="tab" aria-selected="true">Staff</button>
-
-                                <button type="button" class="sm-subtab" data-sm-page="roles" role="tab" aria-selected="false">Roles &amp; Access</button>
-
-                                <button type="button" class="sm-subtab" data-sm-page="attendance" role="tab" aria-selected="false">Attendance</button>
-
-                                <button type="button" class="sm-subtab" data-sm-page="shifts" role="tab" aria-selected="false">Shifts</button>
-
-                                <button type="button" class="sm-subtab" data-sm-page="leave" role="tab" aria-selected="false">Leave</button>
-
-                                <button type="button" class="sm-subtab" data-sm-page="payroll" role="tab" aria-selected="false">Payroll</button>
-
-                            </div>
-
-                            <!-- Page 1: Staff accounts -->
-
-                            <div data-sm-pane="staff">
-
-                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
-
-                                    <span id="smStaffCount" class="text-muted-small">Loading staff…</span>
-
-                                    <button id="btnAddStaff" class="btn-primary"><i data-lucide="plus" class="icon-14"></i> Add Staff</button>
-
-                                </div>
-
-                            <div class="table-container" style="overflow-x:auto;">
-
-                                <table class="staff-table" style="width:100%;border-collapse:collapse;">
-
-                                    <thead>
-
-                                        <tr style="background:var(--bg-subtle);">
-
-                                            <th style="padding:12px 16px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Name</th>
-
-                                            <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Counter PIN</th>
-
-                                            <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Discount Ceiling</th>
-
-                                            <th style="padding:12px 16px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Last Signed In</th>
-
-                                            <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Status</th>
-
-                                            <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Actions</th>
-
-                                        </tr>
-
-                                    </thead>
-
-                                    <tbody id="staffTableBody">
-
-                                        <tr>
-
-                                            <td colspan="6" class="text-center text-muted p-30">Loading...</td>
-
-                                        </tr>
-
-                                    </tbody>
-
-                                </table>
-
-                            </div>
-
-                            </div>
-
-                            <!-- Page 2: Roles & Tab Access -->
-
-                            <div data-sm-pane="roles" style="display:none;">
-
-                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
-
-                                    <span class="text-muted-small">Define which dashboard tabs each role can open. Custom roles apply to this outlet only.</span>
-
-                                    <button id="btnAddRole" class="btn-primary"><i data-lucide="plus" class="icon-14"></i> New Role</button>
-
-                                </div>
-
-                                <div id="rolesList"></div>
-
-                            </div>
-
-                            <!-- Page 3: Attendance (clock in/out) -->
-
-                            <div data-sm-pane="attendance" style="display:none;">
-
-                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
-
-                                    <span id="attDateLabel" class="text-muted-small"></span>
-
-                                    <button id="btnAttRefresh" class="btn-secondary"><i data-lucide="refresh-cw" class="icon-14"></i> Refresh</button>
-
-                                </div>
-
-                                <div id="attTodayList"></div>
-
-                                <h4 class="mb-8" style="margin-top:20px;"><i data-lucide="history" class="icon-16"></i> Last 7 days</h4>
-
-                                <div class="table-container" style="overflow-x:auto;">
-
-                                    <table class="staff-table" style="width:100%;border-collapse:collapse;">
-
-                                        <thead>
-
-                                            <tr style="background:var(--bg-subtle);">
-
-                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Staff</th>
-
-                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Date</th>
-
-                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">In</th>
-
-                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Out</th>
-
-                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Hours</th>
-
-                                            </tr>
-
-                                        </thead>
-
-                                        <tbody id="attHistoryBody">
-
-                                            <tr><td colspan="5" class="text-center text-muted p-20">Loading...</td></tr>
-
-                                        </tbody>
-
-                                    </table>
-
-                                </div>
-
-                            </div>
-
-                            <!-- Page 4: Shift planner (weekly grid + clash check) -->
-
-                            <div data-sm-pane="shifts" style="display:none;">
-
-                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
-
-                                    <input type="week" id="shiftWeek" class="form-input" style="width:auto;" aria-label="Shift week">
-
-                                    <button id="btnShiftSave" class="btn-primary"><i data-lucide="save" class="icon-14"></i> Save Week</button>
-
-                                </div>
-
-                                <div class="table-container" style="overflow-x:auto;">
-
-                                    <table class="staff-table" style="width:100%;border-collapse:collapse;">
-
-                                        <thead>
-
-                                            <tr style="background:var(--bg-subtle);" id="shiftGridHead"></tr>
-
-                                        </thead>
-
-                                        <tbody id="shiftGridBody"></tbody>
-
-                                    </table>
-
-                                </div>
-
-                                <small class="text-muted-small">24h times. Same staff overlapping on the same day is blocked on save. Leave both times blank for a day off.</small>
-
-                            </div>
-
-                            <!-- Page 5: Leave requests -->
-
-                            <div data-sm-pane="leave" style="display:none;">
-
-                                <div class="flex-between mb-16" style="flex-wrap:wrap;gap:10px;align-items:center;">
-
-                                    <span class="text-muted-small">Approved UNPAID days feed payroll deductions.</span>
-
-                                    <button id="btnLeaveAdd" class="btn-primary"><i data-lucide="plus" class="icon-14"></i> Request Leave</button>
-
-                                </div>
-
-                                <div id="leaveAddForm" class="glass-card p-16 mb-16" style="display:none;">
-
-                                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
-
-                                        <div class="form-group-mini"><label class="form-label-small">Staff</label><select id="leaveStaff" class="form-input"></select></div>
-
-                                        <div class="form-group-mini"><label class="form-label-small">From</label><input type="date" id="leaveFrom" class="form-input"></div>
-
-                                        <div class="form-group-mini"><label class="form-label-small">To</label><input type="date" id="leaveTo" class="form-input"></div>
-
-                                        <div class="form-group-mini"><label class="form-label-small" style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="leavePaid"> Paid</label></div>
-
-                                        <button id="btnLeaveSubmit" class="btn-primary">Save Request</button>
-
-                                    </div>
-
-                                </div>
-
-                                <div class="table-container" style="overflow-x:auto;">
-
-                                    <table class="staff-table" style="width:100%;border-collapse:collapse;">
-
-                                        <thead>
-
-                                            <tr style="background:var(--bg-subtle);">
-
-                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Staff</th>
-
-                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">From</th>
-
-                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">To</th>
-
-                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Paid</th>
-
-                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Status</th>
-
-                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Actions</th>
-
-                                            </tr>
-
-                                        </thead>
-
-                                        <tbody id="leaveTableBody">
-
-                                            <tr><td colspan="6" class="text-center text-muted p-20">Loading...</td></tr>
-
-                                        </tbody>
-
-                                    </table>
-
-                                </div>
-
-                            </div>
-
-                            <!-- Page 6: Payroll run -->
-
-                            <div data-sm-pane="payroll" style="display:none;">
-
-                                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;" class="mb-16">
-
-                                    <div class="form-group-mini"><label class="form-label-small">Period start</label><input type="date" id="payPeriodStart" class="form-input"></div>
-
-                                    <div class="form-group-mini"><label class="form-label-small">Period end</label><input type="date" id="payPeriodEnd" class="form-input"></div>
-
-                                    <div class="form-group-mini"><label class="form-label-small">Tip pool (&#8377;)</label><input type="number" id="payTipPool" class="form-input" min="0" step="0.01" placeholder="0"></div>
-
-                                    <button id="btnPayPreview" class="btn-primary"><i data-lucide="calculator" class="icon-14"></i> Preview</button>
-
-                                    <button id="btnPayClose" class="btn-primary" style="display:none;"><i data-lucide="lock" class="icon-14"></i> Close Run</button>
-
-                                    <button id="btnPayCsv" class="btn-secondary" style="display:none;"><i data-lucide="download" class="icon-14"></i> CSV</button>
-
-                                </div>
-
-                                <div class="table-container" style="overflow-x:auto;">
-
-                                    <table class="staff-table" style="width:100%;border-collapse:collapse;">
-
-                                        <thead>
-
-                                            <tr style="background:var(--bg-subtle);">
-
-                                                <th style="padding:10px 14px;text-align:left;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Staff</th>
-
-                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Type</th>
-
-                                                <th style="padding:10px 14px;text-align:center;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Hours</th>
-
-                                                <th style="padding:10px 14px;text-align:right;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Base Pay</th>
-
-                                                <th style="padding:10px 14px;text-align:right;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Tips</th>
-
-                                                <th style="padding:10px 14px;text-align:right;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Unpaid Leave</th>
-
-                                                <th style="padding:10px 14px;text-align:right;font-weight:600;color:var(--text-secondary);border-bottom:1px solid var(--border-color);white-space:nowrap;">Net Pay</th>
-
-                                            </tr>
-
-                                        </thead>
-
-                                        <tbody id="payPreviewBody">
-
-                                            <tr><td colspan="7" class="text-center text-muted p-20">Pick a period and preview.</td></tr>
-
-                                        </tbody>
-
-                                    </table>
-
-                                </div>
-
-                                <small id="payPreviewNote" class="text-muted-small"></small>
-
-                                <h4 class="mb-8" style="margin-top:20px;"><i data-lucide="lock" class="icon-16"></i> Closed runs</h4>
-
-                                <div id="payRunsList" class="text-muted-small">Loading...</div>
 
                             </div>
 
@@ -6127,7 +6139,8 @@
 
                     <div class="glass-card">
                         <h4 class="section-card-heading"><i data-lucide="chef-hat" class="icon-14"></i> Kitchen Display (KDS)</h4>
-                        <div class="kds-columns">
+                        <details class="kds-review" hidden><summary></summary><p>These tickets have no kitchen update in 12 hours or no recorded time. Check the order before closing it. No status or payment has changed.</p><div class="kds-review-list"></div></details>
+                    <div class="kds-columns">
                             <div class="kds-column">
                                 <div class="kds-column-header kds-header-new"><span>New</span> <span data-kds-count="new" class="kds-count">0</span></div>
                                 <div data-kds-col="new" class="kds-column-body"></div>

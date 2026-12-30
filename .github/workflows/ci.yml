@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, staff-kitchen-review]
   pull_request:
 
 env:
@@ -173,6 +173,10 @@ jobs:
 
       - name: Verify loyalty dashboard in Chromium
         run: node tests/loyalty-dashboard.browser.mjs
+      - name: Check kitchen queue and Staff Management in Chromium
+        run: |
+          node tests/staff-kitchen.check.mjs
+          node tests/staff-workspace.browser.mjs
 
       - name: Menu sub-tabs guard (one sidebar entry, three sub-tabs)
         run: node tests/admin-menu-subtabs.check.mjs

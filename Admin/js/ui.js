@@ -67,7 +67,7 @@ export const TAB_DEFS = [
     ['walkin', 'POS (Walk-in)'], ['tables', 'Tables'], ['promotions', 'Promotions'],
     ['discounts', 'Discounts'], ['menu', 'Menu'], ['categories', 'Categories'],
     ['combos', 'Combos'],
-    ['inventory', 'Inventory'], ['riders', 'Riders'],
+    ['inventory', 'Inventory'], ['staff-management', 'Staff Management'], ['riders', 'Riders'],
     ['loyalty', 'Loyalty'], ['chat', 'WhatsApp Chat'], ['reports', 'Reports'],
     ['riderAnalytics', 'Rider Analytics'], ['feedback', 'Feedback'], ['liveTracker', 'Live Tracker'],
     ['payments', 'Payments'], ['expenses', 'Expenses'], ['notifications', 'Notifications'], ['customer-app', 'Customer APP'],
@@ -84,7 +84,7 @@ const ALL_TABS = TAB_DEFS.map(t => t[0]);
 // Discounts is in: offers can be prepared before go-live and the tab has no side effects.
 // Chat is NOT in: it is the customer-conversation tab, and the WhatsApp connection is done by Supreme.
 // The database rules also refuse order/table-session writes while locked; this list is the friendly UI layer.
-export const SETUP_TABS = ['dashboard', 'menu', 'categories', 'combos', 'tables', 'discounts', 'inventory', 'settings', 'costs', 'notifications', 'customer-app'];
+export const SETUP_TABS = ['dashboard', 'staff-management', 'menu', 'categories', 'combos', 'tables', 'discounts', 'inventory', 'settings', 'costs', 'notifications', 'customer-app'];
 const _allExcept = (skip) => ALL_TABS.filter(t => !skip.includes(t));
 
 // Built-in matrix — the default for every outlet until an admin saves a
@@ -116,7 +116,15 @@ let _roleWarned = false;
 export const MENU_GROUP = ['menu', 'categories', 'combos'];
 const navIdFor = (tabId) => `menu-${MENU_GROUP.includes(tabId) ? 'menu' : tabId}`;
 
+// Staff access is fixed, never inferred from a custom level or tab grant.
+export const staffAccess = (actor) => {
+    if (!actor || actor.isActive === false || actor.disabled === true) return false;
+    return actor.isSuper === true || actor.isSupreme === true ||
+        ['admin', 'owner', 'manager'].includes(String(actor.role || '').trim().toLowerCase());
+};
+
 export const canAccessTab = (tabId) => {
+    if (tabId === 'staff-management') return staffAccess(state.adminData);
     if (state.adminData?.isSuper || state.adminData?.isSupreme) return true; // supreme/super bypass the matrix
     const key = (state.adminData?.role || '').toLowerCase().trim();
     // Treat "Super Admin"/"Supreme Admin" role names as full access even when
@@ -253,6 +261,12 @@ export async function loadTabData(tabId) {
             _initPosKeyboardShortcuts();
             break;
         }
+        case 'staff-management': {
+            if (!staffAccess(state.adminData)) return;
+            const staff = await mod('staff-management');
+            await staff.mountStaff();
+            break;
+        }
         case 'settings': {
             const { loadStoreSettings } = await mod('settings');
             loadStoreSettings();
@@ -371,6 +385,7 @@ export const switchTab = async (tabId, skipHistory = false) => {
     }
 
     const previousTab = state.currentActiveTab;
+    if (state.currentActiveTab === 'staff-management') window.dispatchEvent(new Event('fh-staff-exit'));
     state.currentActiveTab = tabId;
     const titleEl = document.getElementById('currentTabTitle');
     if (titleEl) titleEl.textContent = TAB_DEFS.find(([id]) => id === tabId)?.[1] || tabId;

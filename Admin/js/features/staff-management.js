@@ -2,7 +2,7 @@ import { state } from '../state.js';
 import { BUSINESS_ID, db, Outlet, ref, get, set, update, push, remove, onValue, query, orderByChild, equalTo, runTransaction } from '../firebase.js';
 import { auth, signOut, createUserWithEmailAndPassword, sendPasswordResetEmail, getSecondaryAuth } from '../firebase.js';
 import { logAudit, showToast, showConfirm, hashPin, hashEmail, escapeHtml, showPinModal, capitalize, formatRelativeTime, logStaffChange, showPinPrompt } from '../utils.js';
-import { loadLucide, getRoles, roleLevel, TAB_DEFS, DEFAULT_ROLES } from '../ui.js';
+import { canAccessTab, loadLucide, getRoles, roleLevel, TAB_DEFS, DEFAULT_ROLES } from '../ui.js';
 import { computePayroll, round2 as payRound2 } from '../../shared/payroll-math.js';
 
 // --- STATE ---
@@ -21,10 +21,12 @@ window.staffManagementRetry = () => loadStaffList();
 // Two-page layout inside the section: Staff | Roles & Access
 // (Phase 3 added: attendance / shifts / leave / payroll pages)
 function showSmPage(page) {
+    if (!canViewStaffManagement()) return;
     document.querySelectorAll('[data-sm-pane]').forEach(el => { el.style.display = el.dataset.smPane === page ? '' : 'none'; });
     document.querySelectorAll('.sm-subtab').forEach(b => {
         const on = b.dataset.smPage === page;
         b.classList.toggle('active', on);
+        b.tabIndex = on ? 0 : -1;
         b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     // Lazy-load page data on first visit (idempotent)
@@ -44,17 +46,115 @@ function canEditRole(actorRole, targetRole) {
     return roleLevel(actorRole) > roleLevel(targetRole);
 }
 
+let staffSession = '';
+let pageEpoch = 0;
+let payUnsubscribe;
+const byId = id => document.getElementById(id);
+const sessionKey = () => [auth.currentUser?.uid, BUSINESS_ID(), Outlet.current].join('/');
+const adminOnly = () => state.adminData?.isSuper || state.adminData?.isSupreme ||
+    ['admin','owner'].includes(String(state.adminData?.role).toLowerCase());
 function canViewStaffManagement() {
-    return roleLevel(state.adminData?.role) >= 1; // manager and above
+    return !!staffSession && staffSession === sessionKey() && state.currentActiveTab === 'staff-management' &&
+        !!auth.currentUser && canAccessTab('staff-management');
+}
+function requireStaffAccess() {
+    if (!canViewStaffManagement()) throw new Error('Staff Management requires an administrator or manager.');
+}
+function leaveStaff() {
+    pageEpoch++;
+    staffSession = '';
+    stopStaffListener();
+    _leaveUnsub?.();
+    payUnsubscribe?.();
+    _leaveUnsub = payUnsubscribe = null;
+    _attInitialized = _shiftsInitialized = _leaveInitialized = _payRunsInitialized = false;
+    _staffListCache = [];
+    _leaveCache = {};
+    _payPreview = null;
+    byId('smWorkspace').hidden = true;
+    for (const id of ['staffTableBody','rolesList','leaveTableBody','payPreviewBody','payPreviewNote','payRunsList','leaveStaff','attTodayList','attHistoryBody','shiftGridBody']) byId(id)?.replaceChildren();
+    byId('staffForm')?.reset();
+    closeStaffModal();
+    closeRoleModal();
+}
+window.addEventListener('fh-staff-exit', leaveStaff);
+document.addEventListener('tenantResolved', () => {
+    if (staffSession && staffSession !== sessionKey()) leaveStaff();
+});
+
+export async function mountStaff() {
+    if (state.currentActiveTab !== 'staff-management' || !canAccessTab('staff-management') || !auth.currentUser) return;
+    leaveStaff();
+    const epoch = pageEpoch, key = sessionKey();
+    const gate = byId('smGate');
+    gate.hidden = false;
+    gate.textContent = 'Checking staff access…';
+    const valid = () => epoch === pageEpoch && key === sessionKey() &&
+        state.currentActiveTab === 'staff-management' && canAccessTab('staff-management');
+    try {
+        const enabled = await get(Outlet.ref('settings/features/staffManagement'));
+        if (!valid()) return;
+        if (enabled.val() !== true) {
+            gate.innerHTML = '<h3>Set up Staff Management</h3><p>Manage team access, shifts, time off and payroll here.</p>';
+            if (!adminOnly()) {
+                gate.append('Ask your administrator to enable Staff Management for this outlet.');
+                return;
+            }
+            const enable = document.createElement('button');
+            enable.className = 'btn-primary';
+            enable.textContent = 'Enable for this outlet';
+            gate.append(enable);
+            enable.onclick = async () => {
+                if (!valid() || !adminOnly()) return;
+                enable.disabled = true;
+                try {
+                    await set(Outlet.ref('settings/features/staffManagement'), true);
+                    if (valid()) { state.features.staffManagement = true; await mountStaff(); }
+                } catch { enable.disabled = false; showToast('Could not enable staff management. Try again.', 'error'); }
+            };
+            return;
+        }
+        staffSession = key;
+        byId('smSearch').value = '';
+        byId('smStatus').value = 'all';
+        byId('smSearch').oninput = byId('smStatus').onchange = renderStaffTable;
+        document.querySelectorAll('[data-sm-go]').forEach(b => {
+            b.onclick = () => b.dataset.smGo === 'add' ? openAddModal() : showSmPage(b.dataset.smGo);
+        });
+        document.querySelectorAll('.sm-subtab').forEach((button, i, tabs) => {
+            button.onkeydown = event => {
+                if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+                event.preventDefault();
+                const j = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+                    (i + tabs.length + (event.key === 'ArrowRight' ? 1 : -1)) % tabs.length;
+                tabs[j].focus(); tabs[j].click();
+            };
+        });
+        showSmPage('staff');
+        renderRolesList();
+        await loadStaffList();
+        if (!valid()) return;
+        byId('smGuide').open = !_staffListCache.length;
+        gate.hidden = true;
+        byId('smWorkspace').hidden = false;
+        refreshIcons(byId('smWorkspace'));
+    } catch {
+        if (valid()) {
+            gate.innerHTML = 'Staff could not be loaded. <button type="button" class="btn-secondary">Retry</button>';
+            gate.querySelector('button').onclick = mountStaff;
+        }
+    }
 }
 
 // --- CORE FUNCTIONS ---
 
 export async function loadStaffList() {
-    console.log('[StaffManagement] Loading staff list...');
+    requireStaffAccess();
+    const epoch = pageEpoch;
     setStaffTableState('loading');
     try {
         const snap = await get(Outlet.ref('staff'));
+        if (epoch !== pageEpoch || !canViewStaffManagement()) return;
         const staff = [];
         if (snap.exists()) {
             snap.forEach(child => { staff.push({ uid: child.key, ...child.val() }); });
@@ -73,7 +173,8 @@ export async function loadStaffList() {
     }
 }
 
-export async function createStaffAccount({ email, displayName, role, initialPassword, payType, rate }) {
+export async function createStaffAccount({ email, displayName, role, initialPassword, payType, rate, ceilingPct = 0 }) {
+    requireStaffAccess();
     console.log('[StaffManagement] Creating staff account:', email, role);
     
     // Validate role against this outlet's role definitions
@@ -84,6 +185,8 @@ export async function createStaffAccount({ email, displayName, role, initialPass
     if (roleLevel(state.adminData?.role) < roleLevel(role)) {
         throw new Error('You cannot create an account with a role higher than your own');
     }
+    if (!canEditRole(state.adminData.role, role)) throw new Error('Choose a role below your own.');
+    if (ceilingPct < 0 || ceilingPct > 100) throw new Error('Discount must be 0–100%.');
     // Only an Owner may create another Owner account (Admin at level 2 cannot
     // escalate a peer to Owner).
     if (role === 'owner' && state.adminData?.role?.toLowerCase() !== 'owner') {
@@ -116,33 +219,22 @@ export async function createStaffAccount({ email, displayName, role, initialPass
     }
     const uid = userCred.user.uid;
 
-    // Provision the login node first — dashboard entry, role→tab gating and
-    // outlet rules all read admins/{uid}
-    await set(ref(db, `admins/${uid}`), {
+    requireStaffAccess();
+    const login = {
         email: normalizedEmail,
         outlet: Outlet.current,
         businessId: BUSINESS_ID(),
         name: displayName.trim(),
         role,
         fcmToken: ''
-    });
-    
-    // 2. Send password reset email (staff sets own password)
-    try {
-        await sendPasswordResetEmail(auth, email);
-    } catch (e) {
-        console.warn('[StaffManagement] Password reset email failed:', e);
-        // Don't fail the whole operation - staff can use "Forgot password" later
-    }
-    
-    // 3. Write staff record
+    };
     const staffData = {
         uid,
         email: normalizedEmail,
         displayName: displayName.trim(),
         role,
         isActive: true,
-        discountCeilingPct: 0, // 0 = inherit outlet ceiling
+        discountCeilingPct: ceilingPct, // 0 = inherit outlet ceiling
         payType: payType || 'MONTHLY',
         rate: rate ?? null, // null = excluded from payroll until a rate is set
         counterPinHash: null,
@@ -152,23 +244,22 @@ export async function createStaffAccount({ email, displayName, role, initialPass
         lastSignedIn: null
     };
     
-    await set(Outlet.staff(uid), staffData);
-    
-    // 4. Write email index for uniqueness enforcement using transaction
-    // The rule validates !data.exists() - transaction retries if email taken
     const emailHash = await hashEmail(normalizedEmail);
-    const emailIndexRef = ref(db, `businesses/${BUSINESS_ID()}/outlets/${Outlet.current}/emailIndex/${emailHash}`);
-    await runTransaction(emailIndexRef, (currentData) => {
-        if (currentData === null || currentData === undefined) {
-            return uid;
-        }
-        throw new Error('Email already registered');
+    requireStaffAccess();
+    const base = `businesses/${BUSINESS_ID()}/outlets/${Outlet.current}`;
+    await update(ref(db), {
+        [`admins/${uid}`]: login,
+        [`${base}/staff/${uid}`]: staffData,
+        [`${base}/emailIndex/${emailHash}`]: uid
     });
-    
-    // 5. Audit log
+    try { await sendPasswordResetEmail(auth, normalizedEmail); }
+    catch { showToast('Account created. Use Forgot password to request another email.', 'warning'); }
+    if (!canViewStaffManagement()) return uid;
+
     await logStaffChange('staff_create', uid, null, staffData, `Created ${role} account`);
     
     // 6. Refresh local cache
+    _staffListCache = _staffListCache.filter(s => s.uid !== uid);
     _staffListCache.push({ uid, ...staffData });
     _staffListCache.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
     
@@ -176,6 +267,7 @@ export async function createStaffAccount({ email, displayName, role, initialPass
 }
 
 export async function updateStaff(uid, updates) {
+    requireStaffAccess();
     console.log('[StaffManagement] Updating staff:', uid, updates);
     
     const oldSnap = await get(Outlet.staff(uid));
@@ -217,12 +309,13 @@ export async function updateStaff(uid, updates) {
         updates.discountCeilingPct = 0;
     }
     
-    await update(Outlet.staff(uid), updates);
-    // Keep the login node's role in sync — dashboard gating and rules read admins/{uid}
-    if (updates.role && updates.role !== oldVal.role) {
-        await update(ref(db, `admins/${uid}`), { role: updates.role })
-            .catch(e => console.warn('[StaffManagement] admins role sync failed:', e));
+    requireStaffAccess();
+    const changes = {};
+    for (const [field, value] of Object.entries(updates)) {
+        changes[`businesses/${BUSINESS_ID()}/outlets/${Outlet.current}/staff/${uid}/${field}`] = value;
     }
+    if (updates.role && updates.role !== oldVal.role) changes[`admins/${uid}/role`] = updates.role;
+    await update(ref(db), changes);
     await logStaffChange('staff_update', uid, oldVal, updates, 'Updated staff profile');
     
     // Refresh cache
@@ -233,6 +326,7 @@ export async function updateStaff(uid, updates) {
 }
 
 export async function resetCounterPin(uid) {
+    requireStaffAccess();
     console.log('[StaffManagement] Resetting counter PIN for:', uid);
     
     const oldSnap = await get(Outlet.staff(uid));
@@ -265,6 +359,7 @@ export async function resetCounterPin(uid) {
 }
 
 export async function disableStaff(uid) {
+    requireStaffAccess();
     console.log('[StaffManagement] Disabling staff:', uid);
     
     if (uid === state.adminData?.uid) throw new Error('You cannot disable your own account');
@@ -280,6 +375,7 @@ export async function disableStaff(uid) {
 }
 
 export async function enableStaff(uid) {
+    requireStaffAccess();
     console.log('[StaffManagement] Enabling staff:', uid);
     
     await update(Outlet.staff(uid), { isActive: true });
@@ -290,6 +386,7 @@ export async function enableStaff(uid) {
 }
 
 export async function setStaffCeiling(uid, ceilingPct) {
+    requireStaffAccess();
     console.log('[StaffManagement] Setting ceiling for:', uid, ceilingPct);
     
     const ceiling = Math.max(0, Math.min(100, parseInt(ceilingPct) || 0));
@@ -323,6 +420,10 @@ export function renderStaffTable() {
     if (!tbody) return;
     
     const canManage = canViewStaffManagement();
+    if (!canManage) return;
+    const activeCount = _staffListCache.filter(s => s.isActive !== false).length;
+    byId('smTeamSummary').textContent = activeCount + ' active  ·  ' +
+        (_staffListCache.length - activeCount) + ' disabled  ·  ' + payrollStaff().length + ' on payroll';
 
     // Pane header count chip
     const countEl = document.getElementById('smStaffCount');
@@ -380,12 +481,20 @@ export function renderStaffTable() {
     const rolesOrder = ['owner', 'manager', 'cashier', 'waiter'];
     const roles = getRoles();
     const staffByRole = {};
+    const term = byId('smSearch').value.trim().toLowerCase();
+    const filter = byId('smStatus').value;
     for (const staff of _staffListCache) {
+        if (filter !== 'all' && (staff.isActive !== false) !== (filter === 'active')) continue;
+        if (![staff.displayName, staff.email, staff.role, roles[staff.role]?.name].some(v => String(v || '').toLowerCase().includes(term))) continue;
         const roleKey = staff.role || 'cashier';
         if (!staffByRole[roleKey]) staffByRole[roleKey] = [];
         staffByRole[roleKey].push(staff);
     }
     
+    if (!Object.keys(staffByRole).length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="p-20">No matches. Try another name or select All staff.</td></tr>';
+        return;
+    }
     // Only groups that have staff render — custom roles included, empty groups skipped
     const orderedRoleKeys = [
         ...rolesOrder.filter(k => staffByRole[k]),
@@ -427,7 +536,7 @@ export function renderStaffTable() {
                     '<span class="badge success">Active</span>' : 
                     '<span class="badge danger">Disabled</span>';
                 
-                const actions = canManage ? `
+                const actions = canManage && staff.uid !== auth.currentUser.uid && canEditRole(state.adminData.role,staff.role) ? `
                     <div class="flex-row flex-gap-4">
                         <button class="btn-icon-secondary btn-edit-staff" data-uid="${staff.uid}" title="Edit">
                             <i data-lucide="edit-2" class="icon-14"></i>
@@ -567,12 +676,14 @@ let _roleEditKey = null; // role key being edited in the roles modal (null = new
 function fillRoleSelect(selected) {
     const sel = document.getElementById('staffRole');
     sel.innerHTML = Object.entries(getRoles())
+        .filter(([key]) => canEditRole(state.adminData.role,key) && key !== 'owner')
         .map(([key, r]) => `<option value="${escapeHtml(key)}">${escapeHtml(r.name || capitalize(key))}</option>`)
         .join('');
     if (selected && getRoles()[selected]) sel.value = selected;
 }
 
 export function openAddModal() {
+    if (!canViewStaffManagement()) return;
     return new Promise((resolve) => {
         _staffModalResolve = resolve;
         const modal = document.getElementById('staffModal');
@@ -581,7 +692,7 @@ export function openAddModal() {
         
         // Reset form
         form.reset();
-        fillRoleSelect();
+        fillRoleSelect('cashier');
         document.getElementById('staffEditUid').value = '';
         document.getElementById('staffEmail').disabled = false;
         document.getElementById('staffInitialPasswordGroup').style.display = '';
@@ -604,6 +715,7 @@ export function openAddModal() {
 }
 
 export function openEditModal(uid) {
+    if (!canViewStaffManagement()) return;
     return new Promise((resolve) => {
         _staffModalResolve = resolve;
         const staff = _staffListCache.find(s => s.uid === uid);
@@ -651,11 +763,12 @@ function closeStaffModal() {
 // --- ROLES EDITOR (per-outlet role → tab access matrix) ---
 
 export function renderRolesList() {
+    if (!canViewStaffManagement()) return;
     const el = document.getElementById('rolesList');
     const addBtn = document.getElementById('btnAddRole');
     if (!el) return;
     const allowed = canViewStaffManagement();
-    if (addBtn) addBtn.style.display = allowed ? '' : 'none';
+    if (addBtn) addBtn.style.display = allowed && adminOnly() ? '' : 'none';
     if (!allowed) {
         el.innerHTML = '<p class="text-muted-small">Only managers and above can edit roles.</p>';
         return;
@@ -667,7 +780,8 @@ export function renderRolesList() {
     const tabLabels = Object.fromEntries(TAB_DEFS);
     
     el.innerHTML = Object.entries(roles).map(([key, r]) => {
-        const tabs = Array.isArray(r.tabs) ? r.tabs : [];
+        const tabs = (Array.isArray(r.tabs) ? r.tabs : []).filter(id => id !== 'staff-management');
+        if (['owner','admin','manager'].includes(key)) tabs.push('staff-management');
         const isSystem = !!DEFAULT_ROLES[key];
         const hasSettings = tabs.includes('settings');
         return `
@@ -679,10 +793,10 @@ export function renderRolesList() {
                         ${hasSettings ? '<span class="badge warning" style="font-size: 12px;"><i data-lucide="shield" class="icon-10"></i> Settings</span>' : ''}
                     </div>
                     <div class="flex-row flex-gap-4">
-                        <button class="btn-icon-secondary btn-edit-role" data-role="${escapeHtml(key)}" title="Edit Role">
+                        <button ${adminOnly() ? '' : 'hidden disabled'} class="btn-icon-secondary btn-edit-role" data-role="${escapeHtml(key)}" title="Edit Role">
                             <i data-lucide="edit-2" class="icon-14"></i>
                         </button>
-                        ${isSystem ? '' : `
+                        ${isSystem || !adminOnly() ? '' : `
                             <button class="btn-icon-danger btn-delete-role" data-role="${escapeHtml(key)}" title="Delete Role">
                                 <i data-lucide="trash-2" class="icon-14"></i>
                             </button>
@@ -709,6 +823,7 @@ export function renderRolesList() {
 }
 
 function openRoleModal(key) {
+    if (!canViewStaffManagement() || !adminOnly()) return;
     _roleEditKey = key || null;
     const role = key ? getRoles()[key] : null;
     document.getElementById('roleModalTitle').innerText = key ? `Edit Role: ${role?.name || key}` : 'New Role';
@@ -716,7 +831,7 @@ function openRoleModal(key) {
     document.getElementById('roleLevel').value = role?.level ?? 0;
     
     const tabs = Array.isArray(role?.tabs) ? role.tabs : [];
-    const tabIds = TAB_DEFS.map(t => t[0]);
+    const tabIds = TAB_DEFS.map(t => t[0]).filter(id => id !== 'staff-management');
     const tabLabels = Object.fromEntries(TAB_DEFS);
     
     // Toggle chips (grid layout declared inline on #roleTabsList in index.html)
@@ -762,6 +877,7 @@ function closeRoleModal() {
 }
 
 async function saveRole() {
+    if (!canViewStaffManagement() || !adminOnly()) return;
     const name = document.getElementById('roleName').value.trim();
     if (!name) return showToast('Role name is required', 'warning');
     const level = parseInt(document.getElementById('roleLevel').value, 10);
@@ -785,27 +901,12 @@ async function saveRole() {
         key = sanitizeKey(name);
         if (!key) return showToast('Role name must contain valid characters', 'warning');
         if (roles[key]) return showToast('A role with that name already exists', 'warning');
-    } else if (key !== sanitizeKey(name)) {
-        // Edit mode: name changed -> create new key, delete old
-        const newKey = sanitizeKey(name);
-        if (!newKey) return showToast('Role name must contain valid characters', 'warning');
-        if (roles[newKey]) return showToast('A role with that name already exists', 'warning');
-        // Reassign staff from old key to new key
-        const affectedStaff = _staffListCache.filter(s => s.role === key);
-        for (const staff of affectedStaff) {
-            await update(Outlet.staff(staff.uid), { role: newKey });
-            const idx = _staffListCache.findIndex(s => s.uid === staff.uid);
-            if (idx !== -1) _staffListCache[idx].role = newKey;
-            await logStaffChange('staff_update', staff.uid, { role: key }, { role: newKey }, `Role renamed: ${key} → ${newKey}`);
-        }
-        delete roles[key];
-        key = newKey;
     }
-    
-    // Check unique level (except for the role being edited)
-    const levelTaken = Object.entries(roles).some(([k, r]) => k !== key && r.level === level);
-    if (levelTaken) return showToast('Another role already uses this level', 'warning');
-    
+    // Keep the role key stable so renaming never breaks existing logins.
+    if (DEFAULT_ROLES[key] && level !== DEFAULT_ROLES[key].level)
+        return showToast('Default role levels are fixed.', 'warning');
+    if (!DEFAULT_ROLES[key] && level > 0)
+        return showToast('Custom roles must be below manager level.', 'warning');
     roles[key] = { name, level, tabs };
     try {
         await set(Outlet.ref('settings/roles'), roles);
@@ -819,30 +920,15 @@ async function saveRole() {
 }
 
 async function deleteRole() {
+    if (!canViewStaffManagement() || !adminOnly()) return;
     const key = _roleEditKey;
     if (!key || DEFAULT_ROLES[key]) return closeRoleModal();
     const roles = { ...getRoles() };
     const affectedStaff = _staffListCache.filter(s => s.role === key);
     const inUse = affectedStaff.length;
-    const ok = await showConfirm(
-        inUse
-            ? `"${roles[key]?.name || key}" is assigned to ${inUse} staff member(s). They will be reassigned to "Cashier". Delete anyway?`
-            : `Delete role "${roles[key]?.name || key}"?`,
-        'Delete Role'
-    );
-    if (!ok) return;
-    
-    // Reassign affected staff to 'cashier' before deleting role
-    if (inUse > 0) {
-        for (const staff of affectedStaff) {
-            await update(Outlet.staff(staff.uid), { role: 'cashier' });
-            // Update cache
-            const idx = _staffListCache.findIndex(s => s.uid === staff.uid);
-            if (idx !== -1) _staffListCache[idx].role = 'cashier';
-            await logStaffChange('staff_update', staff.uid, { role: key }, { role: 'cashier' }, `Reassigned due to role deletion: ${key}`);
-        }
-    }
-    
+    if (inUse) return showToast('Reassign staff before deleting this role.', 'warning');
+    if (!await showConfirm('Delete ' + (roles[key].name || key) + '?', 'Delete Role')) return;
+    if (!canViewStaffManagement() || !adminOnly()) return;
     delete roles[key];
     try {
         await set(Outlet.ref('settings/roles'), roles);
@@ -889,8 +975,8 @@ document.addEventListener('submit', async (e) => {
             showToast('Staff updated', 'success');
         } else {
             // Create new
-            const result = await createStaffAccount({ email, displayName, role, initialPassword, payType, rate });
-            showToast(`Account created! Temporary password: ${result.tempPassword}`, 'success', 8000);
+            await createStaffAccount({ email, displayName, role, initialPassword, payType, rate, ceilingPct });
+            showToast('Staff account created.', 'success');
         }
         closeStaffModal();
         renderStaffTable();
@@ -930,6 +1016,7 @@ document.addEventListener('keydown', (e) => {
 
 // --- REALTIME LISTENER (optional, for live updates) ---
 export function startStaffListener() {
+    if (!canViewStaffManagement()) return;
     if (_staffUnsub) return;
     const staffRef = query(Outlet.ref('staff'), orderByChild('displayName'));
     _staffUnsub = onValue(staffRef, (snap) => {
@@ -1003,6 +1090,7 @@ const hmToMinutes = (hm) => {
 let _attInitialized = false;
 
 function initAttendancePage() {
+    if (!canViewStaffManagement()) return;
     document.getElementById('attDateLabel').textContent =
         `Today — ${new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`;
     document.getElementById('btnAttRefresh').onclick = () => { renderAttendanceToday(); loadAttendanceHistory(); };
@@ -1097,6 +1185,7 @@ const SHIFT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 let _shiftsInitialized = false;
 
 function initShiftsPage() {
+    if (!canViewStaffManagement()) return;
     const weekInput = document.getElementById('shiftWeek');
     if (!weekInput.value) {
         // Default: current ISO week (input type=week value format 'YYYY-Www')
@@ -1167,6 +1256,7 @@ async function loadShiftWeek() {
 }
 
 async function saveShiftWeek() {
+    if (!canViewStaffManagement()) return;
     const weekId = weekInputValue();
     if (!weekStartMs(weekId)) return showToast('Pick a valid week', 'error');
     // Collect inputs in DOM order → per-uid/day list of {start,end} pairs.
@@ -1225,6 +1315,7 @@ let _leaveCache = {};
 let _leaveInitialized = false;
 
 function initLeavePage() {
+    if (!canViewStaffManagement()) return;
     document.getElementById('btnLeaveAdd').onclick = () => {
         const form = document.getElementById('leaveAddForm');
         const show = form.style.display === 'none';
@@ -1276,6 +1367,7 @@ function renderLeaveTable() {
 }
 
 async function setLeaveStatus(id, status) {
+    if (!canViewStaffManagement()) return;
     try {
         await update(Outlet.ref(`leave/${id}`), { status, decidedAt: new Date().toISOString(), decidedBy: state.adminData?.uid });
         showToast(`Leave ${status}`, 'success');
@@ -1285,6 +1377,7 @@ async function setLeaveStatus(id, status) {
 }
 
 async function submitLeaveRequest() {
+    if (!canViewStaffManagement()) return;
     const uid = document.getElementById('leaveStaff').value;
     const from = document.getElementById('leaveFrom').value;
     const to = document.getElementById('leaveTo').value;
@@ -1308,7 +1401,9 @@ async function submitLeaveRequest() {
 // Approved UNPAID leave days overlapping [periodStart, periodEnd] → { uid: days }
 async function unpaidLeaveDaysInPeriod(periodStart, periodEnd) {
     const out = {};
-    for (const l of Object.values(_leaveCache)) {
+    // Payroll must include approved leave even when the Leave page was never opened.
+    const leave = (await get(Outlet.ref('leave'))).val() || {};
+    for (const l of Object.values(leave)) {
         if (l.status !== 'approved' || l.paid) continue;
         const from = l.from > periodStart ? l.from : periodStart;
         const to = l.to < periodEnd ? l.to : periodEnd;
@@ -1332,6 +1427,7 @@ let _payPreview = null; // last previewed { periodStart, periodEnd, tipPool, lin
 let _payRunsInitialized = false;
 
 function initPayrollPage() {
+    if (!canViewStaffManagement()) return;
     const startInp = document.getElementById('payPeriodStart');
     const endInp = document.getElementById('payPeriodEnd');
     if (!startInp.value) {
@@ -1339,21 +1435,40 @@ function initPayrollPage() {
         startInp.value = ymdLocal(new Date(now.getFullYear(), now.getMonth(), 1));
         endInp.value = ymdLocal(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     }
-    document.getElementById('btnPayPreview').onclick = previewPayroll;
+    const preview = byId('btnPayPreview');
+    const reset = () => {
+        _payPreview = null;
+        byId('btnPayClose').style.display = byId('btnPayCsv').style.display = 'none';
+        byId('payPreviewBody').replaceChildren();
+        byId('payPreviewNote').textContent = '';
+    };
+    reset();
+    for (const input of [startInp, endInp, byId('payTipPool')]) input.oninput = reset;
+    preview.onclick = async () => {
+        reset();
+        preview.disabled = true;
+        try { await previewPayroll(); }
+        catch { reset(); showToast('Could not verify hours and leave. Retry before closing payroll.', 'error'); }
+        finally { preview.disabled = false; }
+    };
     document.getElementById('btnPayClose').onclick = closePayrollRun;
     document.getElementById('btnPayCsv').onclick = exportPayrollCsv;
     if (!_payRunsInitialized) {
         _payRunsInitialized = true;
-        onValue(Outlet.ref('payrollRuns'), (snap) => renderPayrollRuns(snap.val() || {}), (e) => {
+        payUnsubscribe = onValue(Outlet.ref('payrollRuns'), (snap) => renderPayrollRuns(snap.val() || {}), (e) => {
             console.warn('[Staff] payrollRuns listener failed', e);
         });
     }
 }
 
 async function previewPayroll() {
+    if (!canViewStaffManagement()) return;
     const periodStart = document.getElementById('payPeriodStart').value;
     const periodEnd = document.getElementById('payPeriodEnd').value;
     const tipPool = parseFloat(document.getElementById('payTipPool').value) || 0;
+    const epoch = pageEpoch;
+    if (!Number.isFinite(tipPool) || tipPool < 0) return showToast('Enter a non-negative tip pool.', 'error');
+    if (daysInclusiveLocal(periodStart,periodEnd) > 366) return showToast('Select up to 366 days.', 'warning');
     if (!periodStart || !periodEnd) return showToast('Pick both period dates', 'error');
     if (periodEnd < periodStart) return showToast('Period end must be on or after start', 'error');
     const staff = payrollStaff();
@@ -1368,7 +1483,7 @@ async function previewPayroll() {
     for (let t = new Date(periodStart + 'T00:00:00'); t <= new Date(periodEnd + 'T00:00:00'); t = new Date(t.getTime() + DAY_MS)) {
         dates.push(ymdLocal(t));
     }
-    const snaps = await Promise.all(dates.map(d => get(Outlet.ref(`attendance/${d}`)).catch(() => null)));
+    const snaps = await Promise.all(dates.map(d => get(Outlet.ref(`attendance/${d}`))));
     const minutesByUid = {};
     snaps.forEach((s, i) => {
         const dayAtt = (s && s.val()) || {};
@@ -1377,6 +1492,8 @@ async function previewPayroll() {
         }
     });
     const unpaidDays = await unpaidLeaveDaysInPeriod(periodStart, periodEnd);
+    if (epoch !== pageEpoch || !canViewStaffManagement() || periodStart !== byId('payPeriodStart').value ||
+        periodEnd !== byId('payPeriodEnd').value || tipPool !== (Number(byId('payTipPool').value) || 0)) return;
     const lines = computePayroll({ periodStart, periodEnd, tipPool, staff, minutesByUid, unpaidLeaveDaysByUid: unpaidDays });
     _payPreview = { periodStart, periodEnd, tipPool, lines };
 
@@ -1399,29 +1516,23 @@ async function previewPayroll() {
 }
 
 async function closePayrollRun() {
+    if (!canViewStaffManagement()) return;
     if (!_payPreview) return;
     const periodId = `${_payPreview.periodStart}__${_payPreview.periodEnd}`;
-    // Client-side immutability guard. The rules-level guard (closedAt write
-    // gate) cannot bind business admins — the businesses/$bid .write grant
-    // cascades over deeper denies (verified live 2026-10-27) — so the UI
-    // refuses to touch an existing run itself.
-    try {
-        const existing = await get(Outlet.ref(`payrollRuns/${periodId}`));
-        if (existing.exists()) {
-            return showToast('This period already has a closed run — closed runs are immutable.', 'error');
-        }
-    } catch (e) { /* read failure → let the write attempt surface any problem */ }
+    const snapshot = _payPreview;
     const ok = await showConfirm(`Close payroll run ${_payPreview.periodStart} → ${_payPreview.periodEnd}? A closed run is an immutable snapshot.`);
     if (!ok) return;
     try {
-        await set(Outlet.ref(`payrollRuns/${periodId}`), {
+        if (_payPreview !== snapshot || !canViewStaffManagement()) return;
+        const result = await runTransaction(Outlet.ref(`payrollRuns/${periodId}`), old => old ? undefined : ({
             periodStart: _payPreview.periodStart,
             periodEnd: _payPreview.periodEnd,
             tipPool: _payPreview.tipPool,
             lines: _payPreview.lines,
             closedAt: new Date().toISOString(),
-            closedBy: state.adminData?.uid,
-        });
+            closedBy: auth.currentUser.uid,
+        }));
+        if (!result.committed) return showToast('This period already has a closed run.', 'warning');
         showToast('Payroll run closed (immutable snapshot)', 'success');
         _payPreview = null;
         document.getElementById('btnPayClose').style.display = 'none';
@@ -1432,7 +1543,7 @@ async function closePayrollRun() {
 }
 
 function payrollCsv(run) {
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const esc = (v) => '"' + String(v ?? '').replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""') + '"';
     const head = ['Staff', 'PayType', 'HoursWorked', 'BasePay', 'TipShare', 'UnpaidLeaveDeduction', 'NetPay'].join(',');
     const rows = Object.values(run.lines || {}).map(l =>
         [esc(staffName(l.userId)), l.payType, l.hoursWorked, l.basePay, l.tipShare, l.unpaidLeaveDeduction, l.netPay].join(','));
@@ -1449,6 +1560,7 @@ function downloadCsv(filename, csv) {
 }
 
 function exportPayrollCsv() {
+    if (!canViewStaffManagement()) return;
     if (!_payPreview) return;
     downloadCsv(`payroll-${_payPreview.periodStart}_${_payPreview.periodEnd}.csv`, payrollCsv(_payPreview));
 }
