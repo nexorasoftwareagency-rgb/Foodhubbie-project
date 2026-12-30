@@ -14,10 +14,30 @@ async function db(p,method='GET',body){
  if(!res.ok)throw Error(method+' failed '+res.status+' for '+p.split('/')[0]);
  return res.json();
 }
+async function verify(){
+ const uid='qa_marigold_301226_812a97';
+ const profile=await db('admins/'+uid);
+ if(profile.outlet!==oid||profile.businessId!==bid||profile.isSuper||profile.isSupreme)throw Error('Wrong training login');
+ const o=await db(path);
+ if(o?.metadata?.seededBy!=='guided-training-301226-r1'||o.training!==true||o.email!==email)throw Error('Wrong outlet');
+ const store=o.settings.Store;
+ const values={websiteAbout:'Marigold Kitchen is a training restaurant with sample pizzas, pasta, sides and desserts. No real orders are accepted.',websiteTheme:'burnt-orange',websiteShowMenu:true,appWelcomeMessage:'Welcome to Marigold Kitchen. Training only. All orders and payments are simulated.',themeColor:'#C65318',loyaltyEnabled:true,'appFeatures/loyalty':true,minOrder:149,deliveryFee:29,gstRate:5,dineInEnabled:true,deliveryEnabled:true,pickupEnabled:true};
+ const add=Object.fromEntries(Object.entries(values).filter(([key])=>key.split('/').reduce((a,k)=>a?.[k],store)==null));
+ if(Object.keys(add).length)await db(path+'/settings/Store','PATCH',add);
+ const after=await db(path+'/settings/Store');
+ if(!after.websiteAbout||!after.appWelcomeMessage||!after.loyaltyEnabled||!after.appFeatures?.loyalty)throw Error('Missing settings');
+ console.log('Verified website draft, customer app welcome, app theme, service options and rewards');
+ console.log('QA active tables '+Object.values(o.tableSessions).filter(s=>s.status==='active').length+'; payroll staff '+Object.keys(o.staff).length+'; open attendance '+Object.values(o.attendance).flatMap(d=>Object.values(d)).filter(a=>a.inAt&&!a.outAt).length);
+ console.log('QA number of sample orders '+Object.keys(o.orders).length+'; menu '+Object.keys(o.dishes).length+'; closed payroll runs '+Object.keys(o.payrollRuns).length);
+ assert.equal(await db('outletIndex/'+oid),null);
+ assert(!o.whatsapp&&!o.bot.promotions.enabled&&!o.settings.Delivery.notifyPhone);
+ console.log('Verified disconnected external delivery and no public menu index');
+}
 const crypto=require('node:crypto');
 const {chromium}=require('playwright');
 const uid='qa_marigold_301226_812a97',stamp='guided-training-301226-r1';
 async function main(){
+ await verify();
  const profile=await db('admins/'+uid),user=await admin.auth().getUser(uid);
  assert.equal(profile.businessId,bid);assert.equal(profile.outlet,oid);assert.equal(user.email,email);
  assert.equal(profile.role,'Admin');assert(!profile.isSuper&&!profile.isSupreme);
@@ -33,6 +53,7 @@ async function main(){
  await p.goto('https://app.foodhubbie.in/index.html?email='+encodeURIComponent(email),{waitUntil:'domcontentloaded'});
  await wait('#loginEmail');
  assert.equal(new URL(p.url()).origin,'https://app.foodhubbie.in');
+ if(await db(path+'/metadata/loginFinalised'))throw Error('Already finalised');
  const password=crypto.randomBytes(24).toString('base64url');
  const encrypted=crypto.publicEncrypt({key:Buffer.from('MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAteNVEkFMlkRaUk+oxlvyQLebKUXbIDOcD1AmE6VlMAwCsSSzNmsETjnyzcHxqWek59f0r4aUPQkKw5YTewZQsZRXS+DxgNaJpWFU8o7LybQTMdPCQWvFT5EwqeJhxpUFOXBJmIT68wntshWtqWdamjC5yp76QmaGIgqFG+AH5q92+MEsFN7uaauFIPb7eTryYN8hGZ82nX0gGzAofvUFiiNEI8L3oaMHk55cS+78sTMkA/jLycrr+viKpugsfAZpcEn9UvLz0XwGiHI4HN7POAFVMFZx6pp4W2s9XDW8/qhla0uJi8uD5TQGlaLtzb9TpHL1+nw/wtr9tai5EQsOzQIDAQAB','base64'),type:'spki',format:'der',oaepHash:'sha256'},Buffer.from(password));
  console.log('Envelope '+encrypted.toString('base64'));
@@ -97,11 +118,13 @@ async function main(){
         console.log('QA previewing closed period');
       }
       await wait('#payPreviewBody tr');await wait('#payRunsList [data-run-csv]');
-      const rows=await p.locator('#payPreviewBody tr').count();assert.equal(rows,5);
+      const rows=await p.locator('#payPreviewBody tr').count();const active=Object.values(await db(path+'/staff')).filter(s=>s.isActive!==false&&s.rate>0);
+      console.log('QA payroll preview rows '+rows+' eligible '+active.length);
+      assert.equal(active.length,4);assert.equal(rows,active.length);
       const [download]=await Promise.all([p.waitForEvent('download'),click('#btnPayCsv')]);
       const csv=require('node:fs').readFileSync(await download.path(),'utf8');
-      assert(csv.includes('NetPay')&&csv.trim().split('\n').length===6);
-      console.log('Verified export of five payroll lines and historical closed run');
+      assert(csv.includes('NetPay')&&csv.trim().split('\n').length===active.length+1);assert(active.every(s=>csv.includes(s.displayName)));
+      console.log('Verified export of four eligible payroll lines and historical closed run');
       console.log('QA payroll preview lines '+await p.locator('#payPreviewBody tr').count());
     }else{
       await click('#fhCoach [aria-label="Close guide"]');
@@ -135,6 +158,7 @@ async function main(){
  await wait('#fhGuideMobile');await click('#fhGuideMobile');await wait('#fhCoach .fh-lesson');
  console.log('Verified mobile guide opens');
  if(failed.length)throw Error('Incomplete '+failed.join(','));
+ await db(path+'/metadata/loginFinalised','PUT',true);
  }finally{await browser.close()}
 }
 main().catch(e=>{console.log('Issue '+(e.code||e.name)+' '+e.message.split('\n')[0].slice(0,100));process.exitCode=1;});
