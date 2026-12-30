@@ -9,6 +9,13 @@ const ids=[...ui.slice(ui.indexOf('export const TAB_DEFS'),ui.indexOf('const ALL
 assert.deepEqual(new Set(guides.map(g=>g.tab)),new Set(ids));
 assert.equal(new Set(guides.map(g=>g.key)).size,guides.length);
 assert.ok(setup.every(key=>guides.some(g=>g.key===key)));
+const templates=html+['catalog','loyalty-view','menu-bank','staff-management'].map(f=>read('Admin/js/features/'+f+'.js')).join('');
+for(const guide of guides)for(const step of guide.steps){
+ assert.ok(step.label && step.detail && step.selector,guide.key);
+ for(const [,id] of step.selector.matchAll(/#([a-zA-Z0-9_-]+)/g)){
+   assert.ok(templates.includes('id="'+id+'"')||id.startsWith('lyd-tab-')&&templates.includes("['"+id.slice(8)+"',"),'Missing guide control '+id);
+ }
+}
 const slice=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
 const files={
  '/':'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>'+read('Admin/style.css')+read('Admin/guided-setup.css')+
@@ -23,6 +30,7 @@ const files={
  '/js/state.js':"export const state=window.state={adminData:{role:'admin'},features:{},currentActiveTab:'settings'};",
  '/js/firebase.js':"export const Outlet={current:'demo'}, BUSINESS_ID=()=>'b',auth={currentUser:{uid:'test'}};",
  '/js/ui.js':`import {state} from './state.js';
+ state.features.expense=true;
  export const TAB_DEFS=${JSON.stringify(ids.map(id=>[id,id]))}, SETUP_TABS=[],canAccessTab=id=>state.adminData.role==='admin'||id==='dashboard';
  export function switchTab(id){state.currentActiveTab=id;document.querySelectorAll('.tab-content').forEach(p=>p.classList.toggle('hidden',p.id!=='tab-'+id));document.getElementById('currentTabTitle').textContent=id;}
  document.getElementById('smWorkspace').hidden=false;
@@ -47,6 +55,8 @@ try {
  await rail.locator('button').first().focus();await p.keyboard.press('End');
  assert.equal(await p.evaluate(()=>document.activeElement.dataset.subtab),'security-audit');
  await p.keyboard.press('Home');
+ await rail.evaluate(el=>{el.scrollLeft=0;el.dispatchEvent(new WheelEvent('wheel',{deltaY:110,cancelable:true}))});
+ assert.ok(await rail.evaluate(el=>el.scrollLeft>0));
  const cards=await p.locator('.fh-alert-grid .notification-setting-group').evaluateAll(ns=>ns.map(n=>n.getBoundingClientRect().top));
  assert.equal(cards.length,4);assert.equal(cards[0]===cards[1],width>600);
  assert.ok(await rail.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
@@ -54,6 +64,7 @@ try {
  await click(opener);await action('First setup');
  assert.ok(await p.locator('#fhCoach .fh-lesson').count()>10);
  await action('All guides');
+ assert.equal(await p.locator('.fh-lesson').filter({hasText:'Record a business expense'}).count(),1);
  await p.locator('.fh-lesson').filter({hasText:'First employee to first payroll'}).click();
  await click('#btnAddStaff');
  await p.locator('#staffName.fh-spot').waitFor();
@@ -64,7 +75,7 @@ try {
  await p.evaluate(()=>document.getElementById('staffModal').classList.remove('active'));
  await click(opener);
  await p.locator('.fh-lesson').filter({hasText:'Resume at 3'}).click();
- await action('Restart');await click('#btnAddStaff');await p.locator('#staffName.fh-spot').waitFor();await action('Next');
+ await action('Find previous control');await click('#btnAddStaff');await p.locator('#staffName.fh-spot').waitFor();await action('Next');
  await p.locator('#staffEmail.fh-spot').waitFor();
  assert.equal(await p.evaluate(()=>JSON.stringify(localStorage).includes('Private sample name')),false);
  assert.ok(await p.locator('#fhCoach').evaluate(n=>n.getBoundingClientRect().right<=innerWidth));

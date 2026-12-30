@@ -42,7 +42,8 @@ const names=Object.fromEntries(TAB_DEFS);
 const current=()=>state.currentActiveTab || 'dashboard';
 const allowed=g=>!!auth.currentUser && !!state.adminData && canAccessTab(g.tab) &&
     (!state.locked || SETUP_TABS.includes(g.tab)) &&
-    (g.tab===current() || !['loyalty','expenses'].includes(g.tab) || state.features?.[g.tab]===true);
+    (g.tab===current() || !['loyalty','expenses'].includes(g.tab) ||
+        state.features?.[g.tab==='expenses'?'expense':g.tab]===true);
 let owner='', progress={}, flow=null, index=0, target=null, mode='', mini=false, lastTab='', started=0, initial=false;
 const key=()=>auth.currentUser && state.adminData ? ['fhTours2',auth.currentUser.uid,BUSINESS_ID(),Outlet.current].join('/') : '';
 function save(){
@@ -100,7 +101,8 @@ function menu(kind='here'){
     const items=(mode==='setup'?setup.map(k=>guides.find(g=>g.key===k)):guides)
         .filter(g=>g && allowed(g) && (mode!=='here'||g.tab===current()));
     if(mode==='here' && current()==='staff-management') items.sort((a,b)=>Number(b.key==='staff-cycle')-Number(a.key==='staff-cycle'));
-    panel.append(node('p',mode==='setup'?'Choose Menu Bank or add dishes yourself. Skip tasks your outlet does not use. Ticks track lessons reviewed.':
+    const completed=items.filter(g=>progress[g.key]==='done').length;
+    panel.append(node('p',mode==='setup'?completed+' of '+items.length+' lessons reviewed. Choose Menu Bank or add dishes yourself. Skip tasks your outlet does not use.':
         mode==='here'?names[current()]+' · Learn on this page. You control every change.':'Choose a task. Finish or save any open form before switching pages.'));
     if(mode==='all'){
         const search=document.createElement('input');search.placeholder='Find a task or page';search.type='search';
@@ -114,7 +116,8 @@ function menu(kind='here'){
         list.append(b);
     }
     panel.append(list);
-    if(mode==='here')panel.append(button('Read page notes',()=>{close();document.querySelector('[data-action=openPageGuide]')?.click();}));
+    if(mode==='here' && !['chat','customer-app','tables','combos','loyalty'].includes(current()))
+        panel.append(button('Read page notes',()=>{close();document.querySelector('[data-action=openPageGuide]')?.click();}));
     panel.querySelector('.fh-lesson')?.focus({preventScroll:true});
 }
 async function start(g,i){
@@ -148,7 +151,17 @@ function render(){
     const actions=node('div','');actions.className='fh-coach-actions';
     const back=button('Back',()=>{if(index>0){index--;render();}});back.disabled=index===0;
     actions.append(button('Guides',()=>menu(mode)),back,button(index===flow.steps.length-1?'Finish':step.click?'Skip':'Next',forward,'fh-primary'));
-    panel.append(meter,heading,node('p',step.detail),hint,actions);
+    const recover=button('Find previous control',()=>{
+        for(let n=index-1;n>=0;n--){
+            const item=flow.steps[n];
+            if(item.click && [...document.querySelectorAll(item.selector)].some(visible)){
+                index=n;render();return;
+            }
+        }
+        index=0;render();
+    });
+    recover.id='fhRecover';recover.hidden=true;
+    panel.append(meter,heading,node('p',step.detail),hint,recover,actions);
     if(index>0)panel.append(button('Restart',()=>{index=0;render();},'fh-restart'));
     started=Date.now();initial=true;locate();
 }
@@ -164,10 +177,20 @@ function locate(){
     if(!el){
         clear();initial=true;
         const gate=flow.tab==='staff-management' && visible($('smGate'));
+        $('fhRecover').hidden=gate||!index||Date.now()-started<1100;
+        if(gate){
+            const enable=$('smGate').querySelector('button');
+            if(enable && visible(enable)){
+                target=enable;enable.classList.add('fh-spot');position();
+                announce('First enable Staff Management for this outlet. This changes the outlet setting. Continue only if authorised.');
+                return;
+            }
+        }
         announce(gate?'Complete the staff access check or ask an administrator to enable it.':
           Date.now()-started<1100?'Looking for this control…':'Control unavailable. Open the required form or page, check your access, or skip this step.');
         return;
     }
+    $('fhRecover').hidden=true;
     if(el!==target){
         clear();target=el;el.classList.add('fh-spot');
         if(initial){initial=false;el.scrollIntoView({block:'center',inline:'nearest'});}
