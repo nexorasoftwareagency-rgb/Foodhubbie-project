@@ -535,7 +535,10 @@ export async function assertOutletEnabled() {
  * the wallet-gate Functions only; customers read it freely.
  */
 export async function assertWalletGate() {
-    const snap = await get(outletRef('walletGate'));
+    const [snap, pilot] = await Promise.all([get(outletRef('walletGate')),get(outletRef('planBillingPilot'))]);
+    // Pilot uses channel-specific server rules; legacy wallet must not block
+    // QR/App due to an expired subscription or insufficient Growth funds.
+    if (pilot.val() === true) return null;
     const gate = snap.exists() ? String(snap.val()) : null;
     if (gate === 'closed') {
         const err = new Error('WALLET_CLOSED');

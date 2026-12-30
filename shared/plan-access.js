@@ -6,18 +6,19 @@ export const WHATSAPP_ADVANCE_PAISE = 150000;
 export const ORDER_RATE_BPS = Object.freeze({ POS: 0, QR: 100, APP: 100, WA: 250, webview_delivery: 250 });
 export function createTrial(now) {
     if (!Number.isSafeInteger(now) || now <= 0) throw new TypeError('Server time required');
-    return { version: 2, trialStartedAt: now, trialEndsAt: now + TRIAL_MS, plan: 'trial' };
+    return { version: 2, cutoverAt: now, trialStartedAt: now, trialEndsAt: now + TRIAL_MS, plan: 'trial' };
 }
 export function planState(access, now = Date.now()) {
     if (access?.version !== 2) return { status: 'legacy', pos: true, growth: true, whatsapp: true };
     const trial = access.plan === 'trial' && Number.isSafeInteger(access.trialEndsAt) && now < access.trialEndsAt;
     const paid = ['starter', 'growth'].includes(access.plan) && Number.isSafeInteger(access.paidUntil) && now < access.paidUntil;
-    // Expiry is advisory. Retain the last plan's scope (or trial scope until
-    // a plan is chosen), unless Supreme Admin deliberately suspends a channel.
+    // An unconverted trial loses QR/App at its exact deadline. Expired paid
+    // subscriptions and depleted Growth credit remain advisory per owner policy.
     const scope = access.plan === 'trial' || access.plan === 'growth';
+    const onlineOrdering = trial || access.plan === 'growth';
     const stops = access.stoppedChannels || {};
     return { status: trial ? 'trial' : paid ? 'active' : 'expired', pos: stops.pos !== true,
-        growth: scope, qr: scope && stops.qr !== true, app: scope && stops.app !== true,
+        growth: scope, qr: onlineOrdering && stops.qr !== true, app: onlineOrdering && stops.app !== true,
         riders: scope && stops.riders !== true,
         whatsapp: access.whatsappActive === true && access.whatsappFunded === true && stops.whatsapp !== true,
         daysRemaining: trial ? Math.ceil((access.trialEndsAt - now) / 86400000) : 0 };
@@ -62,7 +63,7 @@ export function applyVerifiedPurchase(billing, orderId, providerOrder, now) {
         if (intent.subscriptionPaise) next.paidUntil = addMonth(Math.max(now, a.paidUntil || 0));
         if (intent.product === 'growth') next.growthActivatedAt = a.growthActivatedAt || now;
     }
-    if (intent.whatsappPaise) { next.whatsappActive = true; next.whatsappFunded = true; next.whatsappActivatedAt = a.whatsappActivatedAt || now; }
+    if (intent.whatsappPaise) { next.whatsappActive = true; next.whatsappFunded = ((billing.planCredits?.whatsappPaise || 0) + intent.whatsappPaise) > 0; next.whatsappActivatedAt = a.whatsappActivatedAt || now; }
     return { ...billing, planAccess: next,
         planCredits: { growthPaise: (billing.planCredits?.growthPaise || 0) + intent.growthPaise, whatsappPaise: (billing.planCredits?.whatsappPaise || 0) + intent.whatsappPaise },
         planPurchases: { ...billing.planPurchases, [orderId]: { ...intent, appliedAt: now } } };
@@ -75,7 +76,7 @@ export function planAlerts(billing, now = Date.now()) {
     const alerts = [];
     const until = a.plan === 'trial' ? a.trialEndsAt : a.paidUntil;
     const days = Math.ceil((Number(until) - now) / 86400000);
-    if (!Number.isFinite(days) || days <= 0) alerts.push({ priority: 3, text: a.plan === 'trial' ? 'Trial expired — choose a plan' : 'Subscription renewal overdue' });
+    if (!Number.isFinite(days) || days <= 0) alerts.push({ priority: 3, text: a.plan === 'trial' ? 'Trial expired — QR and Customer App ordering paused; activate Growth' : 'Subscription renewal overdue' });
     else if (days <= 2) alerts.push({ priority: 2, text: (a.plan === 'trial' ? 'Trial ends' : 'Renewal due') + ' in ' + days + ' day(s)' });
     const credits = billing.planCredits || {};
     if (a.plan === 'growth' && (credits.growthPaise || 0) <= GROWTH_ADVANCE_PAISE / 4)

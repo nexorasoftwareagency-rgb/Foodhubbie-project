@@ -192,3 +192,9 @@ export {
 
 export { onTableLoyaltyClosed } from './triggers/loyaltyRelay';
 export { tableLoyalty } from './api/tableLoyalty';
+
+// Isolated pilot: only immutable server-owned usage evidence, never raw order writes.
+export { onPlanUsageEvidenceCreated } from './triggers/planUsage';
+export { supremePlanControl } from './api/supremePlanControl';
+export { onPlanExhaustionNotice } from './triggers/planExhaustionNotice';
+export { tenantPlanUsage } from './api/tenantPlanUsage';

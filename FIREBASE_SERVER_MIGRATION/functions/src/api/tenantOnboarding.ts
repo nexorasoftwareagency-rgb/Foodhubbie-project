@@ -23,6 +23,7 @@
  */
 
 import { onRequest } from 'firebase-functions/v2/https';
+import { planUsagePilotEnabled } from '../shared/billing-v2/pilot';
 import { logger } from 'firebase-functions/v2';
 import path from 'path';
 import { initializeAdmin, getAuth, getDB, serverTimestamp } from '../shared/firebase/admin';
@@ -94,6 +95,8 @@ export async function approveOnboardingRequest(
   if (reqData.status !== 'pending') throw new HttpError(409, `Request already ${reqData.status}`);
 
   const trialSignup = reqData.source === 'website' && reqData.plan === 'trial';
+  const usagePilot = trialSignup && await planUsagePilotEnabled(db);
+  const usagePolicy = usagePilot ? (await db.ref('config/planBilling/usagePolicy').get()).val() || {} : {};
   if (trialSignup && !reqData.authUid) throw new HttpError(422, 'Trial signup must have an Auth account');
 
   // New requests carry `authUid`: the applicant's browser created the Firebase
@@ -244,6 +247,7 @@ export async function approveOnboardingRequest(
           ...(tplDefaults || {}),
           whatsapp: { status: 'pending', ...(!trialSignup && whatsappConnect ? { requestedConnect: whatsappConnect } : {}) },
           locked: !trialSignup,
+          ...(usagePilot ? { planBillingPilot: true } : {}),
           // Email only. The password lives in Firebase Auth and nowhere else.
           adminLogin: { email: adminEmail, updatedAt: now },
           settings: {
@@ -255,7 +259,7 @@ export async function approveOnboardingRequest(
       },
     },
     // Money lives at the ROOT, outside businesses/{bid} (tenant-writable).
-    [`walletBilling/${bid}/${oid}`]: { ...getBillingDefaults(), ...(trialSignup ? { planAccess: createTrial(Date.now()) } : {}) },
+    [`walletBilling/${bid}/${oid}`]: { ...getBillingDefaults(), ...(trialSignup ? { planAccess: { ...createTrial(Date.now()), ...(usagePilot ? { ledgerEnabled: true, whatsappResumeOnRefund: usagePolicy.whatsappResumeOnRefund === true } : {}) } } : {}) },
     [`outletIndex/${oid}`]: { bid, name: outletName, createdAt: now },
     ...bankUpdates,
     // Publish ready status atomically with the outlet so a retry cannot restart its trial.

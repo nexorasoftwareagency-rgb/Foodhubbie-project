@@ -73,7 +73,7 @@ async function collectTasks() {
           cta: { label: 'Open email verification', verify: true } }] : []),
 
         ...(version2 ? [{ id: 'plan', required: false, done: access.status === 'active',
-          title: 'Choose and activate your plan', hint: 'Use the first five days to set up. Paying for a plan ends the trial and starts the subscription.',
+          title: 'Choose and activate your plan', hint: 'Use the first five days to set up. Activate Growth to keep QR and App ordering after the trial. Paying for a base plan ends the trial.',
           cta: { label: 'Compare plans', tab: 'costs' } }] : [{ id: 'topup', required: true, done: topUpDone,
           title: `Add ${WALLET_AMOUNT} to your wallet`,
           hint: topUpDone

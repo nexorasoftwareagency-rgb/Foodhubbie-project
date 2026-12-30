@@ -11,6 +11,7 @@
  * status in the Orders tab + push notifications. Payment is collected by the
  * restaurant (cash / UPI at delivery or pickup) — there is no online gateway.
  */
+import { preparePlanUsage } from './plan-usage.js';
 import { outletRef, get, set, ensureAnonAuth, OUTLET, BUSINESS_ID } from './firebase.js';
 import { Cart, clearCart, subtotal as cartSubtotal, isEmpty as cartIsEmpty } from './cart.js';
 import * as UI from './ui.js';
@@ -439,14 +440,7 @@ async function placeOrder() {
             location: S.location, distanceKm, note, totals, discount: S.discount, reward: S.reward,
             appUid: user.uid, business: BUSINESS_ID, outlet: OUTLET,
         });
-        // Activated outlets require a private billing intent in RTDB Rules.
-        // A temporary endpoint outage must not block legacy outlets.
-        await fetch('https://us-central1-foodhubbie-10.cloudfunctions.net/prepareAppCheckoutBilling', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken() },
-            body: JSON.stringify({ businessId: BUSINESS_ID, outletId: OUTLET, orderId }),
-            signal: AbortSignal.timeout(5000),
-        }).catch(() => null);
+        await preparePlanUsage(order, { user });
         await set(outletRef(`orders/${orderId}`), order);
         rememberIdentity(name, phone);
         // History entry for the Orders / Payments tabs (the bot keeps it in sync afterwards).
@@ -463,7 +457,7 @@ async function placeOrder() {
         if (S.onPlaced) S.onPlaced(orderId);
     } catch (e) {
         console.error('[AppCheckout] failed', e);
-        UI.showToast(e && e.code === 'OUTLET_DISABLED' ? 'This restaurant is not taking orders right now.' : e && e.code === 'WALLET_CLOSED' ? 'Ordering is temporarily unavailable. Please try again later or call the restaurant.' : 'Could not place your order — please try again.', 'error');
+        UI.showToast(e && e.code === 'OUTLET_DISABLED' ? 'This restaurant is not taking orders right now.' : e && ['WALLET_CLOSED','PLAN_CHANNEL_PAUSED'].includes(e.code) ? 'Ordering is temporarily unavailable. Please try again later or call the restaurant.' : 'Could not place your order — please try again.', 'error');
     } finally {
         S.placing = false;
         render();

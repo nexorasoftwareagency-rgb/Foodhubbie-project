@@ -7,6 +7,7 @@
 
 import {
   db,
+  auth,
   ref,
   get,
   update,
@@ -577,6 +578,19 @@ export async function completeDelivery(params: {
     paymentMethod: paymentMethod.toUpperCase(),
   });
 
+  // The pilot attests COD/collection only for the assigned authenticated rider.
+  // Billing errors never undo successful delivery/payment.
+  void (async () => {
+    try {
+      const bid = outletBusinessIdCache.get(outlet) || await resolveBusinessIdForOutlet(outlet);
+      if (!auth.currentUser || (await get(ref(db, `businesses/${bid}/outlets/${outlet}/planBillingPilot`))).val() !== true) return;
+      const response = await fetch("https://us-central1-foodhubbie-10.cloudfunctions.net/tenantPlanUsage/settle", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + await auth.currentUser.getIdToken() },
+        body: JSON.stringify({ bid, oid: outlet, orderId }),
+      });
+      if (!response.ok) throw Error("Usage evidence pending");
+    } catch (err) { console.warn("[PlanUsage] delivered; usage review pending", orderId); }
+  })();
   try {
     localStorage.removeItem("activeOrderId");
     localStorage.removeItem("activeOrderData");

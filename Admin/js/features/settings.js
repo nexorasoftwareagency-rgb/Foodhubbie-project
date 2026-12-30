@@ -1,7 +1,7 @@
 import { state } from '../state.js';
 import { db, auth, Outlet, BUSINESS_ID, tenantPath, ref, get, update, set, EmailAuthProvider, reauthenticateWithCredential, uploadImage } from '../firebase.js';
 import { logAudit, showToast, showConfirm, getSkeletonRows, hashPin, escapeHtml } from '../utils.js';
-import { loadLucide, planNotice, switchTab } from '../ui.js';
+import { loadLucide, planNotice, switchTab, renderOrderingPlanNotice } from '../ui.js';
 import { completeSiteRefresh } from '../pwa.js';
 import { DEFAULT_ROLES } from '../ui.js';
 import { appLink } from '../../shared/app-link.js';
@@ -846,6 +846,7 @@ document.addEventListener('click', async (e) => {
         document.querySelectorAll('[data-settings-section]').forEach(el => {
             el.style.display = el.dataset.settingsSection === tab ? '' : 'none';
         });
+        renderOrderingPlanNotice(tab);
         // Lazy-load Staff Management module when tab is shown
         if (tab === 'staff-management') {
             import('../features/staff-management.js').then(m => {

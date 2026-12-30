@@ -335,15 +335,55 @@ export function planNotice(tabId) {
     if (a?.version !== 2) return '';
     const p = planState(a);
     if (tabId === 'chat' && !p.whatsapp) return 'WhatsApp ordering requires its own paid add-on.';
-    if ((tabId === 'customer-app' && !p.app) || (['riders','riderAnalytics','liveTracker'].includes(tabId) && !p.riders) || (tabId === 'qr-menu-offer' && !p.qr) || (['loyalty','feedback','website'].includes(tabId) && !p.growth))
+    if ((['riders','riderAnalytics','liveTracker'].includes(tabId) && !p.riders) || (['loyalty','feedback','website'].includes(tabId) && !p.growth))
         return 'Upgrade to Growth to use this feature.';
     if (!p.pos && ['walkin'].includes(tabId)) return 'FoodHubbie has suspended this channel. Contact support.';
     return '';
 }
+// Channel-specific guidance stays on the relevant tab so a restaurant can
+// manage existing tables, view its setup/history and understand how to resume.
+export function renderOrderingPlanNotice(tabId) {
+    const channel = tabId === 'customer-app' ? 'app' : ['tables','qr-menu-offer'].includes(tabId) ? 'qr' : null;
+    if (!channel) return;
+    const host = tabId === 'qr-menu-offer' ? document.querySelector('[data-settings-section="qr-menu-offer"]') : document.getElementById('tab-' + tabId);
+    if (!host) return;
+    host.querySelector('[data-ordering-plan-notice]')?.remove();
+    const a = state.planAccess;
+    if (a?.version !== 2) return;
+    const p = planState(a), name = channel === 'qr' ? 'QR ordering' : 'Customer App ordering';
+    const paused = !p[channel], suspended = a.stoppedChannels?.[channel] === true;
+    const notice = document.createElement('section');
+    notice.dataset.orderingPlanNotice = channel;
+    notice.setAttribute('role', paused ? 'alert' : 'status');
+    notice.style.cssText = 'margin:0 0 16px;padding:16px 18px;border:1px solid '+(paused?'#e9b567':'#a7d8be')+';border-radius:12px;background:'+(paused?'#fff4df':'#eaf8f0')+';color:'+(paused?'#854d0e':'#164d34')+';display:grid;gap:8px;text-align:left';
+    const title = document.createElement('strong');
+    title.textContent = paused ? name + ' paused' : name + (p.status === 'trial' ? ' · free setup trial' : ' · Growth');
+    const detail = document.createElement('p'); detail.style.margin = '0';
+    detail.textContent = suspended ? 'FoodHubbie has manually suspended this channel. Contact support to restore ordering.' : paused ? (a.plan === 'trial' ? 'Your five-day free trial has ended. ' : 'Starter does not include this ordering channel. ') + 'New customer orders are paused. POS, existing orders and your saved data remain available.' : p.status === 'trial' ? 'Explore without usage charges during your five-day setup trial. Activate Growth before the trial ends to keep new orders flowing.' : 'QR and Customer App orders use your prepaid Growth credit at 1% of the eligible item subtotal.';
+    notice.append(title, detail);
+    if (!suspended && (paused || p.status === 'trial')) {
+        const cost = document.createElement('p'); cost.style.margin = '0';
+        cost.textContent = 'Choose Growth in Costs and complete payment: ₹300/month + 1% per eligible QR/App order, with ₹1,000 initial usage credit. Ordering resumes after verified payment.';
+        notice.append(cost);
+        if (canAccessTab('costs')) {
+            const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn-primary btn-sm';
+            btn.style.justifySelf = 'start'; btn.textContent = 'Activate Growth';
+            btn.onclick = async () => { await switchTab('costs'); document.querySelector('[data-plan-buy="growth"]')?.scrollIntoView({block:'center'}); };
+            notice.append(btn);
+        } else {
+            const hint = document.createElement('p'); hint.textContent = 'Ask your restaurant owner to activate Growth.'; notice.append(hint);
+        }
+    }
+    host.prepend(notice);
+}
+let planDeadlineTimer;
 export function renderPlanBanner() {
+    clearTimeout(planDeadlineTimer);
+    for (const tab of ['tables','customer-app','qr-menu-offer']) renderOrderingPlanNotice(tab);
     let banner = document.getElementById('plan-trial-banner');
     if (state.planAccess?.version !== 2) { banner?.remove(); return; }
     const p = planState(state.planAccess);
+    if (p.status === 'trial') planDeadlineTimer = setTimeout(renderPlanBanner, Math.max(1, state.planAccess.trialEndsAt - Date.now()));
     if (!banner) {
         banner = document.createElement('div'); banner.id = 'plan-trial-banner'; banner.setAttribute('role','status');
         banner.style.cssText = 'padding:10px 14px;margin:8px 0;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-radius:10px;background:#e4f5ed;color:#164d34';
@@ -351,7 +391,7 @@ export function renderPlanBanner() {
     }
     banner.replaceChildren();
     const label = document.createElement('span');
-    label.textContent = p.status === 'trial' ? `Free setup trial · ${p.daysRemaining} day${p.daysRemaining === 1 ? '' : 's'} remaining` : p.status === 'expired' ? 'Payment due: your trial or subscription has expired. Choose or renew a plan.' : `${state.planAccess.plan === 'growth' ? 'Growth' : 'Starter'} active`;
+    label.textContent = p.status === 'trial' ? `Free setup trial · ${p.daysRemaining} day${p.daysRemaining === 1 ? '' : 's'} remaining` : p.status === 'expired' ? (state.planAccess.plan === 'trial' ? 'Trial ended: QR and Customer App ordering paused. Activate Growth to resume.' : 'Subscription renewal due. Please renew your plan.') : `${state.planAccess.plan === 'growth' ? 'Growth' : 'Starter'} active`;
     const alerts = planAlerts({ planAccess: state.planAccess, planCredits: state.planCredits });
     if (alerts.length) { label.textContent += ' · ' + alerts.map(x => x.text).join(' · '); banner.style.background = '#fff4d7'; banner.style.color = '#854d0e'; } else { banner.style.background = '#e4f5ed'; banner.style.color = '#164d34'; }
     banner.append(label);
@@ -551,6 +591,7 @@ export const switchTab = async (tabId, skipHistory = false) => {
     window.__adminLogger?.data('TAB', `Loading data for: ${tabId}`);
     try {
         await loadTabData(tabId);
+        renderOrderingPlanNotice(tabId);
     } catch (loadErr) {
         window.__adminLogger?.error('TAB', `Load error for ${tabId}: ${loadErr.message}`, loadErr);
     }

@@ -3,6 +3,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
+import { isolatedPlanDatabase } from '../shared/billing-v2/pilot';
 import { getDB, initializeAdmin } from '../shared/firebase/admin';
 import { HttpError, loyaltyTenantFromToken, requireTenantManager, readJsonBody } from '../shared/http/tenant';
 const { purchaseQuote, applyVerifiedPurchase } = require(join(__dirname, '../vendor/shared/plan-access.js'));
@@ -27,7 +28,7 @@ async function enabled() {
   // Sandbox money must never unlock a production tenant. Production is hard-disabled pending ledger/release validation.
   const prodProject = process.env.GCLOUD_PROJECT === 'foodhubbie-10' || process.env.GOOGLE_CLOUD_PROJECT === 'foodhubbie-10';
   const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
-  if (!project || project !== process.env.PLAN_BILLING_SANDBOX_PROJECT || prodProject || process.env.CASHFREE_MODE !== 'sandbox') throw new HttpError(503, 'Production checkout is not released; usage ledger and renewal migration require verification.');
+  if (!project || project !== process.env.PLAN_BILLING_SANDBOX_PROJECT || prodProject || !isolatedPlanDatabase(db) || process.env.CASHFREE_MODE !== 'sandbox') throw new HttpError(503, 'Production checkout is not released; usage ledger and renewal migration require verification.');
 }
 async function confirm(bid: string, oid: string, id: string) {
   if (!ID.test(id)) throw new HttpError(422, 'Invalid payment reference');

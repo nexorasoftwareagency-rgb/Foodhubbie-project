@@ -107,7 +107,7 @@ function renderPlanMonitor() {
   const rows = planRows.map(r => ({ ...r, alerts: planAlerts(r.billing) })).sort((a,b) => (b.alerts[0]?.priority || 0) - (a.alerts[0]?.priority || 0));
   const money = paise => inr((paise || 0) / 100);
   target.innerHTML = `<h2 style="margin:0 0 8px">Plan renewals &amp; channel credits</h2>
-    <p class="panel-sub">${rows.filter(r => r.alerts.some(a => a.priority === 3)).length} high-priority restaurants · expiry and Growth credit are advisory · open a restaurant to manage channel controls.</p>
+    <p class="panel-sub">${rows.filter(r => r.alerts.some(a => a.priority === 3)).length} high-priority restaurants · unpaid trial expiry pauses QR/App; paid renewal and Growth credit are advisory · open a restaurant to manage channel controls.</p>
     <div class="glass-card table-card"><table class="data-table"><thead><tr><th>Restaurant / contact</th><th>Plan / due date</th><th>Growth credit</th><th>WhatsApp credit</th><th>Verified payments</th><th>Action required</th></tr></thead><tbody>
     ${rows.length ? rows.map(r => {
       const a = r.billing.planAccess, c = r.billing.planCredits || {}, status = planState(a).status;

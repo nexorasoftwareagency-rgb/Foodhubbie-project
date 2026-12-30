@@ -1,6 +1,6 @@
 import { auth } from '../firebase.js';
 import { planState, purchaseQuote } from '../../shared/plan-access.js';
-const endpoint = 'https://us-central1-foodhubbie-10.cloudfunctions.net/tenantPlanBilling';
+const endpoint = window.FOODHUBBIE_PLAN_BILLING_ENDPOINT || 'https://us-central1-foodhubbie-10.cloudfunctions.net/tenantPlanBilling';
 const rupees = p => `₹${(p / 100).toLocaleString('en-IN')}`;
 async function api(path, body) {
     const token = await auth.currentUser?.getIdToken();
@@ -21,7 +21,7 @@ function loadCheckout() {
 }
 export function renderPlanBilling(host, billing) {
     if (!host || billing?.planAccess?.version !== 2) return false;
-    const { planAccess: access, planCredits = {} } = billing;
+    const { planAccess: access, planCredits = {}, planUsage = {}, legacyPlanSnapshot, planNoticeOutbox = {} } = billing;
     const state = planState(access);
     const title = state.status === 'trial' ? `Free trial · ${state.daysRemaining} days remaining` : state.status === 'active' ? `${access.plan === 'growth' ? 'Growth' : 'Starter'} plan active` : 'Choose a plan to continue';
     const cards = [
@@ -30,10 +30,10 @@ export function renderPlanBilling(host, billing) {
         ['growth-credit','Growth credit top-up','Add ₹1,000 of QR and App usage credit without renewing the subscription.','₹1,000 advance credit'],
         ['whatsapp','WhatsApp ordering','Separate add-on. Requires ₹1,500 advance credit. Available independently of Starter and Growth.','2.5% of eligible orders'],
     ];
-    host.innerHTML = `<section style="display:grid;gap:14px"><div class="mob-card" style="padding:18px"><h2>${title}</h2><p class="text-muted-small">${state.status === 'trial' ? 'Set up and explore now. Activating either base plan ends your free trial immediately.' : 'Manage your subscription and independently funded ordering channels.'}</p>${access.paidUntil && state.status === 'active' ? `<p>Paid until ${new Date(access.paidUntil).toLocaleDateString('en-IN')}</p>` : ''}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${cards.map(([id,name,description,rate]) => {
+    host.innerHTML = `<section style="display:grid;gap:14px"><div class="mob-card" style="padding:18px"><h2>${title}</h2><p class="text-muted-small">${state.status === 'trial' ? 'Set up and explore now. Activating either base plan ends your free trial immediately. QR and App orders pause at trial expiry unless Growth is activated.' : (access.plan === 'trial' ? 'QR and Customer App ordering are paused. Activate Growth to resume. POS and existing orders remain available.' : 'Manage your subscription and independently funded ordering channels.')}</p>${access.paidUntil && state.status === 'active' ? `<p>Paid until ${new Date(access.paidUntil).toLocaleDateString('en-IN')}</p>` : ''}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${cards.map(([id,name,description,rate]) => {
         let quote; try { quote = purchaseQuote(billing, id); } catch { /* not eligible */ }
         return `<article class="mob-card" style="padding:16px;display:flex;flex-direction:column;gap:10px"><h3>${name}</h3><strong>${rate}</strong><p>${description}</p>${id === 'growth' ? `<p>Usage credit: ${rupees(planCredits.growthPaise || 0)}</p>` : id === 'whatsapp' ? `<p>Usage credit: ${rupees(planCredits.whatsappPaise || 0)}</p>` : ''}<button type="button" class="btn-primary" data-plan-buy="${id}" ${quote ? '' : 'disabled'}>${quote ? `Pay ${rupees(quote.amountPaise)}` : 'Not available for this plan'}</button></article>`;
-    }).join('')}</div><p class="text-muted-small" role="status" data-plan-status></p></section>`;
+    }).join('')}</div><div class="mob-card" style="padding:16px"><h3>Verified usage ledger</h3><p>Growth fees: ${rupees(planUsage.totals?.growthFeesPaise || 0)} · WhatsApp fees: ${rupees(planUsage.totals?.whatsappFeesPaise || 0)}</p><p class="text-muted-small">Includes confirmed eligible order charges and refunds. Subscription payments are separate.</p>${legacyPlanSnapshot ? `<p>Legacy balance retained at renewal: ${rupees(legacyPlanSnapshot.remainingLegacyBalancePaise)}</p>` : ''}${Object.values(planNoticeOutbox).some(n => n.type === 'whatsapp_credit_exhausted') && access.whatsappActive && !access.whatsappFunded ? '<p role="alert" style="color:#b91c1c">WhatsApp ordering is paused — advance credit exhausted. Recharge to resume unless FoodHubbie has manually stopped the channel.</p>' : ''}</div><p class="text-muted-small" role="status" data-plan-status></p></section>`;
     const status = host.querySelector('[data-plan-status]');
     const buttons = [...host.querySelectorAll('[data-plan-buy]')];
     buttons.forEach(button => button.addEventListener('click', async () => {

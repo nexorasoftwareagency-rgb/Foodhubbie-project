@@ -21,6 +21,7 @@
  *      subsequent WhatsApp update (Confirmed, Ready, Rider assigned + OTP,
  *      Delivered) automatically.
  */
+import { preparePlanUsage } from './plan-usage.js';
 import { outletRef, set, get, OUTLET } from './firebase.js';
 import { generateOrderId } from './order.js';
 import { assertOutletEnabled, assertWalletGate } from './session.js';
@@ -158,6 +159,7 @@ export async function placeDeliveryOrder({ cartLines, customerName, customerPhon
         orderPayload.rewardCode = { key: String(rewardCode.key), code: String(rewardCode.code) };
     }
 
+    await preparePlanUsage(orderPayload);
     await set(outletRef(`orders/${orderId}`), orderPayload);
 
     return { orderId, total, deliveryFee };

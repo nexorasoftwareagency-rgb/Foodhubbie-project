@@ -22,6 +22,7 @@
  * for how to change this if you would rather standardize on "DineIn"
  * and update orders.js's STATUS_SEQUENCES key to match.
  */
+import { preparePlanUsage } from './plan-usage.js';
 import { outletRef, OUTLET, BUSINESS_ID, set, update, get, runTransaction } from './firebase.js';
 import { Session, attachOrderToSession, ensureSession, assertOutletEnabled, assertWalletGate } from './session.js';
 import { writeCustomerOrder } from './customer.js';
@@ -152,6 +153,7 @@ export async function placeOrder({ taxPercent = 5, taxEnabled = true, taxRates, 
     for (var k in orderPayload) { writeData[k] = orderPayload[k]; }
     writeData.orderId = orderId;
     writeData.status = 'Pending';
+    await preparePlanUsage(writeData, { tableToken: Session.table.token });
     await set(newOrderRef, writeData);
 
     // Fold this order's totals into the session's running bill

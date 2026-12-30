@@ -27,6 +27,7 @@
  * ============================================================================
  */
 
+import { confirmPlanUsage } from './plan-usage.js';
 import { auth, Outlet, BUSINESS_ID, ref, get, onValue, set, update, remove, push, runTransaction, isConnected, onConnectionChange, query, orderByChild, limitToLast, startAt } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast, showConfirm, showDeleteConfirm } from '../ui-utils.js';
@@ -1920,6 +1921,7 @@ export async function confirmTableBillPayment() {
 
         try {
             await Outlet.multiUpdate(updates);
+            gOrders.filter(id => _orders[id]?.source === 'QR').forEach(id => void confirmPlanUsage(id));
             if (loyaltyTender) await confirmTableReward('settled', sess.sessionId, groupId);
             else await confirmTableWalletPayment(sess.sessionId, groupId, paymentEntries);
             if (discountId && discountValue > 0) {
@@ -1969,6 +1971,7 @@ export async function confirmTableBillPayment() {
 
     try {
         await Outlet.multiUpdate(updates);
+        orders.filter(o => o.source === 'QR').forEach(o => void confirmPlanUsage(o.id));
         if (loyaltyTender) await confirmTableReward('settled', sess.sessionId, null);
         else await confirmTableWalletPayment(sess.sessionId, null, paymentEntries);
         // Analytics transaction (separate — independent)
@@ -2057,6 +2060,7 @@ export async function voidTableBill(tableId, groupId = null) {
                     if (!cur || cur.paymentStatus !== 'Paid') return cur;
                     return { ...cur, status: 'Served', paymentStatus: 'Unpaid', paymentMethod: null, paymentDetails: null, paymentEntries: null, discount: 0, discountLabel: null, discountId: null, discountSource: null, updatedAt: now };
                 })));
+                groupOrders.filter(o => o.source === 'QR').forEach(o => void confirmPlanUsage(o.id, 'void'));
                 if (group.loyaltyTender) await confirmTableReward('void', sess.sessionId, groupId);
 
                 // Revert discount usage
@@ -2121,6 +2125,7 @@ export async function voidTableBill(tableId, groupId = null) {
                 if (!cur || cur.paymentStatus !== 'Paid') return cur;
                 return { ...cur, status: 'Served', paymentStatus: 'Unpaid', paymentMethod: null, paymentDetails: null, paymentEntries: null, discount: 0, discountLabel: null, discountId: null, discountSource: null, updatedAt: now };
             })));
+            paidOrders.filter(o => o.source === 'QR').forEach(o => void confirmPlanUsage(o.id, 'void'));
             if (sess.loyaltyTender) await confirmTableReward('void', sess.sessionId, null);
             await runTransaction(Outlet.ref(`tableAnalytics/${tableId}`), (p) => {
                 p = p || { totalOrders: 0, totalRevenue: 0, avgSessionTime: 0, occupancyRate: 0 };
