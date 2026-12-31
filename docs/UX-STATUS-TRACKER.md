@@ -20,3 +20,15 @@ Release rule: A completed action can use a short confirmation. An unresolved con
 - Run the browser checks in tests/order-card.browser.mjs and tests/guided-setup.browser.mjs and the full main CI workflow. The Actions run for the commit records test and hosting results.
 - On production, inspect a fresh dashboard, Staff Management and Settings on desktop and phone. Do not write tenant records as part of a visual check.
 - Keep actual payment settlement, physical printer availability and WhatsApp delivery separate from UI tests. Recheck these using authorised devices and test transactions when available.
+
+## 31 December 2026 · Release results
+
+[Production release e018ccc](https://github.com/nexorasoftwareagency-rgb/Foodhubbie-project/actions/runs/52877214227) passed the main checks and both deployment jobs.
+
+| State | Evidence |
+|---|---|
+| Verified live | Roshani Pizza dashboard showed promotional sending off, last bot contact 49 days ago and no first-time setup prompt. No campaign or connection setting changed. |
+| Verified live | Staff guide showed five milestones. At 375 × 812 the Payroll tab had a legible Add staff button and full page title. |
+| Verified live | Later left an Update available button. It reopened the save-first prompt. Inventory reported one item below minimum. Settings opened without a false unsaved warning. |
+| Automated | Chromium covered the order queue past 12 seconds, sync loss and recovery, promotion state, pending-to-confirmed verification with a fake provider, and staff lesson resume. |
+| Follow-up | Check actual WhatsApp delivery only after the outlet reconnects, verify settlement with an approved test payment, and test a physical printer separately. Browser print dialog errors cannot establish hardware availability. |
