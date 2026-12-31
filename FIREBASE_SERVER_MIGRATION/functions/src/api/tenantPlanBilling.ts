@@ -4,14 +4,14 @@ import { defineSecret } from 'firebase-functions/params';
 import { isolatedPlanDatabase, planUsagePilotEnabled } from '../shared/billing-v2/pilot';
 import { getDB, initializeAdmin } from '../shared/firebase/admin';
 import { HttpError, loyaltyTenantFromToken, requireTenantManager, readJsonBody } from '../shared/http/tenant';
-import { sandboxConfig, cashfreeClient, validWebhookSignature, orderIdPattern, billingScope,
+import { sandboxConfig, sandboxDatabaseTarget, cashfreeClient, validWebhookSignature, orderIdPattern, billingScope,
   createPurchase, confirmPurchase } from '../shared/billing-v2/cashfree-checkout';
 
 const clientId = defineSecret('CASHFREE_CLIENT_ID');
 const clientSecret = defineSecret('CASHFREE_CLIENT_SECRET');
 
 export const tenantPlanBilling = onRequest({ region: 'us-central1', secrets: [clientId, clientSecret, 'FIREBASE_DATABASE_URL'],
-  cors: false, timeoutSeconds: 60 }, async (req, res) => {
+  cors: false, minInstances: 0, maxInstances: 2, timeoutSeconds: 60 }, async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
     const config = sandboxConfig();
@@ -26,6 +26,8 @@ export const tenantPlanBilling = onRequest({ region: 'us-central1', secrets: [cl
     }
     if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
     if (req.method !== 'POST') throw new HttpError(405, 'Use POST');
+    // Never let the shared Admin SDK fall back to the legacy production secret.
+    if (!sandboxDatabaseTarget()) throw new HttpError(503, 'Checkout database secret is not isolated.');
     await initializeAdmin();
     const db = getDB();
     if (!isolatedPlanDatabase(db)) throw new HttpError(503, 'Checkout database is not isolated.');

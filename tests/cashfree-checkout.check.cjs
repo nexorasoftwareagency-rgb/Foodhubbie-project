@@ -115,3 +115,15 @@ test('request lost before provider stores order: retry sends same ID and immutab
  await createPurchase(db,client,{...scope,uid:'another-user'},'growth','8888888888',config,at+5);
  assert.deepEqual(sent[0],sent[1]);
 });
+test('hard sandbox database target gate excludes missing bound secret, production, spoofed hosts and mixed projects',()=>{
+ const {sandboxDatabaseTarget}=require('../FIREBASE_SERVER_MIGRATION/functions/lib/shared/billing-v2/cashfree-checkout.js');
+ const dbUrl='https://'+project+'-default-rtdb.firebaseio.com';
+ const dbEnv={...env,PLAN_BILLING_SANDBOX_DATABASE_URL:dbUrl,FIREBASE_DATABASE_URL:dbUrl};
+ assert.equal(sandboxDatabaseTarget(dbEnv),dbUrl);
+ for(const change of [{FIREBASE_DATABASE_URL:undefined},{FIREBASE_DATABASE_URL:'https://foodhubbie-10-default-rtdb.firebaseio.com'},{PLAN_BILLING_SANDBOX_DATABASE_URL:undefined},{GOOGLE_CLOUD_PROJECT:'foodhubbie-10'}])assert.equal(sandboxDatabaseTarget({...dbEnv,...change}),null);
+ for(const bad of [dbUrl+'.invalid',dbUrl+'/other',dbUrl+'?ns=foodhubbie-10',dbUrl+':8443','https://foodhubbie-10-default-rtdb.firebaseio.com','http://'+project+'-default-rtdb.firebaseio.com']){
+  assert.equal(sandboxDatabaseTarget({...dbEnv,FIREBASE_DATABASE_URL:bad,PLAN_BILLING_SANDBOX_DATABASE_URL:bad}),null);
+ }
+ const regional='https://'+project+'-default-rtdb.asia-southeast1.firebasedatabase.app';
+ assert.equal(sandboxDatabaseTarget({...dbEnv,FIREBASE_DATABASE_URL:regional,PLAN_BILLING_SANDBOX_DATABASE_URL:regional}),regional);
+});

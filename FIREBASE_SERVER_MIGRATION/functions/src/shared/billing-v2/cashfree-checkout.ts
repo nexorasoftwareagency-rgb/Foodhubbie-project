@@ -16,6 +16,24 @@ export function sandboxConfig(env: NodeJS.ProcessEnv = process.env) {
   if (origin !== `https://${project}.web.app` && origin !== `https://${project}.firebaseapp.com`) return null;
   return { origin, notifyUrl: `https://us-central1-${project}.cloudfunctions.net/tenantPlanBilling/webhook` };
 }
+/** The sandbox must use an explicitly bound, exact isolated RTDB secret.
+ * Reject before Admin initialization, which otherwise has a legacy secret fallback. */
+export function sandboxDatabaseTarget(env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!sandboxConfig(env)) return null;
+  const project = env.PLAN_BILLING_SANDBOX_PROJECT;
+  const expected = env.PLAN_BILLING_SANDBOX_DATABASE_URL;
+  const bound = env.FIREBASE_DATABASE_URL;
+  if (!expected || !bound || bound !== expected) return null;
+  try {
+    const u = new URL(bound);
+    const database = project + '-default-rtdb';
+    const hosts = [database + '.firebaseio.com', database + '.asia-southeast1.firebasedatabase.app',
+      database + '.europe-west1.firebasedatabase.app'];
+    if (u.protocol !== 'https:' || !hosts.includes(u.hostname) || u.port || u.username || u.password ||
+      u.pathname !== '/' || u.search || u.hash || (bound !== u.origin && bound !== u.origin + '/')) return null;
+    return u.origin;
+  } catch { return null; }
+}
 export function idempotencyKey(id: string): string {
   if (!orderIdPattern.test(id)) throw new HttpError(422, 'Invalid payment reference');
   const s = id.slice(3);

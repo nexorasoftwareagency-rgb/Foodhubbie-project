@@ -20,9 +20,31 @@ Before any remote test:
 1. Obtain owner approval for a separate Firebase project and any Cloud billing costs. Use a new project ID, isolated RTDB/Auth and private synthetic fixtures only. Never use `foodhubbie-10`.
 2. Obtain **Cashfree sandbox** client ID and secret from the merchant dashboard, using a private terminal or Secret Manager (never a chat, GitHub issue, source code or logs). Set secret versions only in the approved test project. Use Firebase CLI's interactive `functions:secrets:set CASHFREE_CLIENT_ID --project SANDBOX_PROJECT_ID`, likewise `CASHFREE_CLIENT_SECRET` and `FIREBASE_DATABASE_URL`. The last value must point to the isolated RTDB.
 3. Set `GCLOUD_PROJECT` (automatically by runtime), `PLAN_BILLING_SANDBOX_PROJECT` (same exact project ID), `PLAN_BILLING_SANDBOX_DATABASE_URL` (exact test database URL), `PLAN_BILLING_SANDBOX_RETURN_ORIGIN` (exact default HTTPS Hosting origin) and `CASHFREE_MODE=sandbox`. Both Cloud project environment variables, if present, must agree.
-4. Build a **separate, sandbox-only** Functions entry point exporting only the approved pilot endpoints. Do not deploy the full production export set or production Hosting config into a new project. Review IAM, RTDB rules, auth tenancy, Hosting CSP, checkout SDK, endpoint URL and the return URL before enabling. Register the exact sandbox origin with Cashfree if required.
+4. Prepare a **separate, sandbox-only** Functions bundle using the staging command below. It exports only the checkout endpoint, uses deny-all client database rules, and removes the legacy production Secret Manager fallback. The endpoint itself requires a matching explicit bound database URL before initializing Firebase Admin. Do not deploy the full production export set or production Hosting config into a new project. Review IAM, RTDB rules, auth tenancy, Hosting CSP, checkout SDK, endpoint URL and the return URL before enabling. Register the exact sandbox origin with Cashfree if required.
 5. Create a unique synthetic tenant/owner account, enable `planAccess.ledgerEnabled` and version 2 only on that tenant, then enable `config/planBilling/usagePilotEnabled` and `config/planBilling/checkoutEnabled` in the isolated DB. No real customers or actual money.
 6. Run the test matrix below and record sanitized provider IDs, status and before/after balances. Turn checkout off after tests. Confirm that an already paid order can still reconcile after the switch is off.
+
+## Prepare deployment (no cloud calls)
+
+After the project owner creates the sandbox and confirms its exact RTDB URL, from the repository root:
+
+```sh
+npm run build --prefix FIREBASE_SERVER_MIGRATION/functions
+node tools/prepare-cashfree-sandbox.cjs foodhubbie-payment-sandbox https://foodhubbie-payment-sandbox-default-rtdb.firebaseio.com
+```
+
+If the actual default database uses a regional domain, substitute its exact Firebase URL. The script prints a fresh temporary staging directory; inspect its `sandbox-manifest.json`, `firebase.json` and `functions/.env.<project>`. No secrets or live data are copied, no default project is switched, no remote services are created, and no deployment is triggered. The staged bundle has one export, a separate codebase, and deny-all client rules. It is not the full restaurant Admin UI. The checkout endpoint is limited to two instances and zero minimum instances; this reduces potential costs but is not a hard spend cap.
+
+### Owner-assisted first project creation
+
+The owner can create the separate Google Cloud project with:
+
+```sh
+gcloud projects create foodhubbie-payment-sandbox --name="FoodHubbie Payment Sandbox"
+gcloud projects describe foodhubbie-payment-sandbox --format="value(projectId,lifecycleState)"
+```
+
+This does not create a Realtime Database, enable Blaze or link a payment method. Add Firebase to this exact project, create only a locked default RTDB, enable email/password Auth for synthetic fixtures, and confirm the project's billing account/budget before Functions deployment. Never link services to the production project. Do not paste Cashfree sandbox keys into chat or a repository.
 
 ## Verification matrix
 

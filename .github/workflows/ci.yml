@@ -213,7 +213,9 @@ jobs:
         run: npm --prefix FIREBASE_SERVER_MIGRATION/functions run test:health
 
       - name: Verify isolated Cashfree checkout and plan usage
-        run: node --test tests/cashfree-checkout.check.cjs tests/plan-usage-phase2.check.cjs
+        run: |
+          node --test tests/cashfree-checkout.check.cjs tests/plan-usage-phase2.check.cjs
+          node tools/prepare-cashfree-sandbox.cjs foodhubbie-payment-sandbox https://foodhubbie-payment-sandbox-default-rtdb.firebaseio.com
 
       - name: Test loyalty reservations and reversal
         run: |
