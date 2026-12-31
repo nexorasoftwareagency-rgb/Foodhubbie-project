@@ -9,6 +9,29 @@ env:
   FIREBASE_PROJECT: foodhubbie-10
 
 jobs:
+  # Keep the sandbox-only checks independently runnable so a failure in an
+  # unrelated browser guard does not hide the payment test results. No secrets
+  # or cloud deployment are used here.
+  cashfree-sandbox-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: FIREBASE_SERVER_MIGRATION/functions/package-lock.json
+      - name: Install and build Functions
+        run: |
+          npm ci --prefix FIREBASE_SERVER_MIGRATION/functions
+          npm run build --prefix FIREBASE_SERVER_MIGRATION/functions
+      - name: Verify checkout, plan access and isolated package
+        run: |
+          node --test tests/cashfree-checkout.check.cjs tests/plan-usage-phase2.check.cjs
+          node tests/plan-access.check.mjs
+          node tools/prepare-cashfree-sandbox.cjs foodhubbie-payment-sandbox https://foodhubbie-payment-sandbox-default-rtdb.firebaseio.com
   gate-and-tests:
     runs-on: ubuntu-latest
     steps:
