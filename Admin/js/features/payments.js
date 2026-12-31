@@ -5,6 +5,9 @@
 
 import { escapeHtml, formatOrderId } from '../utils.js';
 
+import {instalmentDue,recordInstalment} from './instalments.js';
+import {state} from '../state.js';
+
 let _payData = [];
 let _paySortField = 'createdAt', _paySortDir = 'desc';
 
@@ -31,6 +34,8 @@ function formatDateTime(ts) {
 function collectionNote(o) {
     if (/refund|cancel|void|walkout/i.test([o.status,o.paymentStatus].join(' '))) return '';
     const entries=Object.values(o.paymentEntries||{});
+    if (o.paymentStatus==='Paid' && Number.isSafeInteger(o.partialRefundPaise) && o.partialRefundPaise>0)
+        return 'Returned ₹'+(o.partialRefundPaise/100).toFixed(2)+' · Review tax and loyalty';
     if (o.paymentStatus==='Paid' || (!entries.length && !/partial/i.test(o.paymentStatus))) return '';
     const total=Math.round(Number(o.total)*100);
     const reward=Number(o.loyaltyTender?.amountPaise??Math.round(Number(o.loyaltyTender?.amount||0)*100));
@@ -65,11 +70,14 @@ function _renderPayTable() {
     }
 
     tbody.innerHTML = sorted.map(o => {
+        const admin=state.adminData;
+        const canCollect=admin && !admin.isDemo && (admin.isSuper || admin.isSupreme || /^(owner|manager|admin)$/i.test(admin.role));
         const id = o.orderId || o.id || 'N/A';
         return `<tr>
             <td>
                 <div class="mob-td-strong">${formatDateTime(o.createdAt)}</div>
                 <button type="button" class="btn-secondary btn-small" data-action="printReceiptById" data-id="${escapeHtml(id)}">View bill #${escapeHtml(id)}</button>
+                ${canCollect && instalmentDue(o)?`<button type="button" class="btn-secondary btn-small" data-deposit="${escapeHtml(o.id||id)}">${o.depositPaise?'Settle balance':'Record deposit'}</button>`:''}
             </td>
             <td>
                 <div class="mob-td-strong">${escapeHtml(o.customerName || 'Guest')}</div>
@@ -87,6 +95,10 @@ function _initPayTable() {
     const table = document.getElementById('payDataTable');
     if (!table || table.dataset.wired) return;
     table.dataset.wired = '1';
+    table.addEventListener('click',e=>{
+        const button=e.target.closest('button[data-deposit]');
+        if(button)void recordInstalment(button.dataset.deposit);
+    });
 
     const sortEl = table.querySelector(`th[data-sort="${_paySortField}"]`);
     if (sortEl) sortEl.classList.add(`mob-sort-${_paySortDir}`);

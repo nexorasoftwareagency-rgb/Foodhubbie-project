@@ -82,7 +82,52 @@ const adjust=(actor,over={})=>({
   [OUT.slice(1)+'/orders/SOLD/paymentStatus']:'Refunded',
   [OUT.slice(1)+'/orders/SOLD/status']:'Refunded'
 });
+const closeDay='/dailyClosings/b1/pizza/2026-12-31';
+const closeRecord=(actor,version=1,note='')=>({actor,version,note,net:10000,at:{'.sv':'timestamp'},entries:1,counts:[{label:'Cash',actual:10000,expected:10000},{label:'UPI',actual:0,expected:0}]});
+const principal=OUT.slice(1)+'/orders/PAY';
+const deposit=(amount,actor='LOYMGR')=>({
+ 'orderDeposits/b1/pizza/PAY':{amount,actor,method:'Cash',at:{'.sv':'timestamp'}},
+ [principal+'/depositPaise']:amount,[principal+'/paymentEntries']:[{method:'Cash',amount:amount/100}],
+ [principal+'/paymentStatus']:'Partial'
+});
+const partial=(amount,actor='LOYMGR')=>({
+ 'partialRefunds/b1/pizza/pay':{amount,actor,kind:'partial',reason:'Missing item',method:'UPI',at:{'.sv':'timestamp'}},
+ [principal+'/partialRefundPaise']:amount
+});
+const rest=amount=>({
+ 'receiptAdjustments/b1/pizza/pay':{amount,actor:'LOYMGR',kind:'refund',reason:'Balance returned',method:'Cash',at:{'.sv':'timestamp'}},
+ [principal+'/paymentStatus']:'Refunded',[principal+'/status']:'Refunded',[principal+'/adjustedReceiptId']:'pay'
+});
+const complete=(depositPaise)=>({
+ [archivePath.slice(1)+'/pay']:{...archived,actor:'LOYMGR',anchor:'PAY',keys:['PAY'],bill:{...archived.bill,depositPaise,paymentEntries:[{method:'Cash',amount:20},{method:'UPI',amount:80}]}},
+ [principal+'/receiptId']:'pay',[principal+'/paymentStatus']:'Paid'
+});
 const cases = [
+  ['cashier cannot save closing',()=>call('PUT',closeDay+'/v1',jwt('CASH'),closeRecord('CASH')),'deny'],
+  ['manager can save closing',()=>call('PUT',closeDay+'/v1',jwt('LOYMGR'),closeRecord('LOYMGR')),200],
+  ['closing cannot be overwritten',()=>call('PUT',closeDay+'/v1',jwt('LOYMGR'),closeRecord('LOYMGR')),'deny'],
+  ['cannot skip a revision',()=>call('PUT',closeDay+'/v3',jwt('LOYMGR'),closeRecord('LOYMGR',3,'Rechecked')),'deny'],
+  ['require revision reason',()=>call('PUT',closeDay+'/v2',jwt('LOYMGR'),closeRecord('LOYMGR',2)),'deny'],
+  ['manager can revise closing',()=>call('PUT',closeDay+'/v2',jwt('LOYMGR'),closeRecord('LOYMGR',2,'Rechecked')),200],
+  ['closing history read',()=>call('GET',closeDay,jwt('LOYMGR')),200],
+  ['closing history cashier denied',()=>call('GET',closeDay,jwt('CASH')),'deny'],
+  ['closing history wrong outlet denied',()=>call('GET',closeDay,jwt('OTHERMGR')),'deny'],
+  ['unpaid delivered order',()=>call('PUT','/'+principal,jwt('LOYMGR'),appOrder({orderId:'PAY',status:'Delivered',total:100})),200],
+  ['reject oversized deposit',()=>call('PATCH','/',jwt('LOYMGR'),deposit(10001)),'deny'],
+  ['reject cashier deposit',()=>call('PATCH','/',jwt('CASH'),deposit(2000,'CASH')),'deny'],
+  ['accept deposit',()=>call('PATCH','/',jwt('LOYMGR'),deposit(2000)),200],
+  ['reject duplicate deposit',()=>call('PATCH','/',jwt('LOYMGR'),deposit(2000)),'deny'],
+  ['reject mismatched deposit on settlement',()=>call('PATCH','/',jwt('LOYMGR'),complete(3000)),'deny'],
+  ['reject cashier balance',()=>call('PATCH','/',jwt('CASH'),complete(2000)),'deny'],
+  ['reject incorrect balance',()=>{const patch=complete(2000);patch[archivePath.slice(1)+'/pay'].bill.paymentEntries[1].amount=81;return call('PATCH','/',jwt('LOYMGR'),patch)},'deny'],
+  ['settle remaining balance',()=>call('PATCH','/',jwt('LOYMGR'),complete(2000)),200],
+  ['oversized partial denied',()=>call('PATCH','/',jwt('LOYMGR'),partial(10001)),'deny'],
+  ['cashier refund denied',()=>call('PATCH','/',jwt('CASH'),partial(3000,'CASH')),'deny'],
+  ['record partial refund',()=>call('PATCH','/',jwt('LOYMGR'),partial(3000)),200],
+  ['duplicate partial denied',()=>call('PATCH','/',jwt('LOYMGR'),partial(3000)),'deny'],
+  ['oversized remainder denied',()=>call('PATCH','/',jwt('LOYMGR'),rest(10000)),'deny'],
+  ['record refund remainder',()=>call('PATCH','/',jwt('LOYMGR'),rest(7000)),200],
+
   ['receipt without paid order refused',()=>call('PUT',archivePath+'/a',jwt('CASH'),archived),'deny'],
   ['receipt and sale commit together',()=>call('PATCH','/',jwt('CASH'),sale('a')),200],
   ['receipt can be read in outlet',()=>call('GET',archivePath+'/a',jwt('CASH')),200],

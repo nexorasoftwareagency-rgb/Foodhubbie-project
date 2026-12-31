@@ -45,7 +45,12 @@ Release 6A — Daily closing and payment reports
 - Payments → Daily closing shows receipts by issued time, unarchived rider and standalone payments by paid time and refunds or voids by correction time. IST midnight boundaries are independent of the Orders filter. Exclude undated orders, and hold ambiguous older table records for review.
 - Compare counter cash, rider handovers and net UPI with actual amounts. Counts are temporary. Export entry detail as CSV. Payment Methods in Analytics uses the same breakdown and export pipeline. Other sales reports retain the order date basis.
 - Compare stored tax lines to stored tax, flag mismatches and keep rewards separate. The daily check does not issue credit notes or change GST registers. No independent bank settlement verification.
-- Next: instalments and partial refunds with separate dated entries, tax allocation, loyalty and rider reconciliation.
+Release 6B — Closing history, deposits and partial refunds
+
+- Payments → Daily closing. Check the recorded amounts and enter counter cash, net UPI and each rider cash handover. Save a dated, operator-stamped snapshot. Corrections append a numbered version and require a note. The original remains readable. Concurrent saves of the same version are refused. Recheck payments before saving. This records manager counts and does not change rider earnings or transfer funds.
+- Payment Tracking → Record deposit, then Settle balance. Available to managers and admins for delivered standalone unpaid orders without a rider, table, prior tender or reward. One deposit and one final balance. The final receipt includes both payments. Closing books them separately on their actual dates.
+- Receipt history → Adjustments. Record a cash or UPI amount already returned. One partial return can be followed by a refund of the remaining balance. The first click after a partial opens the correction. Review balance opens the remaining amount. The original receipt stays unchanged.
+- Reconciliation checks only. Partial returns are flagged for manual tax and loyalty review. Tax appears at settlement and reverses on full refund. No item-level GST allocation, statutory credit notes, automatic partial loyalty reversal, bank confirmation or payout. Check revised counts against any transactions arriving after a save.
 
 Next releases in order
 

@@ -7,6 +7,65 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const moduleText=name=>readFileSync('Admin/js/features/'+name+'.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
+    const {instalmentDue}=Function(moduleText('instalments')+';return {instalmentDue}')();
+    const {reconcile,countLines}=Function(moduleText('closing')+';return {reconcile,countLines}')();
+    const sale={status:'Delivered',total:100.25,paymentStatus:'Unpaid'};
+    assert.equal(instalmentDue(sale),10025);
+    for(const skip of [{riderId:'r'},{receiptId:'r'},{tableId:'t'},{paymentStatus:'Paid'},{status:'Placed'},{loyaltyTender:{amountPaise:5}}])
+      assert.equal(instalmentDue({...sale,...skip}),null);
+    const first={method:'Cash',amount:20};
+    assert.equal(instalmentDue({...sale,paymentStatus:'Partial',depositPaise:2000,paymentEntries:[first]}),8025);
+    const deposits={x:{method:'Cash',amount:2000,at:1}};
+    const receipts={a:{anchor:'x',keys:['x'],issuedAt:2,bill:{paymentStatus:'Paid',total:100.25,tax:5,depositPaise:2000,paymentEntries:[first,{method:'UPI',amount:80.25}]}}};
+    const partials={a:{kind:'partial',method:'UPI',amount:3000,at:3}};
+    const rest={a:{kind:'refund',amount:7025,method:'Cash',at:4}};
+    assert.equal(reconcile({},{},{},{},deposits).totals.net,2000);
+    assert.equal(reconcile(receipts,{},{}).totals.net,8025);
+    const part=reconcile(receipts,{},{},{},deposits,partials);
+    assert.equal(part.totals.net,7025);
+    assert.equal(part.issues,1);
+    const done=reconcile(receipts,{},rest,{},deposits,partials);
+    assert.equal(done.totals.net,0);
+    assert.equal(done.totals.tax,0);
+    const rider={paymentCollected:true,paidAt:1,paymentStatus:'Paid',riderId:'r',paymentMethod:'Cash',total:10};
+    const day=reconcile(receipts,{ride:rider},{},{},deposits);
+    assert.equal(countLines(day)[2][1],1000);
+    const p=await browser.newPage({viewport:{width:320,height:568}});
+    await p.setContent('<main></main>');
+    await p.addScriptTag({content:moduleText('closing')+`
+      const db={},auth={currentUser:{uid:'admin'}},state={adminData:{isSuper:true}},BUSINESS_ID=()=>'test',Outlet={current:'t'};
+      const isConnected=()=>true,serverTimestamp=()=>1000,ref=(_,path)=>path;
+      const saved={},get=async()=>({val:()=>saved}),set=async(path,value)=>{saved[path]=value};
+      loadClosing=async()=>window.day;
+    `});
+    await p.evaluate(value=>{window.day=value;renderClosing(document.querySelector('main'),value,'2026-12-31',true);},day);
+    await p.getByLabel(/Counter cash counted/).fill('20');
+    await p.getByLabel(/UPI net received/).fill('80.25');
+    await p.getByLabel(/Cash handed in/).fill('10');
+    await p.check('input[type=checkbox]');
+    await p.getByRole('button',{name:'Save closing'}).click({timeout:3000});
+    await p.getByText('Closing saved · Version 1').waitFor({timeout:3000});
+    await p.check('input[type=checkbox]');
+    assert.ok(await p.getByRole('button',{name:'Save revised closing'}).isDisabled());
+    await p.getByLabel('Closing note').fill('Recounted drawer');
+    await p.getByRole('button',{name:'Save revised closing'}).click({timeout:3000});
+    await p.getByText('Closing saved · Version 2').waitFor({timeout:3000});
+    await p.close();
+    const q=await browser.newPage({viewport:{width:320,height:568}});
+    await q.addScriptTag({content:moduleText('instalments')});
+    await q.evaluate(()=>{window.reply=ask('test',10025,false)});
+    await q.fill('input[type=text]','101');
+    await q.selectOption('select','Cash');
+    await q.check('input[type=checkbox]');
+    assert.ok(await q.getByText('Record deposit').isDisabled());
+    await q.fill('input[type=text]','20');
+    await q.check('input[type=checkbox]');
+    await q.getByText('Record deposit').click({timeout:3000});
+    assert.deepEqual(await q.evaluate(()=>window.reply),{method:'Cash',amount:2000});
+    await q.close();
+  }
+  {
     const closing=readFileSync('Admin/js/features/closing.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
     const {reconcile,closingReport,variance}=Function(closing+';return {reconcile,closingReport,variance}')();
     const entry=(amount,method)=>({amount,method});
@@ -67,6 +126,13 @@ try {
     await page.check('input');
     await save.click();
     assert.deepEqual(await page.evaluate(()=>window.answer),{kind:'refund',reason:'Wrong item',method:'Cash'});
+    await page.evaluate(()=>{window.answer=promptAdjustment('refund','Receipt A',10025);});
+    await page.fill('input[inputmode=decimal]','30');
+    await page.locator('textarea').fill('Missing item');
+    await page.locator('select').selectOption('UPI');
+    await page.check('input[type=checkbox]');
+    await save.click({timeout:3000});
+    assert.deepEqual(await page.evaluate(()=>window.answer),{kind:'refund',reason:'Missing item',method:'UPI',amount:3000,prior:0});
     await page.evaluate(()=>{window.answer=promptAdjustment('void','Table 1');document.dispatchEvent(new Event('switchOutlet'));});
     assert.equal(await page.evaluate(()=>window.answer),null);
     await page.close();

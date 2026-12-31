@@ -30,6 +30,7 @@ function snapshot(raw, paidAt) {
     delete bill.receiptCopy;
     delete bill.testPrint;
     bill.paidAt=paidAt;
+    if(raw.depositPaise)bill.depositPaise=raw.depositPaise;
     bill.paymentStatus='Paid';
     bill.paymentEntries=Object.values(bill.paymentEntries || {}).map(e=>({method:e.method,amount:Number(e.amount)}));
     if (raw.collection) {
@@ -105,7 +106,7 @@ export function initArchive() {
     const more=panel.querySelector('[data-older]');
     const hint=document.createElement('p');
     hint.style.cssText='font-size:13px;line-height:1.5;color:#475569;margin:8px 0';
-    hint.textContent='Open a receipt for the original payment. Choose Adjustments to view a correction or record a full refund already returned to the guest.';
+    hint.textContent='Open a receipt for the original payment. Choose Adjustments to view a correction or record a partial or full refund already returned to the guest.';
     rows.before(hint);
     let cursor=null, sequence=0;
     const reset=()=>{
