@@ -31,17 +31,18 @@ try {
           addPage(){}
         }};
         const slices=[];
-        window.loadReceiptCanvas=async()=>async(body,opts)=>{slices.push([opts.y,opts.height]);return {};};
+        let exportHeight;
+        window.loadReceiptCanvas=async()=>async(body,opts)=>{exportHeight=body.scrollHeight;slices.push([opts.y,opts.height]);return {};};
         const pdf=await receiptPdf(refund,mm);
         return {width:doc.body.offsetWidth,overflow:doc.documentElement.scrollWidth>doc.documentElement.clientWidth,
           qr:[unpaid,paid,refund].map(s=>[s.includes('SCAN TO PAY'),s.includes('SCAN TO GIVE FEEDBACK')]),
-          pages,format:pdf.format,complete:slices.reduce((n,s)=>n+s[1],0)===doc.body.scrollHeight};
+          pages,format:pdf.format,complete:slices.reduce((n,s)=>s[0]===n ? n+s[1] : NaN,0)===exportHeight && Math.abs(exportHeight-doc.body.scrollHeight)<=2};
       },mm);
       assert.ok(Math.abs(result.width-mm*96/25.4)<2);
       assert.equal(result.overflow,false);
       assert.deepEqual(result.qr,[[true,false],[false,true],[false,false]]);
       assert.deepEqual(result.format,[mm,297]);
-      assert.ok(result.complete && result.pages.length>1 && result.pages.every(([w,h])=>w===mm && h<=289.01));
+      assert.ok(result.complete && result.pages.length>1 && result.pages.every(([w,h])=>w===mm && h<=289.01),JSON.stringify(result));
       const html=await page.locator('#bill').getAttribute('srcdoc');
       const paper=await browser.newPage();
       await paper.setContent(html);

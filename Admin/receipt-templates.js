@@ -155,7 +155,7 @@ window.ReceiptTemplates = {
                 tr, .grand-total, .qr-section { break-inside:avoid; }
                 .summary-row { gap:4px; flex-wrap:wrap; }
                 .summary-row span:last-child { margin-left:auto; text-align:right; }
-                @media (max-width:240px) { body { padding:2mm !important; } .summary-row, td { font-size:11px !important; } }
+                /* The selected roll determines font size even in a wider preview frame. */
                     * { box-sizing: border-box; -webkit-print-color-adjust: exact; }
                     body { 
                         font-family: 'Courier New', Courier, monospace; 
