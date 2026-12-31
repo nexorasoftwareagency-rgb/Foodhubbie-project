@@ -27,10 +27,16 @@ Release 3 · Admin receipt history
 - Existing settlements and rider-only payments still use order reconstruction. Current receipt templates render the saved facts. No backfill or independent GST numbering. Request logging is best effort and cannot confirm physical printing.
 - Local emulator tests cover creation, duplicate refusal, outlet boundaries and edit/delete denial. Verify end-to-end handover, archived PDF layout and real printing separately.
 
+Release 4 — Cashier checkout
+
+- Counter and table checkout confirm cash in paise, calculate change on the cash portion only and require explicit manual UPI acknowledgement. Archive and thermal copies carry the breakdown. Full settlement only.
+- Retain POS automatic print and offer reprint, preview and next sale. Tables offer direct print, preview and dismissal. Failed table assignment after a successful sale continues to cart reset.
+- Test mobile split checkout, cancellation, zero balance and archived amounts. Physical printing and real merchant credit checks require field testing.
+
 Next releases in order
 
-1. Settlement history and reconciliation. Add stable receipt IDs, immutable outlet and tax snapshots, payment methods, collector and print audit. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.
-2. Collection workflow. Cash received and change, explicit verified versus manually recorded UPI, partial settlement ledger, post-payment actions and delivery/rider reconciliation.
+1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.
+2. Collection workflow. Provider verification, partial settlement ledger, post-payment actions and delivery/rider reconciliation.
 3. Refund and void records. Preserve original settlement and append linked adjustments with role checks, approval, reason and history. Reconcile loyalty reversals.
 4. Match guest app, WhatsApp, thermal, PDF and GST register totals. Check rounding, split groups and inclusive/exclusive settings. Review applicable invoicing requirements before sign-off.
 5. Hardware and device review. Confirm physical paper width, QR scanning, page cuts, printer failure and recovery on desktop and mobile.

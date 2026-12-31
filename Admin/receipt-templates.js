@@ -228,6 +228,9 @@ window.ReceiptTemplates = {
                     ${reward ? row('Loyalty redeemed',money(reward)) : ''}
                     ${entries.length ? entries.filter(e=>paise(e.amount)>0).map(e=>row(e.method || 'Received',money(paise(e.amount)))).join('') :
                         paid && due ? row(order.paymentMethod || 'Received',money(due)) : ''}
+                    ${paid && Number.isSafeInteger(order.collection?.cashReceivedPaise) ?
+                        row('Cash tendered',money(order.collection.cashReceivedPaise)) + row('Change',money(order.collection.changePaise)) : ''}
+                    ${paid && order.collection?.upiManual ? row('UPI check','Manual') : ''}
                     ${paidTime && Number.isFinite(+paidTime) ? row('Paid',paidTime.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'short',timeStyle:'short'})) : ''}
                     <div class="summary-row grand-total bold"><span>${paid ? 'BALANCE DUE' : 'AMOUNT TO PAY'}</span><span>${money(balance)}</span></div>
                 ` : '<div class="center bold">Do not collect against this copy</div>'}

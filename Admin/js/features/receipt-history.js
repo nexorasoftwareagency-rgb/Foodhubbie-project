@@ -32,6 +32,17 @@ function snapshot(raw, paidAt) {
     bill.paidAt=paidAt;
     bill.paymentStatus='Paid';
     bill.paymentEntries=Object.values(bill.paymentEntries || {}).map(e=>({method:e.method,amount:Number(e.amount)}));
+    if (raw.collection) {
+        const {cashReceivedPaise,changePaise,upiManual} = raw.collection;
+        const cash = bill.paymentEntries.filter(e=>e.method==='Cash').reduce((s,e)=>s+Math.round(e.amount*100),0);
+        bill.collection = {};
+        if (cash) {
+            if (!Number.isSafeInteger(cashReceivedPaise) || changePaise !== cashReceivedPaise-cash || changePaise < 0)
+                throw Error('Review cash and change.');
+            Object.assign(bill.collection,{cashReceivedPaise,changePaise});
+        }
+        if (upiManual === true) bill.collection.upiManual = true;
+    }
     bill.taxItems=Object.values(bill.taxItems || {}).map(t=>({name:t.name,rate:t.rate,amount:Number(t.amount)}));
     if (bill.loyaltyTender) bill.loyaltyTender={amountPaise:bill.loyaltyTender.amountPaise ?? Math.round(bill.loyaltyTender.amount*100)};
     if (!bill.items.length || !Number.isFinite(bill.total) || bill.total<0 || bill.settlementReview) throw Error('Check the bill before recording payment.');

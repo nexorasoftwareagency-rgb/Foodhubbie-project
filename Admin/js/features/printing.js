@@ -163,13 +163,16 @@ let _previewHtml = null, _previewReceiptId = null;
  * @param {Object} rawOrder - The raw order data from Firebase
  * @param {Boolean} isReprint - Whether this is a reprint (affects template branding)
  */
-export function showArchivedReceipt(id,record,copy) {
+export function showArchivedReceipt(id,record,copy,direct=false) {
     const bill=record.bill;
     const order={...bill,receiptNumber:id,receiptCopy:copy,archived:copy,
         items:Object.values(bill.items || {}).map(i=>({...i,quantity:Number(i.quantity)}))};
     const html=window.ReceiptTemplates.generateThermalReceipt(order,{...record.store,paymentQR:''},copy);
-    if(copy) showReceiptPreview(html,id);
-    else printWithIframe(html);
+    if(copy && !direct) showReceiptPreview(html,id);
+    else {
+        printWithIframe(html);
+        void logAudit('Receipts','Print requested '+id);
+    }
 }
 document.addEventListener('switchOutlet',closeReceiptPreview);
 export async function printOrderReceipt(rawOrder, isReprint = false) {

@@ -1865,24 +1865,10 @@ let paymentInProgress = false;
 export async function confirmTableBillPayment() {
     if (paymentInProgress) return;
     paymentInProgress = true;
-    try { await settleTable(); } finally { paymentInProgress = false; }
+    try { await settleTable(); }
+    catch (error) { showToast('Check Payments before retrying. '+error.message,'warning'); }
+    finally { paymentInProgress = false; }
 }
-function offerReceipt(id, number, amount) {
-    if (!id) return;
-    const tab = document.getElementById('tab-tables');
-    if (!tab) return;
-    tab.querySelector('#lastTableReceipt')?.remove();
-    const button = document.createElement('button');
-    button.id = 'lastTableReceipt';
-    button.type = 'button';
-    button.className = 'btn-secondary';
-    button.style.marginBottom = '12px';
-    button.dataset.action = 'printReceiptById';
-    button.dataset.id = id;
-    button.textContent = 'View receipt · Table '+number+' · ₹'+amount.toFixed(2);
-    tab.prepend(button);
-}
-document.addEventListener('switchOutlet',()=>document.getElementById('lastTableReceipt')?.remove());
 async function settleTable() {
     let saved = false;
     const outlet = Outlet.current;
@@ -1920,6 +1906,21 @@ async function settleTable() {
     }
     const bill = groupId ? sess.orderGroups?.[groupId] : sess;
     if (bill?.loyaltyPending && !_billReward) { showToast('Reopen the bill to review the guest’s reward before taking payment.', 'warning'); return; }
+    if (!bill?.orders?.length || bill.paidAt || bill.status==='paid' ||
+        bill.orders.some(id=>!_orders[id] || _orders[id].paymentStatus==='Paid'))
+        return showToast('Check the session before collecting payment.', 'warning');
+    const signature = () => {
+        const session = _sessionForTable(tableId);
+        const live = groupId ? session?.orderGroups?.[groupId] : session;
+        return JSON.stringify([_collectPaymentEntries(),live?.orders,live?.paidAt,_billReward]);
+    };
+    const before = signature();
+    const current = () => unchanged() && before === signature();
+    const cashier = await import('./cashier.js');
+    if (!current()) return showToast('Review the updated bill.', 'warning');
+    const collection = await cashier.reviewCollection(paymentEntries, 'Table '+t.number+' · Confirm payment');
+    if (!collection) return;
+    if (!current() || !isConnected()) return showToast('Check the bill and connection before continuing.', 'warning');
     let loyaltyTender = null;
     if (_billReward) {
         const amountPaise = Math.round(_tableRewardAmount(subtotal, discountValue) * 100);
@@ -1934,7 +1935,7 @@ async function settleTable() {
     if ((!paymentEntries || paymentEntries.length === 0) && !loyaltyTender) return;
 
     const { phone: customerPhone, orderId: representativeOrderId } = _billCustomerPhoneAndOrderId();
-    if (!unchanged() || !representativeOrderId || bill?.paidAt || bill?.status==='paid' ||
+    if (!current() || !representativeOrderId || bill?.paidAt || bill?.status==='paid' ||
         !bill?.orders?.length || bill.orders.some(id=>!_orders[id] || _orders[id].paymentStatus==='Paid')) {
         return showToast('Check this session before collecting. The bill changed or already includes a payment.', 'warning');
     }
@@ -1948,14 +1949,14 @@ async function settleTable() {
 
     async function commitWithReceipt(updates) {
         const history=await import('./receipt-history.js');
-        if (!unchanged()) throw Error('Bill changed. Review this session.');
+        if (!current()) throw Error('Bill changed. Review this session.');
         const keys=bill.orders.filter(key=>_orders[key].status!=='Cancelled');
         const items=keys.map(key=>({..._orders[key],paymentStatus:'Paid'}));
         const receipt=window.ReceiptTemplates.tableOrder(items,{
             status:'paid',paidAt:now,paidAmount:finalTotal,discount:discountValue,discountLabel,
             paymentEntries,paymentMethod:primaryMethod,loyaltyTender
         },{id:groupId ? sess.sessionId+' / '+groupId : sess.sessionId,number:t.number,openedAt:sess.openedAt});
-        await history.saveSettlement({...receipt,counterStaffUid},keys,updates,false,unchanged);
+        return history.saveSettlement({...receipt,counterStaffUid,collection},keys,updates,false,current);
     }
 
     if (groupId) {
@@ -1984,9 +1985,9 @@ async function settleTable() {
         if (loyaltyTender) updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/loyaltyTender`] = loyaltyTender;
 
         try {
-            await commitWithReceipt(updates);
+            const savedReceipt = await commitWithReceipt(updates);
         saved = true;
-        if (outlet===Outlet.current) offerReceipt(representativeOrderId,t.number,finalTotal);
+        if (outlet===Outlet.current) cashier.receiptActions(savedReceipt,t.number,showToast);
             gOrders.filter(id => _orders[id]?.source === 'QR').forEach(id => void confirmPlanUsage(id));
             if (loyaltyTender) await confirmTableReward('settled', sess.sessionId, groupId);
             else await confirmTableWalletPayment(sess.sessionId, groupId, paymentEntries);
@@ -2041,9 +2042,9 @@ async function settleTable() {
     updates[`tables/${tableId}/updatedAt`] = now;
 
     try {
-        await commitWithReceipt(updates);
+        const savedReceipt = await commitWithReceipt(updates);
         saved = true;
-        if (outlet===Outlet.current) offerReceipt(representativeOrderId,t.number,finalTotal);
+        if (outlet===Outlet.current) cashier.receiptActions(savedReceipt,t.number,showToast);
         orders.filter(o => o.source === 'QR').forEach(o => void confirmPlanUsage(o.id));
         if (loyaltyTender) await confirmTableReward('settled', sess.sessionId, null);
         else await confirmTableWalletPayment(sess.sessionId, null, paymentEntries);

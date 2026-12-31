@@ -1344,7 +1344,14 @@ export function selectWalkinPayment(method, el) {
  * Sale Submission
  */
 
+let collectingSale = false;
 export async function submitWalkinSale() {
+    if (collectingSale) return;
+    collectingSale = true;
+    try { await collectWalkinSale(); } finally { collectingSale = false; }
+}
+
+async function collectWalkinSale() {
     // Wallet gate validation (D4): prevent orders when wallet is closed
     try {
         await assertWalletGate();
@@ -1571,6 +1578,12 @@ export async function submitWalkinSale() {
             if (Outlet.current !== saleOutlet) throw new Error('Outlet changed. Review the sale.');
         }
 
+        const cashier = await import('./cashier.js');
+        if (Outlet.current !== saleOutlet) throw Error('Outlet changed. Review sale.');
+        const paymentEntries = total ? [{method, amount:total}] : [];
+        const collection = quote ? null : await cashier.reviewCollection(paymentEntries, 'Counter sale · '+method);
+        if (!quote && !collection) return;
+        if (Outlet.current !== saleOutlet) throw Error('Outlet changed. Check Payments.');
         const today = new Date();
         const dd = today.getDate().toString().padStart(2, '0');
         const mm = (today.getMonth() + 1).toString().padStart(2, '0');
@@ -1601,7 +1614,7 @@ export async function submitWalkinSale() {
             discountLabel,
             discountSource,
             total,
-            paymentMethod: state.walkinPayMethod || "Cash",
+            paymentMethod: method,
             paymentStatus: "Paid",
             paidAt: serverTimestamp(),
             customerName: name,
@@ -1623,12 +1636,12 @@ export async function submitWalkinSale() {
 
         // 1. Save Order
         logger.firebase('POS', `Saving order to Firebase: orders/${orderId}`);
+        if (Outlet.current !== saleOutlet) throw Error('Outlet changed. Review sale.');
         if (quote) {
             const { tender, duePaise } = await counter('reserve', { orderId, ...quote.tender });
             if (Outlet.current !== saleOutlet) throw new Error('Outlet changed. Review the reserved reward.');
-            if (!await ui.showConfirm(duePaise ? 'Collect Rs ' + (duePaise / 100).toFixed(2) + ' by ' + method : 'Fully covered by loyalty',
-                duePaise ? 'Confirm only after receiving payment.' : 'No payment is due. Confirm to complete the sale.',
-                duePaise ? 'Payment received' : 'Complete sale', 'Cancel and release')) {
+            orderData.collection = await cashier.reviewCollection([{method, amount:duePaise/100}], 'After loyalty · '+method, true);
+            if (!orderData.collection) {
                 const cancellation = { entry:tender.entry, orderId, rewardKey:tender.rewardKey };
                 try {
                     await counter('release', cancellation);
@@ -1646,26 +1659,22 @@ export async function submitWalkinSale() {
             orderData.paymentMethod = 'Loyalty Rs ' + (tender.amountPaise / 100).toFixed(2) +
                 (duePaise ? ' + ' + method + ' Rs ' + (duePaise / 100).toFixed(2) : '');
             orderData.paymentEntries = duePaise ? [{ method, amount: duePaise / 100 }] : [];
+        } else {
+            orderData.paymentEntries = paymentEntries;
+            orderData.collection = collection;
         }
         const history = await import('./receipt-history.js');
             if (Outlet.current !== saleOutlet) throw Error('Outlet changed. Review sale before continuing.');
             const receipt = await history.saveSettlement(orderData,[orderId],{},true);
         savedOrderId = orderId;
+        if (Outlet.current===saleOutlet) cashier.receiptActions(receipt,null,ui.showToast);
         logger.firebase('POS', `Order saved: ${orderId}`);
 
         // 1b. Table assignment: mark table occupied + create tableSessions entry
         if (tableNo) {
             try {
                 const t = _getTableByNumber(tableNo);
-                if (!t) {
-                    ui.showToast("Table " + tableNo + " not found", "error");
-                    return;
-                }
-                if (t.status !== 'free') {
-                    const meta = { occupied: 'Occupied', billing: 'Billing', disabled: 'Disabled' }[t.status] || t.status;
-                    ui.showToast("Table " + tableNo + " is " + meta.toLowerCase(), "error");
-                    return;
-                }
+                if (!t || t.status !== 'free') throw Error('Table unavailable');
 
                 // ATOMIC claim: only claim if still free (RTDB transaction prevents double-booking)
                 const txResult = await runTransaction(Outlet.ref(`tables/${t.id}`), (current) => {
@@ -1673,10 +1682,7 @@ export async function submitWalkinSale() {
                     return { status: 'occupied', updatedAt: Date.now() };
                 });
 
-                if (!txResult.snapshot || txResult.snapshot.val()?.status !== 'occupied') {
-                    ui.showToast("Table " + tableNo + " was just taken by another cashier", "error");
-                    return;
-                }
+                if (!txResult.committed) throw Error('Table already taken');
 
                 // Create table session linked to this order
                 const sessRef = push(Outlet.ref('tableSessions'));
@@ -1694,7 +1700,7 @@ export async function submitWalkinSale() {
                 logger.firebase('POS', 'Table ' + tableNo + ' marked occupied, session ' + sessRef.key + ' created');
             } catch (e) {
                 logger.warn('POS', 'Table session creation failed: ' + e.message);
-                // Non-fatal: order is already saved
+                ui.showToast('Sale saved. Table assignment needs review. Do not charge again.', 'warning');
             }
         }
 

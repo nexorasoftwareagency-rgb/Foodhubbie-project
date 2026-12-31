@@ -6,6 +6,40 @@ const source = readFileSync('Admin/js/features/notifications.js', 'utf8');
 const card = source.slice(source.indexOf('export function freshPlacedOrder'), source.indexOf('/**\n * ADD NOTIFICATION')).replaceAll('export function', 'function');
 const browser = await chromium.launch();
 try {
+  {
+    const page = await browser.newPage({viewport:{width:320,height:568}});
+    await page.setContent('<main><input id="walkinDishSearch"><div id="walkinCartItems"></div></main>');
+    await page.addScriptTag({content:readFileSync('Admin/js/features/cashier.js','utf8').replaceAll('export ','')});
+    await page.evaluate(()=>{window.result=reviewCollection([{method:'Cash',amount:132.90},{method:'UPI',amount:200}], 'Table 3');});
+    const input=page.locator('dialog input[type=text]'), finish=page.locator('.finish');
+    await page.check('dialog input[type=checkbox]');
+    for(const v of ['','132.89','133.001','1e3','-1']){
+      await input.fill(v);
+      assert.ok(await finish.isDisabled());
+    }
+    await page.getByText('Exact',{exact:true}).click();
+    assert.equal(await page.locator('output').innerText(),'Return change ₹0.00');
+    await page.uncheck('dialog input[type=checkbox]');
+    await page.getByText('₹500',{exact:true}).click();
+    assert.ok(await finish.isDisabled());
+    assert.equal(await page.locator('output').innerText(),'Return change ₹367.10');
+    await page.check('dialog input[type=checkbox]');
+    assert.ok(await page.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await finish.click();
+    assert.deepEqual(await page.evaluate(()=>window.result),{cashReceivedPaise:50000,changePaise:36710,upiManual:true});
+    await page.evaluate(()=>{window.result=reviewCollection([{method:'UPI',amount:5}], 'Counter');});
+    assert.ok(await finish.isDisabled());
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>window.result),null);
+    await page.evaluate(()=>{window.result=reviewCollection([], 'Covered');});
+    await finish.click();
+    assert.deepEqual(await page.evaluate(()=>window.result),{});
+    await page.evaluate(()=>receiptActions({bill:{total:100,collection:{changePaise:500}}},null));
+    assert.match(await page.locator('#lastPosReceipt').innerText(),/Change ₹5.00/);
+    await page.getByText('Next sale').click();
+    assert.equal(await page.locator('#lastPosReceipt').count(),0);
+    await page.close();
+  }
   for (const width of [1366, 320]) {
     const page = await browser.newPage({viewport:{width,height:597}});
     await page.setContent('<main>Orders</main>');
@@ -112,6 +146,9 @@ assert.throws(()=>template.tableOrder([null],{},{}));
       async path=>({val:()=>path==='settings/Store'?shop:{}}),async (_,patch)=>writes.push(patch),()=>1234,outlet,(_,x)=>'tenant/'+x,()=>'b1',normalise);
     const raw={orderId:'one',items:[{name:'Pizza',qty:1,price:100}],subtotal:100,tax:5,total:105,paymentMethod:'UPI',
       paymentStatus:'Paid',customerNote:'secret note',phone:'private contact',loyaltyTender:{amountPaise:500,entry:'private-token'},totalDue:100};
+    raw.paymentEntries=[{method:'Cash',amount:100}];
+    raw.paymentMethod='Cash';
+    raw.collection={cashReceivedPaise:20000,changePaise:10000};
     const result=await api.saveSettlement(raw,['one'],{},true);
     assert.ok(api.validId(result.id));
     assert.equal(writes[0]['tenant/orders/one'].receiptId,result.id);
@@ -120,6 +157,8 @@ assert.throws(()=>template.tableOrder([null],{},{}));
     assert.equal(record.store.storeName,'Sample outlet');
     assert.equal(record.bill.items[0].price,100);
     assert.equal(record.bill.tax,5);
+    assert.deepEqual(record.bill.collection,raw.collection);
+    await assert.rejects(()=>api.saveSettlement({...raw,collection:{cashReceivedPaise:9900,changePaise:0}},['one'],{},true));
     assert.doesNotMatch(JSON.stringify(record),/private-|secret note|private contact/);
     await api.saveSettlement(raw,['one','two'],{'orders/one/paymentStatus':'Paid','orders/two/paymentStatus':'Paid'});
     assert.equal(writes[1]['tenant/orders/one/receiptId'],writes[1]['tenant/orders/two/receiptId']);
