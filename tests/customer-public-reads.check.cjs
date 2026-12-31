@@ -109,7 +109,7 @@ const menuSw = read('menu/sw.js');
 check('the menu service worker precaches the changed files',
     /'\.\/js\/app\.js'/.test(menuSw) && /'\.\/js\/firebase\.js'/.test(menuSw));
 check('the menu service worker cache name was bumped',
-    /const CACHE_NAME = 'menu-shell-v7[3-9]'/.test(menuSw));
+    Number(menuSw.match(/const CACHE_NAME = 'menu-shell-v(\d+)'/)?.[1]) >= 73);
 
 // The order document must carry the session id, or the query can never match.
 check('the order payload carries sessionId', /sessionId:\s*Session\.sessionId/.test(order));
