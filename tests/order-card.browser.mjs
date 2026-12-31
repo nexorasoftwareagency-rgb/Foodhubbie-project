@@ -46,6 +46,47 @@ try {
   }
   const p=await browser.newPage();
   const read=file=>readFileSync(file,'utf8');
+  {
+const utils=read('Admin/js/utils.js');
+const normalise=Function('window',utils.slice(utils.indexOf('export const standardizeOrderData'),utils.indexOf('export const logAudit')).replace('export ','')+';return standardizeOrderData;')({});
+const win={};
+Function('window',read('Admin/receipt-templates.js'))(win);
+const template=win.ReceiptTemplates;
+const sample={orderId:'MG-121226-5',type:'Dine-in',tableNo:'07',total:210,subtotal:200,tax:10,items:[{name:'Pizza',qty:2,price:100}]};
+const render=o=>template.generateThermalReceipt(normalise({...sample,...o}),{storeName:'Sample',paymentQR:'sample',config:{showQR:true,showFeedbackQR:true}});
+const unpaid=render({});
+assert.match(unpaid,/MG-121226-5/);
+assert.match(unpaid,/UNPAID/);
+assert.doesNotMatch(unpaid,/Cash|SCAN TO GIVE FEEDBACK/);
+assert.match(unpaid,/SCAN TO PAY/);
+const paid={paymentStatus:'Paid',paymentEntries:[{method:'Cash',amount:100},{method:'UPI',amount:110}]};
+assert.match(render(paid),/PAID[\s\S]*Cash[\s\S]*₹100.00[\s\S]*UPI[\s\S]*₹110.00[\s\S]*BALANCE DUE[\s\S]*₹0.00/);
+assert.doesNotMatch(render(paid),/SCAN TO PAY|AMOUNT TO PAY/);
+assert.match(render({totalDue:160,loyaltyTender:{amountPaise:5000}}),/AMOUNT TO PAY[\s\S]*₹160.00/);
+assert.match(render({paymentStatus:'Partial',paymentEntries:[{method:'Cash',amount:100}]}),/AMOUNT TO PAY[\s\S]*₹110.00/);
+for (const status of ['Cancelled','Walkout','Refunded','Void']) assert.doesNotMatch(render({status}),/SCAN TO PAY|AMOUNT TO PAY/);
+assert.doesNotMatch(render({testPrint:true}),/SCAN TO PAY/);
+assert.match(render({totalDue:5}),/CHECK PAYMENT RECORD/);
+const order={...sample,paymentStatus:'Paid'};
+const closed=template.tableOrder([order,order,{status:'Cancelled',total:75}],{status:'closed',paidAmount:400,discount:20,paymentEntries:[{method:'UPI',amount:350}],loyaltyTender:{amountPaise:5000}},{id:'session-1',number:'07'});
+assert.match(render(closed),/PAID[\s\S]*₹400.00[\s\S]*₹50.00[\s\S]*₹350.00/);
+assert.match(render(template.tableOrder([order],{status:'closed',paidAmount:0,discount:210},{id:'free'})),/PAYMENT RECEIPT · PAID/);
+assert.throws(()=>template.tableOrder([null],{},{}));
+
+  }
+  {
+    const printing=read('Admin/js/features/printing.js');
+    const history=printing.slice(printing.indexOf('export async function printReceiptById'),printing.indexOf('export async function printKotById')).replace('export ','');
+    const fixtures={'orders/a':{orderId:'a',sessionId:'s',tableId:'t',paymentStatus:'Paid',total:80},'orders/b':{sessionId:'s',paymentStatus:'Paid',total:20},'tableSessions/s':{status:'closed',paidAmount:90,discount:10,orders:['a','b']}};
+    const window={};
+    Function('window',read('Admin/receipt-templates.js'))(window);
+    let captured;
+    const callback=Function('window','Outlet','get','query','orderByChild','equalTo','printOrderReceipt','showToast',history+';return printReceiptById;')(window,{current:'test',ref:x=>x},async key=>({exists:()=>false,val:()=>fixtures[key]}),()=>null,()=>{},()=>{},o=>{captured=o},msg=>{throw Error(msg)});
+    await callback('a');
+    assert.equal(captured.total,90);
+    assert.equal(captured.paymentStatus,'Paid');
+    assert.equal(captured.receiptCopy,true);
+  }
   const html=read('Admin/index.html');
   const banner=html.split('// A network interface')[1].split('</script>')[0];
   await p.setContent('<div class="hidden" id="connectionBanner"><span></span></div><div id="promoKillWidgetStatus"></div>');

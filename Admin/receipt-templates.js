@@ -6,15 +6,36 @@
 // Local copy — this file is a classic script (no ESM imports).
 // Same logic as Admin/js/utils.js formatOrderId.
 function _fmtOrderId(id) {
-    if (!id) return 'N/A';
-    id = String(id);
-    if (/^\d{6}-\d+$/.test(id)) return id;
-    const m = id.match(/^(\d{4})(\d{2})(\d{2})-(\d+)$/);
-    if (m) return `${m[3]}${m[2]}${m[1].slice(2)}-${Number(m[4])}`;
-    return id.slice(-6).toUpperCase();
+    return window.ReceiptTemplates.escapeHtml(String(id || 'N/A'));
 }
 
 window.ReceiptTemplates = {
+    // Use the amounts on the original orders. Never apply today's rates to an old bill.
+    tableOrder(orders, bill, info) {
+        const active = orders.filter(o => o && o.status !== 'Cancelled');
+        if (!active.length || orders.some(o=>!o || o.total == null && o.status !== 'Cancelled')) throw Error('Incomplete table bill');
+        const sum = key => active.reduce((s,o)=>s+Math.round(Number(o[key] || 0)*100),0)/100;
+        const items = active.flatMap(o=>Object.values(o.items || o.cart || {}));
+        const paid = bill.paidAmount != null && (bill.status === 'paid' || bill.status === 'closed' || !!bill.paidAt);
+        const discount = Number(paid ? bill.discount || 0 : info.discount || 0);
+        const expected = Math.max(0,Math.round((sum('total')-discount)*100)/100);
+        const total = paid ? Number(bill.paidAmount) : expected;
+        const taxes = active.flatMap(o=>Array.isArray(o.taxItems)?o.taxItems:[]);
+        const tax = sum('tax');
+        const exact = Math.round(taxes.reduce((s,t)=>s+Number(t.amount),0)*100) === Math.round(tax*100);
+        return {
+            orderId:info.id, tableNo:info.number, type:'Dine-in', createdAt:info.openedAt,
+            items, total, subtotal:items.reduce((s,i)=>s+Number(i.qty||i.quantity||1)*Number(i.price||0),0),
+            tax, taxItems:exact ? taxes : [], taxName:'Tax', serviceCharge:sum('serviceCharge'),
+            discount:sum('discount')+discount, discountLabel:paid ? bill.discountLabel : info.discountLabel,
+            customerName:info.name || 'Table '+info.number, phone:info.phone || '',
+            paymentStatus:paid ? 'Paid' : 'Unpaid', paidAt:paid ? bill.paidAt : null,
+            paymentEntries:paid ? bill.paymentEntries : [], paymentMethod:paid ? bill.paymentMethod : '',
+            loyaltyTender:paid ? bill.loyaltyTender : info.reward, receiptCopy:!!info.copy,
+            settlementReview:Math.abs(total-expected)>.005 || active.some(o=>(o.paymentStatus==='Paid')!==paid ||
+                /walkout|refund|void/i.test([o.paymentStatus,o.status].join(' '))) || (!paid && bill.loyaltyPending && !info.reward)
+        };
+    },
     /**
      * Generates HTML for a thermal receipt (76mm/80mm)
      * @param {Object} order Standardized order object
@@ -35,6 +56,27 @@ window.ReceiptTemplates = {
         const itemTotal = r2(order.items.reduce((s, i) => s + lineOrig(i), 0));
         const comboSavings = r2(order.items.reduce((s, i) => s + Math.max(0, lineOrig(i) - r2(Number(i.price || 0) * Number(i.quantity || 0))), 0));
         const discount = r2(order.discount || 0);
+        const paise = value => Math.round(Number(value) * 100);
+        const money = value => '₹' + (value / 100).toFixed(2);
+        const total = paise(order.total);
+        const reward = Number(order.loyaltyTender?.amountPaise ?? paise(order.loyaltyTender?.amount || 0));
+        const due = order.totalDue == null ? total - reward : paise(order.totalDue);
+        const state = String(order.paymentStatus || '').toLowerCase();
+        const terminal = [state, String(order.status || '').toLowerCase()].find(s => /^(cancelled|canceled|void|voided|refunded|partially refunded|walkout)$/.test(s));
+        const paid = state === 'paid';
+        const entries = Object.values(order.paymentEntries || {});
+        const received = entries.reduce((sum,e)=>sum+paise(e.amount),0);
+        const review = order.settlementReview || ![total,reward,due].every(n=>Number.isSafeInteger(n)&&n>=0)
+            || due + reward !== total || entries.some(e=>!Number.isSafeInteger(paise(e.amount)) || paise(e.amount)<0)
+            || (paid && entries.length && received !== due) || (!paid && received > due)
+            || (!paid && (order.paidAt || !['','unpaid','pending','partial','partially paid'].includes(state)))
+            || (!paid && /partial/.test(state) && !entries.length);
+        const balance = paid ? 0 : due - received;
+        const collect = !terminal && !review && !paid && balance > 0;
+        const heading = terminal ? terminal.toUpperCase() : review ? 'CHECK PAYMENT RECORD' : paid ? 'PAYMENT RECEIPT · PAID' :
+            !balance ? 'AWAITING CONFIRMATION' : received ? 'PARTIALLY PAID' : 'CUSTOMER BILL · UNPAID';
+        const row = (key,value)=>`<div class="summary-row"><span>${this.escapeHtml(key)}</span><span>${this.escapeHtml(value)}</span></div>`;
+        const paidTime = paid && order.paidAt ? new Date(order.paidAt) : null;
         const subtotalNet = r2(Number(order.subtotal != null ? order.subtotal : itemTotal) - discount);
 
         let itemsHtml = '';
@@ -59,7 +101,7 @@ window.ReceiptTemplates = {
 
         // Generate dynamic feedback link using base URL from settings or default
         const baseUrl = store.reviewUrl || `https://menu.foodhubbie.in/feedback`;
-        const feedbackUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}order=${order.orderId}&outlet=${window.currentOutlet || 'default'}`;
+        const feedbackUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}order=${encodeURIComponent(order.orderId)}&outlet=${encodeURIComponent(window.currentOutlet || 'default')}`;
         const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(feedbackUrl)}`;
 
         return `
@@ -69,6 +111,11 @@ window.ReceiptTemplates = {
                 <title>Bill - ${_fmtOrderId(order.orderId)}</title>
                 <style>
                     @page { margin: 0; }
+                body { overflow-wrap:anywhere; }
+                tr, .grand-total, .qr-section { break-inside:avoid; }
+                .summary-row { gap:4px; flex-wrap:wrap; }
+                .summary-row span:last-child { margin-left:auto; text-align:right; }
+                @media (max-width:240px) { body { padding:2mm !important; } .summary-row, td { font-size:11px !important; } }
                     * { box-sizing: border-box; -webkit-print-color-adjust: exact; }
                     body { 
                         font-family: 'Courier New', Courier, monospace; 
@@ -116,7 +163,7 @@ window.ReceiptTemplates = {
             </head>
             <body>
                 <div class="center">
-                    ${isReprint ? `<div class="reprint-tag bold">REPRINTED BILL</div>` : ''}
+                ${order.receiptCopy ? '<div class="reprint-tag bold">DUPLICATE COPY</div>' : ''}
                     
                     <!-- Store Branding -->
                     ${(!store.config || store.config.showStoreName !== false) ? `
@@ -130,14 +177,14 @@ window.ReceiptTemplates = {
                     ${(!store.config || (store.config.showFSSAI !== false && store.fssai)) ? `<div style="font-size:0.7rem;">FSSAI: ${this.escapeHtml(store.fssai || '')}</div>` : ''}
                     
                     <div class="hr"></div>
-                    <div class="bold" style="font-size:1.1rem; letter-spacing: 2px;">${(order.type === 'walkin' || order.type === 'Dine-in') ? 'CASH MEMO' : 'ORDER INVOICE'}</div>
+                <div class="bold" style="font-size:1rem;border:2px solid;padding:6px 2px">${heading}</div>
                     <div class="hr"></div>
                 </div>
 
                 <div style="font-size: 0.8rem;">
-                    <div class="summary-row"><span>ORDER: #${_fmtOrderId(order.orderId)}</span> <span>${order.time || ''}</span></div>
-                    <div class="summary-row"><span>DATE: ${order.date || ''}</span> <span>${order.paymentMethod || 'Cash'}</span></div>
-                    ${order.tableNo ? `<div class="summary-row"><span class="bold">TABLE NO: ${order.tableNo}</span></div>` : ''}
+                    <div class="summary-row"><span>ORDER: #${_fmtOrderId(order.orderId)}</span> <span>${this.escapeHtml(order.time || '')}</span></div>
+                <div class="summary-row"><span>DATE: ${this.escapeHtml(order.date || '')}</span><span>${this.escapeHtml(order.type || '')}</span></div>
+                ${order.tableNo ? row('Table',String(order.tableNo)) : ''}
                 </div>
                 
                 <div class="hr"></div>
@@ -169,14 +216,18 @@ window.ReceiptTemplates = {
                     ${comboSavings > 0 ? `<div class="summary-row" style="color:#047857;"><span class="bold">Combo Savings 🎉:</span> <span class="bold">-₹${comboSavings.toFixed(2)}</span></div>` : ''}
                     ${discount > 0 ? `<div class="summary-row"><span class="bold">Discount${order.discountLabel ? ` (${this.escapeHtml(order.discountLabel)})` : ''}:</span> <span class="bold">-₹${discount.toFixed(2)}</span></div>` : ''}
                     ${(comboSavings > 0 || discount > 0) ? `<div class="summary-row"><span>Subtotal (net):</span> <span>₹${subtotalNet.toFixed(2)}</span></div>` : ''}
-                    ${order.taxItems && Array.isArray(order.taxItems) && order.taxItems.length > 0 ? order.taxItems.map(t => `<div class="summary-row"><span>${this.escapeHtml(t.name)} (${t.rate}%):</span> <span>₹${Number(t.amount).toFixed(2)}</span></div>`).join('') : (order.tax > 0 ? `<div class="summary-row"><span>${this.escapeHtml(order.taxName || 'Tax')}:</span> <span>₹${Number(order.tax).toFixed(2)}</span></div>` : '')}
+                    ${order.taxItems && Array.isArray(order.taxItems) && order.taxItems.length > 0 ? order.taxItems.map(t => `<div class="summary-row"><span>${this.escapeHtml(t.name)} (${Number(t.rate)}%):</span> <span>₹${Number(t.amount).toFixed(2)}</span></div>`).join('') : (order.tax > 0 ? `<div class="summary-row"><span>${this.escapeHtml(order.taxName || 'Tax')}:</span> <span>₹${Number(order.tax).toFixed(2)}</span></div>` : '')}
                     ${order.deliveryFee > 0 ? `<div class="summary-row"><span>Delivery:</span> <span>₹${Number(order.deliveryFee).toFixed(2)}</span></div>` : ''}
-                    ${order.serviceCharge > 0 ? `<div class="summary-row"><span>${this.escapeHtml(order.serviceChargeName || 'Service Charge')}${order.serviceChargeRate ? ` (${String(order.serviceChargeRate)}%)` : ''}:</span> <span>₹${Number(order.serviceCharge).toFixed(2)}</span></div>` : ''}
+                    ${order.serviceCharge > 0 ? `<div class="summary-row"><span>${this.escapeHtml(order.serviceChargeName || 'Service Charge')}${order.serviceChargeRate ? ` (${Number(order.serviceChargeRate)}%)` : ''}:</span> <span>₹${Number(order.serviceCharge).toFixed(2)}</span></div>` : ''}
                     
-                    <div class="summary-row grand-total">
-                        <span style="font-size: 1rem;">NET PAYABLE</span>
-                        <span style="font-size: 1.4rem;">₹${Number(order.total || 0).toFixed(2)}</span>
-                    </div>
+                ${row('Bill total',money(total))}
+                ${!terminal && !review ? `
+                    ${reward ? row('Loyalty redeemed',money(reward)) : ''}
+                    ${entries.length ? entries.filter(e=>paise(e.amount)>0).map(e=>row(e.method || 'Received',money(paise(e.amount)))).join('') :
+                        paid && due ? row(order.paymentMethod || 'Received',money(due)) : ''}
+                    ${paidTime && Number.isFinite(+paidTime) ? row('Paid',paidTime.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'short',timeStyle:'short'})) : ''}
+                    <div class="summary-row grand-total bold"><span>${paid ? 'BALANCE DUE' : 'AMOUNT TO PAY'}</span><span>${money(balance)}</span></div>
+                ` : '<div class="center bold">Do not collect against this copy</div>'}
                 </div>
 
                 <div class="mt-10" style="font-size: 0.85rem;">
@@ -185,25 +236,22 @@ window.ReceiptTemplates = {
                     ${order.customerNote ? `<div style="margin-top:8px; padding: 8px; border: 1px dashed #000; font-size: 0.7rem; line-height:1.4;"><strong>NOTE:</strong> ${this.escapeHtml(order.customerNote)}</div>` : ''}
                 </div>
 
-                ${isReprint ? `
-                <div class="center bold" style="border: 1px solid #000; padding: 4px; margin: 10px 0; font-size: 1.1rem;">
-                    DUPLICATE / REPRINT
-                </div>` : ''}
+
 
                 <!-- PAYMENT QR SECTION -->
-                ${(store.config && store.config.showQR !== false && store.paymentQR) ? `
+                ${(collect && !order.testPrint && store.config && store.config.showQR !== false && store.paymentQR) ? `
                 <div class="qr-section center" style="border-style: dashed; margin-top: 15px;">
-                    <img class="qr-code" src="${store.paymentQR}" alt="Payment QR">
+                    <img class="qr-code" src="${this.escapeHtml(store.paymentQR)}" alt="Payment QR">
                     <div class="qr-text">SCAN TO PAY ONLINE</div>
                     <div style="font-size:0.6rem; margin-top:2px;">Fast & Secure Digital Payment</div>
                 </div>` : ''}
 
                 <!-- FEEDBACK QR SECTION -->
-                ${(store.config && store.config.showFeedbackQR !== false) ? `
+                ${(paid && !terminal && !review && !order.testPrint && store.config && store.config.showFeedbackQR !== false) ? `
                 <div class="qr-section center">
                     <img class="qr-code" src="${qrUrl}" alt="Feedback QR">
                     <div class="qr-text">SCAN TO GIVE FEEDBACK</div>
-                    <div style="font-size:0.6rem; margin-top:2px;">Win a surprise on your next visit!</div>
+                    <div style="font-size:0.6rem; margin-top:2px;">How was your visit?</div>
                 </div>` : ''}
 
                 <div class="footer center">

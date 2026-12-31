@@ -1603,6 +1603,7 @@ export async function submitWalkinSale() {
             total,
             paymentMethod: state.walkinPayMethod || "Cash",
             paymentStatus: "Paid",
+            paidAt: serverTimestamp(),
             customerName: name,
             customerNote: combinedNote,
             phone,
@@ -1746,8 +1747,8 @@ export async function submitWalkinSale() {
         logger.success('POS', `Sale completed: #${orderId} (Total: ₹${total}, ${state.walkinPayMethod || 'Cash'})`);
 
         // 4. Print Receipt (best-effort — a printer failure must not fail the sale)
-        printOrderReceipt(orderData).catch(e => console.warn('[POS] receipt print failed:', e?.message || e));
-        logger.info('POS', 'Receipt printed');
+        printOrderReceipt({...orderData,paidAt:Date.now()}).catch(e => console.warn('[POS] receipt print failed:', e?.message || e));
+        logger.info('POS', 'Receipt print requested');
 
         // 4. Reset (no confirm — the sale is already written)
         clearWalkinCart({ confirm: false });

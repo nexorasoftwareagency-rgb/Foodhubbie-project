@@ -188,7 +188,11 @@ export const standardizeOrderData = (o) => {
         discountLabel: o.discountLabel || '',
         deliveryFee: parseFloat(o.deliveryFee || 0),
         total: parseFloat(o.total || 0),
-        paymentMethod: o.paymentMethod || "Cash",
+        paymentMethod: o.paymentMethod || '',
+        paymentStatus: o.paymentStatus, paidAt: o.paidAt,
+        paymentEntries: o.paymentEntries, loyaltyTender: o.loyaltyTender,
+        totalDue: o.totalDue, tableNo: o.tableNo, receiptCopy: o.receiptCopy,
+        settlementReview: o.settlementReview, testPrint: o.testPrint,
         type: o.type === "Walk-in" ? "Dine-in" : (o.type || "Online Booked"),
         status: o.status || "Placed",
         outlet: o.outlet || (window.currentOutlet ? (window.currentOutlet.charAt(0).toUpperCase() + window.currentOutlet.slice(1)) : "Pizza")

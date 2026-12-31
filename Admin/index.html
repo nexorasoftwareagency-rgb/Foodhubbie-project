@@ -2928,7 +2928,16 @@
 
                                 <div class="flex-1" style="min-width:300px; position:sticky; top:60px; align-self:flex-start;">
                                     <h5 class="mb-12 text-muted-small text-upper ls-sm"><i data-lucide="printer" class="icon-14"></i> Live Receipt Preview</h5>
-                                    <button type="button" class="btn-secondary" id="btnTestReceipt" disabled>Print test receipt</button>
+                                    <label style="display:grid;gap:6px;margin-bottom:10px">Sample transaction
+<select id="sampleReceiptState" style="padding:10px;width:100%;max-width:320px">
+<option value="unpaid">Unpaid bill</option><option value="cash">Paid · Cash</option>
+<option value="upi">Paid · UPI</option><option value="split">Cash + UPI</option>
+<option value="reward">Loyalty + UPI</option><option value="partial">Part payment</option>
+<option value="delivery">Delivery</option><option value="discount">Discount</option>
+<option value="cancel">Cancelled</option><option value="refund">Refunded</option>
+<option value="copy">Duplicate</option><option value="long">Long order · 32 items</option>
+</select></label>
+<button type="button" class="btn-secondary" id="btnTestReceipt" disabled>Print test receipt</button>
 <p id="receiptPrintStatus" role="status" class="text-muted-small">Sample only. No order or payment is created.</p>
 <iframe id="receiptLiveFrame" title="Live Receipt Preview" style="width:100%;max-width:320px;height:640px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;"></iframe>
                                 </div>
@@ -7694,7 +7703,8 @@
                     </div>
 
                     <!-- Confirm -->
-                    <button type="button" class="bill-confirm-btn" data-action="confirmTableBillPayment" id="billConfirmBtn">
+                    <button type="button" id="previewTableReceipt" class="btn-secondary">Preview bill</button>
+                        <button type="button" class="bill-confirm-btn" id="billConfirmBtn">
                         <i data-lucide="check-circle" style="width:18px;height:18px;"></i> Confirm Payment
                     </button>
 
@@ -8346,7 +8356,7 @@
 
             <div class="modal-body" style="padding: 0; height: calc(100vh - 120px); max-height: 70vh; overflow: auto; display: flex; align-items: center; justify-content: center; background: #f5f5f5;">
 
-                <div id="receiptPreviewContainer" style="background: white; box-shadow: 0 4px 24px rgba(0,0,0,0.15); border-radius: 8px; padding: 20px; max-width: 100%; max-height: 100%; overflow: auto;">
+                <div id="receiptPreviewContainer" style="width:min(100%,336px);background: white; box-shadow: 0 4px 24px rgba(0,0,0,0.15); border-radius: 8px; padding: 20px; max-width: 100%; max-height: 100%; overflow: auto;">
 
                     <iframe id="receiptPreviewFrame"
 
@@ -8931,7 +8941,7 @@
 
     <script src="firebase-config.js?v=5.4.5" defer></script>
 
-    <script src="receipt-templates.js?v=5.4.8" defer></script>
+    <script src="receipt-templates.js?v=5.4.9" defer></script>
 
     <script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js" crossorigin="anonymous" defer></script>
     <script src="https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js" crossorigin="anonymous" defer></script>
@@ -9006,45 +9016,7 @@
 
     </div>
 
-<!-- RECEIPT PREVIEW MODAL -->
 
-    <div id="receiptPreviewModal" class="modal" role="dialog" aria-modal="true" aria-label="Receipt Preview">
-
-        <div class="modal-content glass-card" style="max-width:90vw; max-height:90vh;">
-
-            <div class="modal-header">
-
-                <h2 class="modal-title">Receipt Preview</h2>
-
-                <button class="close-btn" data-action="closeReceiptPreview" aria-label="Close dialog"><i data-lucide="x" class="icon-18"></i></button>
-
-            </div>
-
-            <div class="modal-body p-0" style="max-height:70vh; overflow:auto;">
-
-                <div id="receiptPreviewContainer" style="display:flex; align-items:center; justify-content:center; min-height:300px;">
-
-                    <img id="receiptPreviewImage" alt="Receipt Preview" style="max-width:100%; max-height:70vh; object-fit:contain;">
-
-                </div>
-
-            </div>
-
-            <div class="modal-footer" style="border-top:1px solid var(--glass-border); padding:12px 20px;">
-
-                <button type="button" class="btn-secondary" data-action="closeReceiptPreview">Close</button>
-
-                <button type="button" class="btn-primary" id="receiptDownloadBtn">
-
-                    <i data-lucide="download" class="icon-16"></i> Download
-
-                </button>
-
-            </div>
-
-        </div>
-
-    </div>
 
         </main>
 

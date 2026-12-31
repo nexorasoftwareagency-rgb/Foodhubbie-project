@@ -153,13 +153,7 @@ export function reportFoot(doc, storeName) {
 }
 // ==== MINIMAL REPORT CHROME (end) ====
 
-// Settings Cache to reduce lag on subsequent prints
-let settingsCache = {
-    store: null,
-    display: null,
-    lastFetched: 0
-};
-const CACHE_DURATION = 300000; // 5 minutes
+
 
 // Receipt preview state
 let _previewHtml = null;
@@ -174,11 +168,8 @@ export async function printOrderReceipt(rawOrder, isReprint = false) {
     const o = standardizeOrderData(rawOrder);
     if (!o) return;
 
-    // If it's the original print and we have saved HTML, use iframe (avoids popup blockers on mobile)
-    if (!isReprint && rawOrder.receiptHtml) {
-        printWithIframe(rawOrder.receiptHtml);
-        return;
-    }
+    const outlet = Outlet.current, business = window.currentBusinessId;
+    const settingsCache = {};
 
     let store = {
         entityName: "",
@@ -201,8 +192,7 @@ export async function printOrderReceipt(rawOrder, isReprint = false) {
     };
 
     try {
-        const now = Date.now();
-        if (!settingsCache.store || (now - settingsCache.lastFetched > CACHE_DURATION)) {
+        {
             const [storeSnap, dispSnap] = await Promise.all([
                 get(Outlet.ref("settings/Store")),
                 get(Outlet.ref("settings/Display"))
@@ -210,7 +200,7 @@ export async function printOrderReceipt(rawOrder, isReprint = false) {
             
             settingsCache.store = storeSnap.exists() ? storeSnap.val() : {};
             settingsCache.display = dispSnap.exists() ? dispSnap.val() : {};
-            settingsCache.lastFetched = now;
+
         }
 
         if (settingsCache.store) {
@@ -240,12 +230,7 @@ export async function printOrderReceipt(rawOrder, isReprint = false) {
         console.warn("Could not load settings for print:", e);
     }
 
-    // Use cached receipt HTML if available (big desktop performance win)
-    if (!isReprint && rawOrder.receiptHtml) {
-        printWithIframe(rawOrder.receiptHtml);
-        console.timeEnd('[Print] Receipt Generation');
-        return;
-    }
+
 
     // ReceiptTemplates is globally defined in receipt-templates.js
     if (!window.ReceiptTemplates) {
@@ -255,12 +240,10 @@ export async function printOrderReceipt(rawOrder, isReprint = false) {
     }
 
     o.claimBy = o.claimBy || await resolveOperatorClaim(rawOrder.counterStaffUid);
+    if (outlet !== Outlet.current || business !== window.currentBusinessId) return;
     const html = window.ReceiptTemplates.generateThermalReceipt(o, store, isReprint);
     
-    // Cache the generated HTML for future reprints
-    if (!isReprint) {
-        rawOrder.receiptHtml = html;
-    }
+
 
     // Show preview for user-initiated reprints; print directly for auto-prints
     if (isReprint) {
@@ -285,7 +268,13 @@ function printWithIframe(html) {
     doc.write(html);
     doc.close();
 
-    setTimeout(() => {
+    const images = Array.from(doc.images);
+    Promise.race([Promise.allSettled(images.map(img=>img.decode())), new Promise(resolve=>setTimeout(resolve,3500))]).then(() => {
+        if (images.some(img=>!img.naturalWidth)) {
+            iframe.remove();
+            showToast('QR image unavailable. Check the connection and retry from the order.', 'warning');
+            return;
+        }
         try {
             iframe.contentWindow.focus();
             iframe.contentWindow.print();
@@ -306,7 +295,7 @@ function printWithIframe(html) {
             }
         }
         setTimeout(() => document.body.removeChild(iframe), 1000);
-    }, 400);
+    });
 }
 
 /**
@@ -323,43 +312,10 @@ function showReceiptPreview(html) {
         return;
     }
 
-    // Extract body content from full HTML document
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const bodyContent = doc.body.innerHTML;
-    const styles = Array.from(doc.head.querySelectorAll('style, link[rel="stylesheet"]'))
-        .map(el => el.outerHTML).join('');
-
-    // Inject styles + body into iframe (keeps print() working)
-    frame.src = 'about:blank';
-    frame.onload = () => {
-        const fDoc = frame.contentDocument;
-        fDoc.open();
-        fDoc.write(`<!DOCTYPE html><html><head>${styles}</head><body>${bodyContent}</body></html>`);
-        fDoc.close();
-
-        // Responsive: scale to fit viewport while maintaining 80mm aspect ratio
-        const container = document.getElementById('receiptPreviewContainer');
-        const receipt = fDoc.querySelector('body > *') || fDoc.body;
-        const maxW = container.clientWidth * 0.95;
-        const maxH = container.clientHeight * 0.95;
-        const scale = Math.min(
-            maxW / 304,  // 80mm ≈ 304px at 96dpi
-            maxH / receipt.scrollHeight
-        );
-        if (scale < 1) {
-            receipt.style.transform = `scale(${scale})`;
-            receipt.style.transformOrigin = 'top center';
-            receipt.style.width = '304px'; // lock 80mm width
-        } else {
-            receipt.style.transform = 'none';
-            receipt.style.width = 'auto';
-        }
-    };
-    // Fallback if onload already fired
-    if (frame.contentDocument?.readyState === 'complete') {
-        frame.onload();
-    }
+    frame.srcdoc = html;
+    frame.style.width = '100%';
+    frame.style.height = '65vh';
+    modal.style.zIndex = '100050';
 
     modal.classList.remove('hidden');
     modal.classList.add('active', 'flex');
@@ -396,8 +352,14 @@ export async function downloadReceiptPdf() {
     const doc = parser.parseFromString(html, 'text/html');
     const body = doc.body.cloneNode(true);
 
-    // Remove QR images for cleaner PDF
-    body.querySelectorAll('img').forEach(img => img.remove());
+    // Preserve the same prompts and QR images as the printed document.
+    for (const img of body.querySelectorAll('img')) {
+        img.crossOrigin = 'anonymous';
+        try { await img.decode(); } catch {
+            showToast('QR unavailable in PDF. Use Print and select Save as PDF.', 'warning');
+            return;
+        }
+    }
 
     const pdf = new jsPDF({ unit: 'mm', format: [80, 297], orientation: 'p' }); // 80mm x 297mm
     await pdf.html(body, {
@@ -405,7 +367,7 @@ export async function downloadReceiptPdf() {
             pdf.save(`receipt-${Date.now()}.pdf`);
             closeReceiptPreview();
         },
-        x: 3, y: 3
+        x: 3, y: 3, width:74, windowWidth:304, autoPaging:'text', html2canvas:{useCORS:true}
     });
 }
 
@@ -414,13 +376,14 @@ export async function downloadReceiptPdf() {
  * @param {String} orderId - The order ID to print
  */
 export async function printReceiptById(orderId) {
-    await loadJSPDF();
+    const outlet = Outlet.current, business = window.currentBusinessId;
     try {
         const snap = await get(query(Outlet.ref("orders"), orderByChild("orderId"), equalTo(orderId)));
-        let order;
+        let order, key = orderId;
 
         if (snap.exists()) {
-            snap.forEach(s => { order = s.val(); });
+            if (snap.size > 1) throw Error('Ambiguous order');
+            snap.forEach(s => { order = s.val(); key = s.key; });
         } else {
             const snap2 = await get(Outlet.ref(`orders/${orderId}`));
             order = snap2.val();
@@ -431,7 +394,31 @@ export async function printReceiptById(orderId) {
             return;
         }
 
-        printOrderReceipt(order, true);
+        const current = () => outlet === Outlet.current && business === window.currentBusinessId;
+        if (!current()) return;
+        if (order.sessionId && (order.tableId || order.source === 'QR') && order.status !== 'Cancelled' && order.paymentStatus !== 'Walkout') {
+            const sid = order.sessionId;
+            const safe = id => typeof id==='string' && !!id && !/[.#$\/\[\]]/.test(id);
+            if (!safe(sid)) throw Error('Invalid session');
+            const session = (await get(Outlet.ref('tableSessions/'+sid))).val();
+            if (!current()) return;
+            const groups = Object.entries(session?.orderGroups || {});
+            const selected = groups.filter(([,g])=>g.orders?.includes(key));
+            const multi = groups.length > 1;
+            const bill = multi ? selected[0]?.[1] : session;
+            if (!bill?.orders?.includes(key) || (multi && selected.length!==1) || !bill.orders.every(safe)) {
+                return showToast('Original table settlement unavailable. Check the session before collecting.', 'warning');
+            }
+            const orders = await Promise.all(bill.orders.map(async id=>id===key ? order : (await get(Outlet.ref('orders/'+id))).val()));
+            if (!current()) return;
+            if (orders.some(o=>o?.sessionId && o.sessionId!==sid)) throw Error('Session mismatch');
+            const number = order.tableNo || order.table || session.tableNo || order.tableId;
+            order = window.ReceiptTemplates.tableOrder(orders,bill,{
+                id:multi ? sid+' / '+selected[0][0] : sid, number, openedAt:session.openedAt,
+                name:'Table '+number+(multi ? ' · '+bill.label : ''),copy:bill.paidAmount!=null
+            });
+        } else order.receiptCopy = order.paymentStatus === 'Paid' && order.source === 'POS';
+        await printOrderReceipt(order, true);
 
     } catch (e) {
         console.error("Print Error:", e);

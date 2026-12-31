@@ -904,6 +904,24 @@ const _receiptLiveSample = {
     claimBy: 'Cashier — Preview Cashier'
 };
 let _receiptLiveTimer = null;
+function receiptSample() {
+    const mode = document.getElementById('sampleReceiptState')?.value;
+    const o = {..._receiptLiveSample,testPrint:true, paymentStatus:'Unpaid',paymentMethod:''};
+    if (['cash','upi','split','reward','copy'].includes(mode)) {
+        Object.assign(o,{paymentStatus:'Paid',paidAt:Date.now(),paymentMethod:mode==='upi'?'UPI':'Cash'});
+    }
+    if (mode==='copy') o.receiptCopy=true;
+    if (mode==='split') o.paymentEntries=[{method:'Cash',amount:200},{method:'UPI',amount:427}];
+    if (mode==='reward') Object.assign(o,{paymentMethod:'UPI',loyaltyTender:{amountPaise:10000},totalDue:527});
+    if (mode==='partial') Object.assign(o,{paymentStatus:'Partial',paymentEntries:[{method:'Cash',amount:200}]});
+    if (mode==='cancel') o.status='Cancelled';
+    if (mode==='refund') o.paymentStatus='Refunded';
+    if (mode==='delivery') Object.assign(o,{type:'Delivery',tableNo:'',deliveryFee:40,total:667});
+    if (mode==='discount') Object.assign(o,{discount:50,tax:27.35,total:574.35});
+    if (mode==='long') Object.assign(o,{items:Array.from({length:32},(_,i)=>({name:'Sample dish '+(i+1),price:100,quantity:1})),subtotal:3200,tax:160,total:3360});
+    return o;
+}
+document.getElementById('sampleReceiptState')?.addEventListener('change',renderReceiptLivePreview);
 const testReceipt = document.getElementById('btnTestReceipt');
 const testStatus = document.getElementById('receiptPrintStatus');
 testReceipt?.addEventListener('click', () => {
@@ -935,7 +953,7 @@ function renderReceiptLivePreview() {
             if (testReceipt) testReceipt.disabled = false;
             try { frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 4) + 'px'; } catch (e) { }
         };
-        frame.srcdoc = window.ReceiptTemplates.generateThermalReceipt(_receiptLiveSample, store, false);
+        frame.srcdoc = window.ReceiptTemplates.generateThermalReceipt(receiptSample(), store, false);
     }, 150);
 }
 document.addEventListener('input', (e) => {

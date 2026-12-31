@@ -56,13 +56,7 @@ async function confirmTableReward(action, sessionId, groupId) {
     catch { showToast('The payment was recorded. Review the linked reward before taking another payment.', 'warning'); }
 }
 
-function tableBillPaymentLabel(bill) {
-    const reward = Number(bill.loyaltyTender?.amountPaise) || 0;
-    if (!reward) return bill.paymentMethod || 'Cash';
-    const collected = (Object.values(bill.paymentEntries || {})).reduce((total, entry) => total + (Number(entry.amount) || 0), 0);
-    const money = value => `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    return collected > 0 ? `${bill.paymentMethod} ${money(collected)} + Loyalty ${money(reward / 100)}` : `Loyalty ${money(reward / 100)}`;
-}
+
 
 async function confirmTableWalletPayment(sessionId, groupId, paymentEntries) {
     const user = auth.currentUser;
@@ -856,7 +850,7 @@ async function _renderTableDrawer() {
         groups.forEach(g => {
             btns.push(`<button class="btn-secondary btn-small" data-action="printBillForGroup" data-id="${escapeHtml(t.id)}" data-group-id="${escapeHtml(g.id)}"><i data-lucide="receipt-text" class="icon-14"></i> Print ${escapeHtml(g.label)}</button>`);
         });
-        btns.push(`<button class="btn-secondary btn-small" data-action="printSessionBill" data-id="${escapeHtml(t.id)}"><i data-lucide="printer" class="icon-14"></i> Print All Bills</button>`);
+
     } else {
         btns.push(`<button class="btn-secondary btn-small" data-action="printSessionBill" data-id="${escapeHtml(t.id)}"><i data-lucide="receipt-text" class="icon-14"></i> Print Bill</button>`);
     }
@@ -1229,11 +1223,8 @@ function _billBreakdown(activeOrders) {
         }));
     }
     let taxRows = Array.from(taxMap.values());
-    if (!taxRows.length && food > 0 && tax > 0) {
-        const d = _billDine || {};
-        const rates = (d.taxRates && d.taxRates.length) ? d.taxRates
-            : (d.taxEnabled !== false ? [{ name: d.taxName || 'Tax', rate: typeof d.taxRate === 'number' ? d.taxRate : 5 }] : []);
-        taxRows = rates.map(r => ({ name: r.name, rate: r.rate, amount: Math.round(food * (r.rate / 100) * 100) / 100 })).filter(r => r.amount > 0);
+    if (Math.round(taxRows.reduce((s,t)=>s+t.amount,0)*100)!==Math.round(tax*100)) {
+        taxRows = tax ? [{name:'Tax',amount:tax}] : [];
     }
     if (!scName && sc > 0) {
         scName = (_billDine || {}).serviceChargeName || 'Service Charge';
@@ -1421,7 +1412,7 @@ function _renderTableBillReview() {
         const money = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
         const rows = [];
         rows.push(`<div class="bill-invoice-summary-row"><span>Subtotal (${activeOrders.length} order${activeOrders.length !== 1 ? 's' : ''})</span><span>${money(bd.food)}</span></div>`);
-        bd.taxRows.forEach(tr => rows.push(`<div class="bill-invoice-summary-row"><span>${escapeHtml(tr.name)} (${tr.rate}%)</span><span>${money(tr.amount)}</span></div>`));
+        bd.taxRows.forEach(tr => rows.push(`<div class="bill-invoice-summary-row"><span>${escapeHtml(tr.name)}${tr.rate == null ? "" : " ("+Number(tr.rate)+"%)"}</span><span>${money(tr.amount)}</span></div>`));
         if (bd.sc > 0) rows.push(`<div class="bill-invoice-summary-row"><span>${escapeHtml(bd.scName || 'Service Charge')}${bd.scRate ? ` (${bd.scRate}%)` : ''}</span><span>${money(bd.sc)}</span></div>`);
         if (bd.orderDiscount > 0) rows.push(`<div class="bill-invoice-summary-row" style="color:#059669;"><span>Discount${bd.orderLabels.length ? ` (${escapeHtml(bd.orderLabels.join(', '))})` : ''}</span><span>-${money(bd.orderDiscount)}</span></div>`);
         if (discountValue > 0) {
@@ -1577,7 +1568,7 @@ function _collectPaymentEntries() {
     // Split payment
     const primaryInput = document.getElementById('billSplitPrimaryAmt');
     const primaryAmt = Number(primaryInput?.value) || 0;
-    const secondaryAmt = total - primaryAmt;
+    const secondaryAmt = Math.round((total - primaryAmt)*100)/100;
     const entries = [];
     if (primaryAmt > 0) entries.push({ method: _billSplitMethod, amount: primaryAmt });
     if (secondaryAmt > 0) entries.push({ method: _billSplitMethod === 'Cash' ? 'UPI' : 'Cash', amount: secondaryAmt });
@@ -1870,7 +1861,13 @@ async function _freeTableIfLastGroupPaid(tableId, sess, paidGroupId, now) {
     }
 }
 
+let paymentInProgress = false;
 export async function confirmTableBillPayment() {
+    if (paymentInProgress) return;
+    paymentInProgress = true;
+    try { await settleTable(); } finally { paymentInProgress = false; }
+}
+async function settleTable() {
     const tableId = _billTableId;
     const groupId = _billGroupId;
     const t = _tables[tableId];
@@ -1894,6 +1891,11 @@ export async function confirmTableBillPayment() {
     }
 
     const paymentEntries = _collectPaymentEntries();
+    if (!paymentEntries.length && !_getBillFinalTotal()) paymentEntries.push({method:'Covered',amount:0});
+    if (paymentEntries.some(e=>!Number.isFinite(e.amount)||e.amount<0) ||
+        paymentEntries.reduce((s,e)=>s+Math.round(e.amount*100),0)!==Math.round(_getBillFinalTotal()*100)) {
+        return showToast('Check split amounts before confirming.', 'warning');
+    }
     const bill = groupId ? sess.orderGroups?.[groupId] : sess;
     if (bill?.loyaltyPending && !_billReward) { showToast('Reopen the bill to review the guest’s reward before taking payment.', 'warning'); return; }
     let loyaltyTender = null;
@@ -1915,7 +1917,8 @@ export async function confirmTableBillPayment() {
     // Primary payment method (first entry) for order/group records
     const positivePayments = paymentEntries.filter(entry => entry.amount > 0);
     const primaryMethod = loyaltyTender && !positivePayments.length ? 'Loyalty' : paymentEntries[0].method;
-    const paymentDetails = paymentEntries.map(e => `${e.method} ₹${e.amount}`).join(' + ');
+    const paymentDetails = [...positivePayments.map(e => e.method+' ₹'+e.amount.toFixed(2)),
+        ...(loyaltyTender ? ['Loyalty ₹'+(loyaltyTender.amountPaise/100).toFixed(2)] : [])].join(' + ') || 'Fully covered';
 
     if (groupId) {
         // GROUP PAYMENT — atomic multi-path update
@@ -2467,167 +2470,25 @@ function _printTableKOT(tableId) {
     w.document.close();
 }
 
-async function _printBillForGroup(tableId, groupId) {
-    const t = _tables[tableId];
-    const sess = _sessionForTable(tableId);
-    if (!t || !sess || !groupId) { showToast('No session for this group', 'warning'); return; }
-    const sessionId = sess.sessionId || t.currentSession;
-    let contact = {};
-    try { contact = (await get(Outlet.ref(`tableSessionsContact/${sessionId}`))).val() || {}; } catch (_) {}
-    const groups = _orderGroupsForSession(sessionId);
-    const g = groups.find(g => g.id === groupId);
-    if (!g) { showToast('Group not found', 'warning'); return; }
-    const dineSnap = await get(_settingsRef());
-    const dine = dineSnap.val() || {};
-    const taxEnabled = dine.taxEnabled !== false;
-    const scEnabled = dine.serviceChargeEnabled === true;
-    const taxRates = (dine.taxRates && Array.isArray(dine.taxRates) && dine.taxRates.length > 0) ? dine.taxRates : (taxEnabled ? [{ name: dine.taxName || 'Tax', rate: typeof dine.taxRate === 'number' ? dine.taxRate : 5 }] : []);
-    const scRate = typeof dine.serviceChargeRate === 'number' ? dine.serviceChargeRate : 0;
-    const groupOrders = (g.orders || []).map(oid => ({ id: oid, ...(_orders[oid] || {}) })).filter(o => o.id && o.status !== 'Cancelled');
-    if (!groupOrders.length) { showToast('No orders in this group', 'warning'); return; }
-    let subtotal = 0;
-    let orderTax = 0, orderSC = 0, ordersTotal = 0;
-    const allItems = [];
-    const taxMap = new Map();
-    groupOrders.forEach(o => {
-        Object.values(o.items || {}).forEach(it => {
-            const qty = Number(it.qty || 1);
-            const price = Number(it.price || 0);
-            allItems.push({ name: it.name || 'Item', qty, price, size: it.size || '', addon: it.addon || '', ...(it.comboId ? { comboId: it.comboId, comboName: it.comboName, comboOriginal: it.comboOriginal || it.comboLineOriginal } : {}) });
-            subtotal += price * qty;
+async function _printBillForGroup(tableId, groupId, fromReview = false) {
+    const table = _tables[tableId], session = _sessionForTable(tableId);
+    const bill = groupId ? session?.orderGroups?.[groupId] : session;
+    if (!table || !bill) return showToast('Bill unavailable. Reopen the table.', 'warning');
+    const sid = session.sessionId || table.currentSession;
+    if (!groupId && _orderGroupsForSession(sid).length > 1) return showToast('Choose a group bill.', 'info');
+    const subtotal = fromReview ? _billSubtotal() : 0;
+    const {discountValue,discountLabel} = fromReview ? _billComputedDiscount(subtotal) : {};
+    const reward = fromReview && _billReward ? {amountPaise:Math.round(_tableRewardAmount(subtotal,discountValue)*100)} : null;
+    try {
+        const order = window.ReceiptTemplates.tableOrder((bill.orders || []).map(id=>_orders[id]),bill,{
+            id:groupId ? sid+' / '+groupId : sid, number:table.number, openedAt:session.openedAt,
+            name:'Table '+table.number+(groupId ? ' · '+bill.label : ''), discount:discountValue,discountLabel,reward,
+            copy:bill.paidAmount != null
         });
-        orderTax += Number(o.tax || 0);
-        orderSC += Number(o.serviceCharge || 0);
-        ordersTotal += Number(o.total || 0);
-        (Array.isArray(o.taxItems) ? o.taxItems : []).forEach(ti => {
-            const k = `${ti.name}|${ti.rate}`;
-            const cur = taxMap.get(k) || { name: ti.name, rate: ti.rate, amount: 0 };
-            cur.amount += Number(ti.amount || 0);
-            taxMap.set(k, cur);
-        });
-    });
-    // M3: tax rows from order-time taxItems (settings only as legacy fallback)
-    let taxItems = Array.from(taxMap.values());
-    if (!taxItems.length) taxItems = taxRates.map(r => ({ name: r.name, rate: r.rate, amount: Math.round(subtotal * (r.rate / 100) * 100) / 100 }));
-    const tax = taxItems.reduce((s, t) => s + t.amount, 0) || orderTax;
-    const serviceCharge = orderSC || (scEnabled ? Math.round(subtotal * (scRate / 100) * 100) / 100 : 0);
-    const groupDiscount = groupOrders.reduce((sum, o) => sum + Number(o.discount || 0), 0);
-    // Include bill-level discount from payment modal (stored on group)
-    const billDiscount = Number(g.discount || 0);
-    const billDiscountLabel = g.discountLabel || null;
-    // M1: NET PAYABLE must equal charged amount — paidAmount (post-payment) else Σ order totals − bill discount
-    const paidAmount = Number(g.paidAmount || 0);
-    const grandTotalAfterDiscount = paidAmount > 0 ? paidAmount : Math.max(0, ordersTotal - billDiscount);
-    const scName = groupOrders.find(o => o.serviceChargeName)?.serviceChargeName || dine.serviceChargeName || 'Service Charge';
-    const scRateVal = groupOrders.find(o => o.serviceChargeRate)?.serviceChargeRate ?? scRate;
-    const discLabels = [...new Set([...groupOrders.map(o => o.discountLabel).filter(Boolean), billDiscount > 0 ? billDiscountLabel : null].filter(Boolean))];
-    await printOrderReceipt({
-        orderId: `TABLE-${t.number}-${g.label.replace(/\s/g, '')}`,
-        type: 'Dine-in', items: allItems,
-        total: grandTotalAfterDiscount, subtotal, tax, taxItems,
-        taxName: taxItems.map(ti => ti.name).join(' + ') || taxRates.map(r => r.name).join(' + ') || 'Tax',
-        serviceCharge,
-        serviceChargeName: scName,
-        serviceChargeRate: scRateVal,
-        discount: groupDiscount + billDiscount, deliveryFee: 0,
-        discountLabel: discLabels.length ? discLabels.join(' + ') : undefined,
-        tableNo: String(t.number),
-        createdAt: sess.openedAt || Date.now(),
-        paymentMethod: tableBillPaymentLabel(g),
-        status: 'Delivered',
-        customerName: contact.customerName || `Table ${t.number} · ${g.label}`,
-        phone: contact.customerPhone || contact.guestPhone || ''
-    }, true);
+        await printOrderReceipt(order,true);
+    } catch { showToast('Bill incomplete. Refresh the table before printing.', 'warning'); }
 }
-
-async function _printSessionBill(tableId) {
-    const t = _tables[tableId];
-    const sess = _sessionForTable(tableId);
-    if (!t || !sess) { showToast('No active session to print', 'warning'); return; }
-
-    const sessionId = sess.sessionId || t.currentSession;
-    let contact = {};
-    try { contact = (await get(Outlet.ref(`tableSessionsContact/${sessionId}`))).val() || {}; } catch (_) {}
-    const groups = _orderGroupsForSession(sessionId);
-    const dineSnap = await get(_settingsRef());
-    const dine = dineSnap.val() || {};
-    const taxEnabled = dine.taxEnabled !== false;
-    const scEnabled = dine.serviceChargeEnabled === true;
-    const taxRates = (dine.taxRates && Array.isArray(dine.taxRates) && dine.taxRates.length > 0) ? dine.taxRates : (taxEnabled ? [{ name: dine.taxName || 'Tax', rate: typeof dine.taxRate === 'number' ? dine.taxRate : 5 }] : []);
-    const scRate = typeof dine.serviceChargeRate === 'number' ? dine.serviceChargeRate : 0;
-
-    if (groups.length > 1) {
-        const billableGroups = groups.filter(g => g.status === 'billing' || g.status === 'paid');
-        if (!billableGroups.length) { showToast('No billed groups to print', 'warning'); return; }
-        for (const g of billableGroups) {
-            await _printBillForGroup(tableId, g.id);
-        }
-        return;
-    }
-
-    // Single-bill mode: existing behavior
-    const orders = _ordersForSession(sessionId);
-    if (!orders.length) { showToast('No orders to bill', 'warning'); return; }
-    const activeOrders = orders.filter(o => o.status !== 'Cancelled');
-
-    let subtotal = 0;
-    let orderTax = 0, orderSC = 0, orderDiscount = 0;
-    const allItems = [];
-    const taxMap = new Map();
-    activeOrders.forEach(o => {
-        Object.values(o.items || {}).forEach(it => {
-            const qty = Number(it.qty || 1);
-            const price = Number(it.price || 0);
-            allItems.push({ name: it.name || 'Item', qty, price, size: it.size || '', addon: it.addon || '', ...(it.comboId ? { comboId: it.comboId, comboName: it.comboName, comboOriginal: it.comboOriginal || it.comboLineOriginal } : {}) });
-            subtotal += price * qty;
-        });
-        orderTax += Number(o.tax || 0);
-        orderSC += Number(o.serviceCharge || 0);
-        orderDiscount += Number(o.discount || 0);
-        (Array.isArray(o.taxItems) ? o.taxItems : []).forEach(ti => {
-            const k = `${ti.name}|${ti.rate}`;
-            const cur = taxMap.get(k) || { name: ti.name, rate: ti.rate, amount: 0 };
-            cur.amount += Number(ti.amount || 0);
-            taxMap.set(k, cur);
-        });
-    });
-
-    // M3: tax rows from order-time taxItems (settings only as legacy fallback)
-    let taxItems = Array.from(taxMap.values());
-    if (!taxItems.length) taxItems = taxRates.map(r => ({ name: r.name, rate: r.rate, amount: Math.round(subtotal * (r.rate / 100) * 100) / 100 }));
-    const tax = taxItems.reduce((s, t) => s + t.amount, 0) || orderTax;
-    const serviceCharge = orderSC || (scEnabled ? Math.round(subtotal * (scRate / 100) * 100) / 100 : 0);
-    // M1: NET PAYABLE must equal charged amount — paidAmount (post-payment) else Σ order totals
-    const paidAmount = Number(sess.paidAmount || 0);
-    const grandTotal = paidAmount > 0 ? paidAmount : _effectiveTotal(sess);
-    // M2: sess.discount is Σ per-order discounts pre-payment but bill-discount post-payment — only count as bill discount once paid
-    const billDiscount = paidAmount > 0 ? Number(sess.discount || 0) : 0;
-    const billDiscountLabel = paidAmount > 0 ? (sess.discountLabel || null) : null;
-    const scName = activeOrders.find(o => o.serviceChargeName)?.serviceChargeName || dine.serviceChargeName || 'Service Charge';
-    const scRateVal = activeOrders.find(o => o.serviceChargeRate)?.serviceChargeRate ?? scRate;
-    const discLabels = [...new Set([...activeOrders.map(o => o.discountLabel).filter(Boolean), billDiscount > 0 ? billDiscountLabel : null].filter(Boolean))];
-
-    const combinedOrder = {
-        orderId: `TABLE-${t.number}`,
-        type: 'Dine-in',
-        items: allItems,
-        total: grandTotal, subtotal, tax, taxItems,
-        taxName: taxItems.map(ti => ti.name).join(' + ') || taxRates.map(r => r.name).join(' + ') || 'Tax',
-        serviceCharge,
-        serviceChargeName: scName,
-        serviceChargeRate: scRateVal,
-        discount: orderDiscount + billDiscount, deliveryFee: 0,
-        discountLabel: discLabels.length ? discLabels.join(' + ') : undefined,
-        tableNo: String(t.number),
-        createdAt: sess.openedAt || Date.now(),
-        paymentMethod: tableBillPaymentLabel(sess),
-        status: 'Delivered',
-        customerName: contact.customerName || `Table ${t.number}`,
-        phone: contact.customerPhone || contact.guestPhone || ''
-    };
-
-    await printOrderReceipt(combinedOrder, true);
-}
+function _printSessionBill(tableId) { return _printBillForGroup(tableId,null); }
 
 // ---------------------------------------------------------------------
 // QR generation — client-side only, no external API call
@@ -3118,6 +2979,8 @@ function _wireBillReviewModal() {
         couponClear.addEventListener('click', clearTableBillCoupon);
     }
 
+    const previewBtn = document.getElementById('previewTableReceipt');
+    if (previewBtn) previewBtn.onclick = () => _printBillForGroup(_billTableId,_billGroupId,true);
     // Wire up confirm button
     const confirmBtn = document.getElementById('billConfirmBtn');
     if (confirmBtn && !confirmBtn.dataset.listener) {

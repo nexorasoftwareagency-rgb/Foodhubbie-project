@@ -1055,40 +1055,9 @@ export async function updateStatus(id, status) {
         }
     }
 
-    // Payment Confirmation for Delivered
-    let paymentMethod = order.paymentMethod || "Cash";
-    let paymentStatus = order.paymentStatus || "Pending";
-
-    if (type === 'Pickup' && status === 'Served') {
-        // Pickup handover: collect payment now (cash / UPI / card at the counter).
-        let method = order.paymentMethod;
-        if (!method) {
-            const picked = await showPaymentPicker(order.total);
-            if (!picked) {
-                renderOrders(state.lastOrdersSnap);
-                return; // Cancelled payment selection
-            }
-            method = picked;
-        }
-        paymentMethod = method;
-        paymentStatus = "Paid";
-    } else if (status === "Delivered") {
-        let method = order.paymentMethod || "Cash";
-        // For non-POS orders without a preset method, ask the admin/rider
-        if (order.tableNo && !order.paymentMethod) {
-            const picked = await showPaymentPicker(order.total);
-            if (!picked) {
-                renderOrders(state.lastOrdersSnap);
-                return; // Cancelled payment selection
-            }
-            method = picked;
-        }
-        paymentMethod = method;
-        paymentStatus = "Paid";
-    }
-
-    // Recalculate Delivery Fee for Resurrection
-    let updates = { status, paymentMethod, paymentStatus };
+    // Fulfilment is independent of collection. Preserve any concurrent payment.
+    const paymentStatus = order.paymentStatus || 'Pending';
+    let updates = { status };
     if (isResurrecting) {
         let lat = order.lat;
         let lng = order.lng;
@@ -1253,16 +1222,33 @@ export async function assignRider(id, riderId) {
     }
 }
 
+async function confirmCollection(order) {
+    const gross = Math.round(Number(order.total)*100);
+    const reward = Number(order.loyaltyTender?.amountPaise ?? Math.round(Number(order.loyaltyTender?.amount || 0)*100));
+    const due = gross - reward;
+    if (![gross,reward,due].every(n=>Number.isSafeInteger(n)&&n>=0) ||
+        (order.totalDue != null && Math.round(Number(order.totalDue)*100)!==due) ||
+        (order.sessionId && (order.tableId || order.source==='QR')) ||
+        /cancel|refund|void|walkout/i.test([order.status,order.paymentStatus].join(' ')) ||
+        Object.values(order.paymentEntries || {}).some(e=>e.amount>0) || order.paidAt ||
+        !['','pending','unpaid'].includes(String(order.paymentStatus||'').toLowerCase())) {
+        showToast('Review the payment record or settle this bill in Tables.', 'warning');
+        return null;
+    }
+    return due ? showPaymentPicker((due/100).toFixed(2)) : reward ? 'Loyalty' : 'Covered';
+}
+
 export async function markAsPaid(id) {
     const order = state.ordersMap.get(id);
     if (!order) {
         showToast("Order not found!", "error");
         return;
     }
-    const method = order.paymentMethod || await showPaymentPicker(order.total);
+    if (order.paymentStatus === 'Paid') return;
+    const method = await confirmCollection(order);
     if (!method) return;
     try {
-        await update(Outlet.ref(`orders/${id}`), { paymentMethod: method, paymentStatus: "Paid" });
+        await update(Outlet.ref(`orders/${id}`), { paymentMethod: method, paymentStatus: "Paid", paidAt: serverTimestamp() });
         if (['Delivered','Served'].includes(order.status) && order.source !== 'POS') void confirmPlanUsage(id);
         logAudit("Payments", `Marked Order Paid: #${formatOrderId(order.orderId || id)} via ${method}`, id);
         showToast(`Order marked as PAID via ${method}`, "success");
@@ -1281,13 +1267,13 @@ export async function saveDeliveredOrder(id) {
         showToast(`Cannot force-deliver: order is already ${order.status}`, "error");
         return;
     }
-    const method = await showPaymentPicker(order.total);
-    if (!method) return;
+    const alreadyPaid = order.paymentStatus === 'Paid';
+    const method = alreadyPaid ? null : await confirmCollection(order);
+    if (!alreadyPaid && !method) return;
     try {
         await update(Outlet.ref(`orders/${id}`), {
             status: "Delivered",
-            paymentMethod: method,
-            paymentStatus: "Paid",
+            ...(alreadyPaid ? {} : {paymentMethod: method, paymentStatus:"Paid",paidAt:serverTimestamp()}),
             deliveredAt: serverTimestamp()
         });
         if (order.source !== 'POS') void confirmPlanUsage(id);
@@ -1521,11 +1507,12 @@ export async function openOrderDrawer(id) {
                     ${(order.deliveryFee && Number(order.deliveryFee) > 0) ? `<div class="dw-money-row"><span>Delivery Fee</span><span>₹${order.deliveryFee}</span></div>` : ''}
                     <div class="dw-money-divider"></div>
                     <div class="dw-money-total"><span class="dw-label">Total</span><span class="dw-value">₹${order.total || 0}</span></div>
+                    ${order.loyaltyTender?.amountPaise ? `<div class="dw-money-row">Loyalty ₹${(order.loyaltyTender.amountPaise/100).toFixed(2)} · ${order.paymentStatus==='Paid'?'Collected':'To collect'} ₹${Number(order.totalDue ?? (order.total-order.loyaltyTender.amountPaise/100)).toFixed(2)}</div>` : ''}
                     <div class="dw-pay-row">
                         <div class="dw-pay-method"><i data-lucide="${(order.paymentMethod || '').toLowerCase() === 'cash' ? 'banknote' : (order.paymentMethod || '').toLowerCase() === 'upi' ? 'smartphone' : 'credit-card'}" style="width:13px;height:13px;"></i> ${escapeHtml(order.paymentMethod || '---')}</div>
                         <div class="dw-pay-badge ${(order.paymentStatus || 'Pending') === 'Paid' ? 'paid' : 'pending'}">${escapeHtml(order.paymentStatus || 'Pending')}</div>
                     </div>
-                    ${order.paymentMethod && order.paymentStatus !== 'Paid' ? `<button class="dw-btn-mark-paid" data-action="markAsPaid" data-id="${id}"><i data-lucide="check-circle" style="width:13px;height:13px;"></i> Mark as Paid</button>` : ''}
+                    ${!order.paidAt && !/cancel|void|refund/i.test(order.status) && !(order.sessionId && (order.tableId || order.source==='QR')) && ['Pending','Unpaid'].includes(order.paymentStatus || 'Pending') ? `<button class="dw-btn-mark-paid" data-action="markAsPaid" data-id="${id}"><i data-lucide="check-circle" style="width:13px;height:13px;"></i> Record payment</button>` : ''}
                 </div>
             </div>
 

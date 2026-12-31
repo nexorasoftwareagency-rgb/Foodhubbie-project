@@ -9,7 +9,7 @@ let _payData = [];
 let _paySortField = 'createdAt', _paySortDir = 'desc';
 
 function _badgePayment(pm) {
-    const p = (pm || 'Cash');
+    const p = (pm || '—');
     const cls = p.toLowerCase() === 'upi' ? 'upi' : (p.toLowerCase() === 'cash' ? 'cash' : 'cod');
     return `<span class="mob-badge mob-badge-pay-${cls}">${escapeHtml(p)}</span>`;
 }
@@ -17,7 +17,7 @@ function _badgePayment(pm) {
 function _badgeStatus(status) {
     const s = status || 'Placed';
     const low = s.toLowerCase();
-    const cls = (s === 'Delivered' || s === 'Served') ? 'delivered' : low === 'cancelled' ? 'cancelled' : 'pending';
+    const cls = s === 'Paid' ? 'delivered' : low === 'cancelled' ? 'cancelled' : 'pending';
     return `<span class="mob-badge mob-badge-status-${cls}">${escapeHtml(s)}</span>`;
 }
 
@@ -50,18 +50,18 @@ function _renderPayTable() {
     }
 
     tbody.innerHTML = sorted.map(o => {
-        const id = formatOrderId(o.orderId || o.id) || 'N/A';
+        const id = o.orderId || o.id || 'N/A';
         return `<tr>
             <td>
                 <div class="mob-td-strong">${formatDateTime(o.createdAt)}</div>
-                <div class="mob-td-sub">#${escapeHtml(id)}</div>
+                <button type="button" class="btn-secondary btn-small" data-action="printReceiptById" data-id="${escapeHtml(id)}">View bill #${escapeHtml(id)}</button>
             </td>
             <td>
                 <div class="mob-td-strong">${escapeHtml(o.customerName || 'Guest')}</div>
                 <div class="mob-td-sub">${escapeHtml(o.phone || '')}</div>
             </td>
             <td>${_badgePayment(o.paymentMethod)}</td>
-            <td>${_badgeStatus(o.status)}</td>
+            <td>${_badgeStatus(o.status==='Cancelled' ? 'Cancelled' : o.paymentStatus || 'Pending')}</td>
             <td><span class="mob-outlet-chip">${escapeHtml((o.outlet || 'pizza').toUpperCase())}</span></td>
             <td class="mob-th-right"><span class="mob-td-total">\u20B9${Number(o.total || 0).toLocaleString('en-IN')}</span></td>
         </tr>`;

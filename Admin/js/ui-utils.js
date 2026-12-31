@@ -256,7 +256,7 @@ export const showPaymentPicker = (total) => {
         overlay.innerHTML = `
             <div class="dynamic-modal-box wide">
                 <h3 class="dynamic-modal-title" style="font-size:20px;">Record Payment</h3>
-                <p class="dynamic-modal-text">Confirm payment method for <b>₹${total}</b></p>
+                <p class="dynamic-modal-text">Select how you received <b>₹${Number(total).toFixed(2)}</b>. Confirm only after verifying collection.</p>
                 <div class="dynamic-payment-grid">
                     <button data-method="Cash" class="pay-btn">💵 Cash</button>
                     <button data-method="UPI" class="pay-btn">📱 UPI</button>
