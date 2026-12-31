@@ -40,6 +40,13 @@ Release 5 — Payment corrections
 - Tables can void a single archived payment or paid group. A reason is required. Reopening and the adjustment use a single update. Mixed and legacy receipts are held for review. Reprints preserve the original. Subsequent payment gets a fresh ID.
 - Existing loyalty worker handles Refunded and dine-in Unpaid transitions when enabled. Verify live point recovery, discount counters, reporting and external reconciliation separately. The adjustment rules protect the ledger. Existing broader outlet write grants still apply to orders.
 
+Release 6A — Daily closing and payment reports
+
+- Payments → Daily closing shows receipts by issued time, unarchived rider and standalone payments by paid time and refunds or voids by correction time. IST midnight boundaries are independent of the Orders filter. Exclude undated orders, and hold ambiguous older table records for review.
+- Compare counter cash, rider handovers and net UPI with actual amounts. Counts are temporary. Export entry detail as CSV. Payment Methods in Analytics uses the same breakdown and export pipeline. Other sales reports retain the order date basis.
+- Compare stored tax lines to stored tax, flag mismatches and keep rewards separate. The daily check does not issue credit notes or change GST registers. No independent bank settlement verification.
+- Next: instalments and partial refunds with separate dated entries, tax allocation, loyalty and rider reconciliation.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

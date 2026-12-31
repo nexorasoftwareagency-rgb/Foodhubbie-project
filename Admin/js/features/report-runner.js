@@ -121,8 +121,13 @@ async function _generate() {
 
     _showSkeleton();
     try {
-        const data = await _fetchData(from, to, report);
-        const result = runReport(report.key, data);
+        let result;
+        if(report.key==='payment-methods'){
+            if(!_canRevenue()) throw Error('Manager access required.');
+            const {loadClosing,closingReport}=await import('./closing.js');
+            result=closingReport(await loadClosing(from,to));
+        } else result=runReport(report.key, await _fetchData(from,to,report));
+        if(_activeKey!==report.key || from!==_el('rrFrom').value || to!==_el('rrTo').value) return;
         if (!result) throw new Error('Unknown report');
         _lastRun = { key: report.key, from, to, result };
         _renderResult(report, result, from, to);
@@ -205,6 +210,7 @@ function _renderResult(report, result, from, to) {
         ? `${rows.length} rows \u00B7 current menu snapshot (date range not applied)`
         : `${rows.length} rows \u00B7 ${from} \u2192 ${to}`;
 
+    if(report.key==='payment-methods') _el('rrResultMeta').textContent+=' · Payment date (IST) · Recorded corrections included · Undated payments excluded';
     // Export buttons follow the same gate as revenue groups (manager+).
     const can = _canRevenue();
     _el('btnRrCsv').style.display = can ? '' : 'none';

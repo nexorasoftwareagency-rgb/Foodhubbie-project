@@ -115,6 +115,10 @@ const cases = [
     [archivePath.slice(1)+'/next']:{...archived,anchor:'SEAT',keys:['SEAT']}
   }),200],
   ['original retained',()=>call('GET',archivePath+'/seat',jwt('CASH')),200],
+  ['closing receipt dates',()=>call('GET',archivePath,jwt('LOYMGR'),undefined,{orderBy:'"issuedAt"',startAt:'1',endAt:'9999999999999'}),200],
+  ['closing adjustment dates',()=>call('GET','/receiptAdjustments/b1/pizza',jwt('LOYMGR'),undefined,{orderBy:'"at"',startAt:'1',endAt:'9999999999999'}),200],
+  ['closing payment dates',()=>call('GET',OUT+'/orders',jwt('LOYMGR'),undefined,{orderBy:'"paidAt"',startAt:'1',endAt:'9999999999999'}),200],
+  ['closing other outlet denied',()=>call('GET','/receiptAdjustments/b1/pizza',jwt('OTHERMGR'),undefined,{orderBy:'"at"',startAt:'1'}),'deny'],
   // ── restaurant app orders (source APP) ──
   ['app: anon user places a delivery order', () => call('PUT', `${OUT}/orders/APP-1`, ANON1, appOrder()), 200],
   ['app: anon user places a pickup order', () => call('PUT', `${OUT}/orders/APP-P1`, ANON1, appOrder({ orderId: 'APP-P1', type: 'Pickup', orderMode: 'pickup', paymentMethod: null })), 200],

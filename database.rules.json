@@ -3,6 +3,7 @@
     "receiptAdjustments": {
       "$businessId": {
         "$outletId": {
+          ".indexOn": ["at"],
           ".read": "auth != null && (root.child('admins').child(auth.uid).child('isSuper').val() == true || root.child('admins').child(auth.uid).child('isSupreme').val() == true || (root.child('admins').child(auth.uid).child('outlet').val() == $outletId && (root.child('admins').child(auth.uid).child('businessId').val() == $businessId || (!root.child('admins').child(auth.uid).child('businessId').exists() && root.child('outletIndex').child($outletId).child('bid').val() == $businessId)) && root.child('businesses').child($businessId).child('outlets').child($outletId).child('staff').child(auth.uid).child('isActive').val() != false))",
           "$receipt": {
             ".write": "!data.exists() && newData.exists() && (auth != null && (root.child('admins').child(auth.uid).child('isSuper').val() == true || root.child('admins').child(auth.uid).child('isSupreme').val() == true || (root.child('admins').child(auth.uid).child('outlet').val() == $outletId && (root.child('admins').child(auth.uid).child('businessId').val() == $businessId || (!root.child('admins').child(auth.uid).child('businessId').exists() && root.child('outletIndex').child($outletId).child('bid').val() == $businessId)) && root.child('businesses').child($businessId).child('outlets').child($outletId).child('staff').child(auth.uid).child('isActive').val() != false))) && (root.child('admins').child(auth.uid).child('isSuper').val() == true || root.child('admins').child(auth.uid).child('isSupreme').val() == true || root.child('admins').child(auth.uid).child('role').val().matches(/^(Admin|admin|Owner|owner|Manager|manager)$/)) && root.child('admins').child(auth.uid).child('isDemo').val() != true",
@@ -14,6 +15,7 @@
     "receiptArchive": {
       "$businessId": {
         "$outletId": {
+          ".indexOn": ["issuedAt"],
           ".read": "auth != null && (root.child('admins').child(auth.uid).child('isSuper').val() == true || root.child('admins').child(auth.uid).child('isSupreme').val() == true || (root.child('admins').child(auth.uid).child('outlet').val() == $outletId && (root.child('admins').child(auth.uid).child('businessId').val() == $businessId || (!root.child('admins').child(auth.uid).child('businessId').exists() && root.child('outletIndex').child($outletId).child('bid').val() == $businessId)) && root.child('businesses').child($businessId).child('outlets').child($outletId).child('staff').child(auth.uid).child('isActive').val() != false))",
           "$receipt": {
             ".write": "!data.exists() && newData.exists() && auth != null && (root.child('admins').child(auth.uid).child('isSuper').val() == true || root.child('admins').child(auth.uid).child('isSupreme').val() == true || (root.child('admins').child(auth.uid).child('outlet').val() == $outletId && (root.child('admins').child(auth.uid).child('businessId').val() == $businessId || (!root.child('admins').child(auth.uid).child('businessId').exists() && root.child('outletIndex').child($outletId).child('bid').val() == $businessId)) && root.child('businesses').child($businessId).child('outlets').child($outletId).child('staff').child(auth.uid).child('isActive').val() != false))",
@@ -178,7 +180,8 @@
                 "assignedRider",
                 "orderId",
                 "type",
-                "sessionId"
+                "sessionId",
+                "paidAt"
               ],
               "$orderId": {
                 ".read": "(auth != null && (root.child('admins').child(auth.uid).child('isSuper').val() == true || root.child('admins').child(auth.uid).child('isSupreme').val() == true || root.child('admins').child(auth.uid).child('outlet').val() == $outletId || (root.child('businesses').child($businessId).child('outlets').child($outletId).child('riders').child(auth.uid).exists() && (!data.child('assignedRider').exists() || data.child('assignedRider').val().toLowerCase() == root.child('businesses').child($businessId).child('outlets').child($outletId).child('riders').child(auth.uid).child('email').val().toLowerCase()))))",

@@ -7,6 +7,42 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const closing=readFileSync('Admin/js/features/closing.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
+    const {reconcile,closingReport,variance}=Function(closing+';return {reconcile,closingReport,variance}')();
+    const entry=(amount,method)=>({amount,method});
+    const bill={total:332.9,paymentStatus:'Paid',tableNo:'01',loyaltyTender:{amountPaise:10000},tax:12.9,taxItems:[{amount:6.45},{amount:6.45}],paymentEntries:[entry(32.9,'Cash'),entry(200,'UPI')]};
+    const receipt={bill,keys:['one','two'],issuedAt:1000};
+    const rider={total:100,paymentStatus:'Paid',paidAt:1111,paymentMethod:'CASH',paymentCollected:true,riderId:'r'};
+    const refund={kind:'refund',at:1500,method:'UPI'};
+    const result=reconcile({a:receipt},{one:rider,two:rider,r:rider},{yesterday:refund},{yesterday:{bill:{paymentStatus:'Paid',total:50,tax:2,paymentMethod:'Cash'}}});
+    assert.equal(result.rows.length,3);
+    assert.equal(result.totals.net,28290);
+    assert.equal(result.totals.tax,1090);
+    assert.equal(result.totals.reward,10000);
+    assert.equal(result.riderCash,10000);
+    assert.equal(result.totals.Cash-result.riderCash,3290);
+    assert.deepEqual(closingReport(result).rows.find(r=>r[0]==='UPI'),['UPI',2,200,-50,150]);
+    const reversed=reconcile({a:receipt},{},{a:{kind:'void',at:1300}});
+    for (const key of ['net','reward','tax','Cash','UPI']) assert.equal(reversed.totals[key],0);
+    const broken=reconcile({a:{...receipt,bill:{...bill,total:350}}},{},{orphan:refund});
+    assert.equal(broken.issues,2);
+    assert.equal(broken.totals.net,0);
+    assert.equal(reconcile({a:{...receipt,bill:{...bill,tax:10}}},{},{}).issues,1);
+    assert.equal(variance('32.90',3290),'Matches');
+    assert.equal(variance('32',3290),'Short ₹0.90');
+    assert.equal(variance('1e3',3290),'Enter a valid amount');
+    const p=await browser.newPage({viewport:{width:320,height:568}});
+    await p.setContent('<main></main>');
+    await p.addScriptTag({content:closing});
+    await p.evaluate(result=>renderClosing(document.querySelector('main'),result,'2026-12-31'),result);
+    await p.getByLabel(/Counter cash counted/).fill('33');
+    assert.match(await p.locator('main').innerText(),/Over ₹0.10/);
+    await p.getByText(/Review entries ·/).click();
+    assert.equal(await p.locator('tr').count(),4);
+    assert.ok(await p.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await p.close();
+  }
+  {
     const helpers=readFileSync('Admin/js/features/adjustments.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
     const {refundable,manager}=Function(helpers+';return {refundable,manager}')();
     const receipt={anchor:'A',keys:['A'],bill:{total:101.25}};
