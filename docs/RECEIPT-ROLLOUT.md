@@ -7,6 +7,12 @@ Release 1 · Admin thermal receipts
 - Implemented — Table preview uses the current review discount and reward. Payments can open a bill from the original order and session. This reconstructs stored data and does not create a separate immutable invoice archive.
 - Implemented — Twelve samples, isolated per-print settings, responsive preview, QR loading checks. Verify 58 mm and 80 mm paper, long orders and PDF output separately.
 
+Release 2 · Collection safeguards
+
+- Rider payment sheet checks the remaining amount after loyalty in paise and holds inconsistent records. Previously paid orders preserve the recorded method. Confirmed new collections save payment state and time along with delivery.
+- Admin holds legacy rider collection flags with inconsistent payment status for review. The last settled table gets a receipt shortcut, and a failure after a successful write warns against collecting again.
+- Pending field verification — authenticated rider handover, offline recovery, simultaneous collection attempts and paper output. The rider recheck reads before writing and cannot lock other devices.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Add stable receipt IDs, immutable outlet and tax snapshots, payment methods, collector and print audit. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

@@ -1,3 +1,4 @@
+import { collectionDue } from "@/lib/collection";
 import { useState } from "react";
 import { useLocation as useWouterLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
@@ -26,6 +27,7 @@ import { toast } from "@/hooks/use-toast";
 import type { ActiveOrder } from "@/hooks/useActiveOrder";
 
 export function OrderTaskPanel({ order }: { order: ActiveOrder }) {
+  const due = collectionDue(order);
   const { user } = useAuth();
   const { rider } = useRiderContext();
   const { location } = useLocationContext();
@@ -188,7 +190,7 @@ export function OrderTaskPanel({ order }: { order: ActiveOrder }) {
         setOtpOpen(false);
         // Already paid online → skip the payment sheet entirely so the rider
         // can't flip the recorded method to CASH (Admin settlement reads it).
-        if (order.paymentStatus === "Paid") {
+        if (due === 0) {
           await finishPayment(order.paymentMethod ?? "UPI", result.verifiedBy);
         } else {
           setPayOpen(true);
@@ -223,7 +225,7 @@ async function handleEmergencyOverride() {
       if (result.success) {
         setVerifiedBy("ADMIN_FALLBACK");
         setOtpOpen(false);
-        if (order.paymentStatus === "Paid") {
+        if (due === 0) {
           void finishPayment(order.paymentMethod ?? "UPI", "ADMIN_FALLBACK");
         } else {
           setPayOpen(true);
@@ -246,6 +248,7 @@ async function handleEmergencyOverride() {
         riderId: user.uid,
         deliveryFee: order.deliveryFee,
         paymentMethod: method,
+        expectedDue: due,
         verifiedBy: via ?? verifiedBy,
       });
       setPayOpen(false);
@@ -293,7 +296,7 @@ async function handleEmergencyOverride() {
         onEmergencyOverride={handleEmergencyOverride}
         isAdmin={rider?.isAdmin}
       />
-      <PaymentSheet open={payOpen} onOpenChange={setPayOpen} total={order.total} onConfirm={handleConfirmPayment} loading={payLoading} />
+      <PaymentSheet open={payOpen} onOpenChange={setPayOpen} total={due} onConfirm={handleConfirmPayment} loading={payLoading} />
       <SuccessOverlay
         open={successOpen}
         orderId={order.id}

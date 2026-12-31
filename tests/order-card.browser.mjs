@@ -66,6 +66,7 @@ assert.match(render({totalDue:160,loyaltyTender:{amountPaise:5000}}),/AMOUNT TO 
 assert.match(render({paymentStatus:'Partial',paymentEntries:[{method:'Cash',amount:100}]}),/AMOUNT TO PAY[\s\S]*₹110.00/);
 for (const status of ['Cancelled','Walkout','Refunded','Void']) assert.doesNotMatch(render({status}),/SCAN TO PAY|AMOUNT TO PAY/);
 assert.doesNotMatch(render({testPrint:true}),/SCAN TO PAY/);
+assert.doesNotMatch(render({paymentCollected:true}),/SCAN TO PAY|AMOUNT TO PAY/);
 assert.match(render({totalDue:5}),/CHECK PAYMENT RECORD/);
 const order={...sample,paymentStatus:'Paid'};
 const closed=template.tableOrder([order,order,{status:'Cancelled',total:75}],{status:'closed',paidAmount:400,discount:20,paymentEntries:[{method:'UPI',amount:350}],loyaltyTender:{amountPaise:5000}},{id:'session-1',number:'07'});
@@ -86,6 +87,18 @@ assert.throws(()=>template.tableOrder([null],{},{}));
     assert.equal(captured.total,90);
     assert.equal(captured.paymentStatus,'Paid');
     assert.equal(captured.receiptCopy,true);
+  }
+  {
+    const source=read('rider-app/src/lib/collection.ts');
+    const due=Function(source.slice(source.indexOf('export function collectionDue')).replace('export ','').replace('order: Collection','order').replace('): number | null',')')+';return collectionDue;')();
+    const ticket={total:332.90,loyaltyTender:{amountPaise:20000},totalDue:132.90};
+    assert.equal(due(ticket),132.90);
+    assert.equal(due({...ticket,paymentStatus:'Paid'}),0);
+    assert.equal(due({...ticket,totalDue:332.90}),null);
+    assert.equal(due({...ticket,paymentCollected:true}),null);
+    assert.equal(due({total:10.99}),10.99);
+    assert.equal(due({total:50,loyaltyTender:{amountPaise:5000}}),0);
+    assert.equal(due({total:10,paymentStatus:'Refunded'}),null);
   }
   const html=read('Admin/index.html');
   const banner=html.split('// A network interface')[1].split('</script>')[0];

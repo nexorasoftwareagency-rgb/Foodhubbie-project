@@ -1230,7 +1230,7 @@ async function confirmCollection(order) {
         (order.totalDue != null && Math.round(Number(order.totalDue)*100)!==due) ||
         (order.sessionId && (order.tableId || order.source==='QR')) ||
         /cancel|refund|void|walkout/i.test([order.status,order.paymentStatus].join(' ')) ||
-        Object.values(order.paymentEntries || {}).some(e=>e.amount>0) || order.paidAt ||
+        Object.values(order.paymentEntries || {}).some(e=>e.amount>0) || order.paidAt || order.paymentCollected ||
         !['','pending','unpaid'].includes(String(order.paymentStatus||'').toLowerCase())) {
         showToast('Review the payment record or settle this bill in Tables.', 'warning');
         return null;
@@ -1510,9 +1510,9 @@ export async function openOrderDrawer(id) {
                     ${order.loyaltyTender?.amountPaise ? `<div class="dw-money-row">Loyalty ₹${(order.loyaltyTender.amountPaise/100).toFixed(2)} · ${order.paymentStatus==='Paid'?'Collected':'To collect'} ₹${Number(order.totalDue ?? (order.total-order.loyaltyTender.amountPaise/100)).toFixed(2)}</div>` : ''}
                     <div class="dw-pay-row">
                         <div class="dw-pay-method"><i data-lucide="${(order.paymentMethod || '').toLowerCase() === 'cash' ? 'banknote' : (order.paymentMethod || '').toLowerCase() === 'upi' ? 'smartphone' : 'credit-card'}" style="width:13px;height:13px;"></i> ${escapeHtml(order.paymentMethod || '---')}</div>
-                        <div class="dw-pay-badge ${(order.paymentStatus || 'Pending') === 'Paid' ? 'paid' : 'pending'}">${escapeHtml(order.paymentStatus || 'Pending')}</div>
+                        <div class="dw-pay-badge ${(order.paymentStatus || 'Pending') === 'Paid' ? 'paid' : 'pending'}">${escapeHtml(order.paymentCollected && order.paymentStatus !== "Paid" ? "Check collection" : order.paymentStatus || "Pending")}</div>
                     </div>
-                    ${!order.paidAt && !/cancel|void|refund/i.test(order.status) && !(order.sessionId && (order.tableId || order.source==='QR')) && ['Pending','Unpaid'].includes(order.paymentStatus || 'Pending') ? `<button class="dw-btn-mark-paid" data-action="markAsPaid" data-id="${id}"><i data-lucide="check-circle" style="width:13px;height:13px;"></i> Record payment</button>` : ''}
+                    ${!order.paymentCollected && !order.paidAt && !/cancel|void|refund/i.test(order.status) && !(order.sessionId && (order.tableId || order.source==='QR')) && ['Pending','Unpaid'].includes(order.paymentStatus || 'Pending') ? `<button class="dw-btn-mark-paid" data-action="markAsPaid" data-id="${id}"><i data-lucide="check-circle" style="width:13px;height:13px;"></i> Record payment</button>` : ''}
                 </div>
             </div>
 

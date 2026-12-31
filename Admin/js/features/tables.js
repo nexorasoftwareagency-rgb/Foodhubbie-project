@@ -1867,7 +1867,25 @@ export async function confirmTableBillPayment() {
     paymentInProgress = true;
     try { await settleTable(); } finally { paymentInProgress = false; }
 }
+function offerReceipt(id, number, amount) {
+    if (!id) return;
+    const tab = document.getElementById('tab-tables');
+    if (!tab) return;
+    tab.querySelector('#lastTableReceipt')?.remove();
+    const button = document.createElement('button');
+    button.id = 'lastTableReceipt';
+    button.type = 'button';
+    button.className = 'btn-secondary';
+    button.style.marginBottom = '12px';
+    button.dataset.action = 'printReceiptById';
+    button.dataset.id = id;
+    button.textContent = 'View receipt · Table '+number+' · ₹'+amount.toFixed(2);
+    tab.prepend(button);
+}
+document.addEventListener('switchOutlet',()=>document.getElementById('lastTableReceipt')?.remove());
 async function settleTable() {
+    let saved = false;
+    const outlet = Outlet.current;
     const tableId = _billTableId;
     const groupId = _billGroupId;
     const t = _tables[tableId];
@@ -1890,6 +1908,10 @@ async function settleTable() {
         return;
     }
 
+    const unchanged = () => outlet===Outlet.current && tableId===_billTableId && groupId===_billGroupId &&
+        sess.sessionId===_sessionForTable(tableId)?.sessionId && subtotal===_billSubtotal() &&
+        discountValue===_billComputedDiscount(subtotal).discountValue;
+    if (!unchanged()) return showToast('Bill changed. Review again before confirming.', 'warning');
     const paymentEntries = _collectPaymentEntries();
     if (!paymentEntries.length && !_getBillFinalTotal()) paymentEntries.push({method:'Covered',amount:0});
     if (paymentEntries.some(e=>!Number.isFinite(e.amount)||e.amount<0) ||
@@ -1912,6 +1934,10 @@ async function settleTable() {
     if ((!paymentEntries || paymentEntries.length === 0) && !loyaltyTender) return;
 
     const { phone: customerPhone, orderId: representativeOrderId } = _billCustomerPhoneAndOrderId();
+    if (!unchanged() || !representativeOrderId || bill?.paidAt || bill?.status==='paid' ||
+        !bill?.orders?.length || bill.orders.some(id=>!_orders[id] || _orders[id].paymentStatus==='Paid')) {
+        return showToast('Check this session before collecting. The bill changed or already includes a payment.', 'warning');
+    }
     const now = Date.now();
 
     // Primary payment method (first entry) for order/group records
@@ -1947,6 +1973,8 @@ async function settleTable() {
 
         try {
             await Outlet.multiUpdate(updates);
+        saved = true;
+        if (outlet===Outlet.current) offerReceipt(representativeOrderId,t.number,finalTotal);
             gOrders.filter(id => _orders[id]?.source === 'QR').forEach(id => void confirmPlanUsage(id));
             if (loyaltyTender) await confirmTableReward('settled', sess.sessionId, groupId);
             else await confirmTableWalletPayment(sess.sessionId, groupId, paymentEntries);
@@ -1959,6 +1987,11 @@ async function settleTable() {
             haptic(30);
             await _freeTableIfLastGroupPaid(tableId, sess, groupId, now);
         } catch (e) {
+        if (saved) {
+            closeTableBillReview();
+            showToast('Payment saved. Follow-up needs review. Do not collect again.', 'warning');
+            return;
+        }
             showToast('Failed: ' + (e?.message || e), 'error');
         }
         return;
@@ -1997,6 +2030,8 @@ async function settleTable() {
 
     try {
         await Outlet.multiUpdate(updates);
+        saved = true;
+        if (outlet===Outlet.current) offerReceipt(representativeOrderId,t.number,finalTotal);
         orders.filter(o => o.source === 'QR').forEach(o => void confirmPlanUsage(o.id));
         if (loyaltyTender) await confirmTableReward('settled', sess.sessionId, null);
         else await confirmTableWalletPayment(sess.sessionId, null, paymentEntries);
@@ -2019,6 +2054,11 @@ async function settleTable() {
         showToast(`Table closed — ₹${finalTotal.toLocaleString('en-IN')} via ${paymentDetails}`, 'success');
         haptic(30);
     } catch (e) {
+        if (saved) {
+            closeTableBillReview();
+            showToast('Payment saved. Follow-up needs review. Do not collect again.', 'warning');
+            return;
+        }
         showToast('Payment failed: ' + (e?.message || e), 'error');
     }
 }

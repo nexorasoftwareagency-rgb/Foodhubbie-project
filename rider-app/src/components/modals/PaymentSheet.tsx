@@ -14,7 +14,7 @@ export function PaymentSheet({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  total: number;
+  total: number | null;
   onConfirm: (method: "CASH" | "UPI") => void;
   loading?: boolean;
 }) {
@@ -28,8 +28,8 @@ export function PaymentSheet({
         </SheetHeader>
         <div className="px-5 pt-1 text-center">
           <div className="text-[11px] font-semibold text-muted-foreground">Total to collect</div>
-          <div className="text-[30px] font-black mt-1 mb-5">{formatCurrency(total)}</div>
-          <div className="flex gap-3 mb-2">
+          <div className="text-[30px] font-black mt-1 mb-5">{total === null ? "Check with outlet" : formatCurrency(total,{decimals:true})}</div>
+          <div className={total ? "flex gap-3 mb-2" : "hidden"}>
             <button
               onClick={() => setMethod("CASH")}
               className={cn(
@@ -53,8 +53,8 @@ export function PaymentSheet({
           </div>
         </div>
         <SheetFooter>
-          <Button size="block" onClick={() => onConfirm(method)} disabled={loading}>
-            {loading ? "Confirming..." : "CONFIRM PAYMENT COLLECTED"}
+          <Button size="block" onClick={() => onConfirm(method)} disabled={loading || !total}>
+            {!total ? "DO NOT COLLECT" : loading ? "Confirming..." : "CONFIRM PAYMENT COLLECTED"}
           </Button>
         </SheetFooter>
       </SheetContent>

@@ -2,6 +2,7 @@
 // Encapsulates all order lifecycle actions for the active trip panel.
 // Returns action functions and state for UI components.
 
+import { collectionDue } from "@/lib/collection";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocationContext } from "@/contexts/LocationContext";
@@ -229,6 +230,7 @@ export function useOrderActions(order: ActiveOrder): UseOrderActionsResult {
         riderId: user.uid,
         deliveryFee: order.deliveryFee,
         paymentMethod: method,
+        expectedDue: collectionDue(order),
         verifiedBy,
       });
       toast.success("Delivery completed!");

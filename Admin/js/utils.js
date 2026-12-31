@@ -192,7 +192,7 @@ export const standardizeOrderData = (o) => {
         paymentStatus: o.paymentStatus, paidAt: o.paidAt,
         paymentEntries: o.paymentEntries, loyaltyTender: o.loyaltyTender,
         totalDue: o.totalDue, tableNo: o.tableNo, receiptCopy: o.receiptCopy,
-        settlementReview: o.settlementReview, testPrint: o.testPrint,
+        settlementReview: o.settlementReview || (o.paymentCollected && o.paymentStatus !== "Paid"), testPrint: o.testPrint,
         type: o.type === "Walk-in" ? "Dine-in" : (o.type || "Online Booked"),
         status: o.status || "Placed",
         outlet: o.outlet || (window.currentOutlet ? (window.currentOutlet.charAt(0).toUpperCase() + window.currentOutlet.slice(1)) : "Pizza")

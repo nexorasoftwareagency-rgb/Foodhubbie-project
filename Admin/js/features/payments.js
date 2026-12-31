@@ -61,7 +61,7 @@ function _renderPayTable() {
                 <div class="mob-td-sub">${escapeHtml(o.phone || '')}</div>
             </td>
             <td>${_badgePayment(o.paymentMethod)}</td>
-            <td>${_badgeStatus(o.status==='Cancelled' ? 'Cancelled' : o.paymentStatus || 'Pending')}</td>
+            <td>${_badgeStatus(o.status==='Cancelled' ? 'Cancelled' : o.paymentCollected && o.paymentStatus !== 'Paid' ? 'Check collection' : o.paymentStatus || 'Pending')}</td>
             <td><span class="mob-outlet-chip">${escapeHtml((o.outlet || 'pizza').toUpperCase())}</span></td>
             <td class="mob-th-right"><span class="mob-td-total">\u20B9${Number(o.total || 0).toLocaleString('en-IN')}</span></td>
         </tr>`;

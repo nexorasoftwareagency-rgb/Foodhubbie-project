@@ -140,6 +140,10 @@ export type RiderOrder = {
   deliveryFee: number;
   total: number;
   discountAmount?: number;
+  totalDue?: number;
+  loyaltyTender?: {amountPaise?:number; amount?:number};
+  paymentEntries?: Record<string,{amount:number}> | {amount:number}[];
+  paidAt?: number | string;
   paymentStatus?: string;
   paymentMethod?: "CASH" | "UPI" | "CARD";
   paymentCollected?: boolean;

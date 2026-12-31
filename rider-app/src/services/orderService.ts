@@ -26,6 +26,7 @@ import { applyDeliveryStat } from "@/lib/deliveryStats";
 import { logRiderError } from "@/services/auditService";
 import { getDistanceKm, isGhostOrder, formatOrderId } from "@/lib/utils";
 import { whatsappService } from "@/services/whatsappService";
+import { collectionDue } from "@/lib/collection";
 import type { AvailableOrder, OtpAttemptRecord, OutletSettings, RiderOrder } from "@/types";
 
 export class ProximityError extends Error {
@@ -554,11 +555,15 @@ export async function completeDelivery(params: {
   orderId: string;
   riderId: string;
   deliveryFee: number;
+  expectedDue: number | null;
   paymentMethod: "CASH" | "UPI" | "CARD";
   verifiedBy: "OTP" | "ADMIN_FALLBACK";
 }): Promise<void> {
   const { outlet, orderId, riderId, deliveryFee, paymentMethod, verifiedBy } = params;
 
+  const latest = (await get(ref(db, dbPaths.singleOrder(outlet, orderId)))).val() as RiderOrder | null;
+  if (!latest || params.expectedDue == null || collectionDue(latest) !== params.expectedDue ||
+      /cancel|refund|void|walkout/i.test(latest.status)) throw new Error("Recheck settlement before delivery");
   // Per-order idempotency flag inside the stats node: a retry after a partial
   // failure (stats committed, order update didn't) can never double-count.
   // Flags carry timestamps and are pruned after FLAG_TTL_MS so the node stays bounded.
@@ -574,8 +579,10 @@ export async function completeDelivery(params: {
     status: "Delivered",
     deliveredAt: serverTimestamp(),
     verifiedBy,
-    paymentCollected: true,
-    paymentMethod: paymentMethod.toUpperCase(),
+    ...(latest.paymentStatus === "Paid" ? {} : {
+      paymentCollected: true, paymentStatus: "Paid", paidAt: serverTimestamp(),
+      paymentMethod: params.expectedDue ? paymentMethod.toUpperCase() : latest.loyaltyTender ? "Loyalty" : "Covered",
+    }),
   });
 
   // The pilot attests COD/collection only for the assigned authenticated rider.
