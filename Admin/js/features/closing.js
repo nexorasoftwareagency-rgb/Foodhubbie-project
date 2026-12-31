@@ -36,7 +36,7 @@ function receiptRow(id,at,source,bill,event) {
     else if(deposit){row.kind='balance';row[channel(entries[1].method)]=moved;}
     else if(entries.length) for(const e of entries) row[channel(e.method)]+=sign*paise(e.amount);
     else row[channel(bill.paymentMethod)]=sign*due;
-    row.reward=sign*reward;
+    row.reward=event?.kind==='partial'?0:sign*reward;
     row.net=sign*moved;
     if(event?.kind==='partial'){
         row.warning='Partial refund · review tax and loyalty separately';
@@ -58,7 +58,14 @@ export function reconcile(receipts,orders,events,originals={},deposits={},partia
         rows.push(receiptRow(id,r.issuedAt,r.bill?.tableNo?'Table':'Counter / Admin',r.bill));
     }
     for(const [key,o] of Object.entries(orders)) {
-        if(o.receiptId || covered.has(key)) continue;
+        if(o.receiptId) {
+            const linked=receipts[o.receiptId]||originals[o.receiptId];
+            if(!linked || (linked.anchor!==key && !Object.values(linked.keys||{}).includes(key))) {
+                rows.push({...logRow(key,o.paidAt,'Archive','review'),warning:'Excluded · missing or mismatched receipt '+o.receiptId});
+            }
+            continue;
+        }
+        if(covered.has(key)) continue;
         const rider=o.paymentCollected && (o.riderId || o.assignedRider);
         if(/cancel|refund|void|walkout/i.test(o.status) || (o.sessionId && (o.tableId || o.source==='QR'))) {
             rows.push({...logRow(key,o.paidAt,'Legacy','review'),warning:'Excluded · check original bill'});
@@ -95,14 +102,18 @@ export async function loadClosing(from,to) {
     check();
     const path=key=>ref(db,key+'/'+BUSINESS_ID()+'/'+Outlet.current);
     const range=async (root,key)=> (await get(query(root,orderByChild(key),startAt(first),endBefore(end)))).val()||{};
-    const [receipts,orders,events,deposits,partials,isoOrders]=await Promise.all([
+    const [deposits,partials,receipts,orders,events,isoOrders]=await Promise.all([
         range(path('orderDeposits'),'at'),range(path('partialRefunds'),'at'),
         range(path('receiptArchive'),'issuedAt'),range(Outlet.ref('orders'),'paidAt'),range(path('receiptAdjustments'),'at'),
         get(query(Outlet.ref('orders'),orderByChild('paidAt'),startAt(new Date(first).toISOString()),endBefore(new Date(end).toISOString()))).then(s=>s.val()||{})
     ]);
     check();
-    const originals={};
-    const missing=[...new Set([...Object.keys(events),...Object.keys(partials)])].filter(id=>!receipts[id]);
+    const originals=Object.create(null);
+    // paidAt can precede the archive timestamp across midnight. Check the link
+    // but count the payment only on the archive's issue date.
+    const links=[...Object.values(orders),...Object.values(isoOrders)].map(o=>o.receiptId)
+        .filter(id=>typeof id==='string' && /^RCP-[A-Za-z0-9_-]{20}$/.test(id));
+    const missing=[...new Set([...Object.keys(events),...Object.keys(partials),...links])].filter(id=>!receipts[id]);
     for(let i=0;i<missing.length;i+=12){
         check();
         await Promise.all(missing.slice(i,i+12).map(async id=>{
@@ -194,7 +205,8 @@ function closingSave(host,fields,result,date,add){
             if(item.note)add(d,'p',item.note);
         }
         if(version && (items[0].net!==result.totals.net || items[0].entries!==result.rows.length ||
-            items[0].tax!==result.totals.tax || JSON.stringify(Object.values(items[0].counts||{}).map(c=>[c.label,c.expected]))!==JSON.stringify(lines)))
+            items[0].tax!==result.totals.tax || items[0].reward!==result.totals.reward ||
+            items[0].card!==result.totals.Card || items[0].other!==result.totals.Other || items[0].issues!==result.issues || JSON.stringify(Object.values(items[0].counts||{}).map(c=>[c.label,c.expected]))!==JSON.stringify(lines)))
             add(history,'p','Payments have changed since the last closing. Review the new totals.','color:#97470a');
         save.textContent=version?'Save revised closing':'Save closing';
         ready=true;review();

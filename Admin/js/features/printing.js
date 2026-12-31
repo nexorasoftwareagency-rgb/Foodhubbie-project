@@ -170,7 +170,7 @@ export function showArchivedReceipt(id,record,copy,direct=false) {
     const html=window.ReceiptTemplates.generateThermalReceipt(order,{...record.store,paymentQR:''},copy);
     if(copy && !direct) showReceiptPreview(html,id);
     else {
-        printWithIframe(html);
+        printWithIframe(html,id);
         void logAudit('Receipts','Print requested '+id);
     }
 }
@@ -271,7 +271,36 @@ export async function printOrderReceipt(rawOrder, isReprint = false) {
 }
 
 /** Fast desktop-friendly print using hidden iframe (avoids popup lag) */
-function printWithIframe(html) {
+let printGeneration=0;
+document.addEventListener('switchOutlet',()=>{
+    printGeneration++;
+    document.getElementById('fhPrintWarning')?.remove();
+});
+function printWithIframe(html,id=null) {
+    const generation=printGeneration;
+    function warn(message) {
+        document.getElementById('fhPrintWarning')?.remove();
+        const warning=document.createElement('div');
+        warning.id='fhPrintWarning';
+        warning.setAttribute('role','alert');
+        warning.textContent=message+(id?' Open the saved copy. Do not take payment again. ':' Check the order before printing again. ');
+        if(id){
+            const retry=document.createElement('button');
+            retry.type='button';
+            retry.textContent='View copy';
+            retry.onclick=()=>{
+                warning.remove();
+                if(generation===printGeneration) showReceiptPreview(html,id);
+            };
+            warning.append(retry);
+        }
+        const close=document.createElement('button');
+        close.type='button';
+        close.textContent='Dismiss';
+        close.onclick=()=>warning.remove();
+        warning.append(close);
+        document.body.append(warning);
+    }
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.width = (html.match(/id="receipt-paper">[\s\S]*?max-width:(58|80)mm/)?.[1] || 80)+'mm';
@@ -286,9 +315,10 @@ function printWithIframe(html) {
 
     const images = Array.from(doc.images);
     Promise.race([Promise.allSettled(images.map(img=>img.decode())), new Promise(resolve=>setTimeout(resolve,3500))]).then(() => {
+        if(generation!==printGeneration){iframe.remove();return;}
         if (images.some(img=>!img.naturalWidth)) {
             iframe.remove();
-            showToast('QR image unavailable. Check the connection and retry from the order.', 'warning');
+            warn('QR image unavailable. Check the connection.');
             return;
         }
         try {
@@ -297,18 +327,7 @@ function printWithIframe(html) {
             document.getElementById('fhPrintWarning')?.remove();
         } catch (e) {
             console.error("Iframe print error:", e);
-            let warning=document.getElementById('fhPrintWarning');
-            if(!warning){
-                warning=document.createElement('div');
-                warning.id='fhPrintWarning';
-                warning.setAttribute('role','alert');
-                warning.textContent='Print dialog failed. Check printer settings, then retry printing from the order. ';
-                const close=document.createElement('button');
-                close.type='button'; close.textContent='Got it';
-                close.onclick=()=>warning.remove();
-                warning.append(close);
-                document.body.append(warning);
-            }
+            warn('Print dialog failed.');
         }
         setTimeout(() => document.body.removeChild(iframe), 1000);
     });
@@ -364,10 +383,10 @@ export function closeReceiptPreview() {
 
 export function printReceiptFromPreview() {
     if (_previewReceiptId) void logAudit('Receipts','Print requested '+_previewReceiptId);
-    const html = _previewHtml;
+    const html = _previewHtml, id = _previewReceiptId;
     closeReceiptPreview();
     if (html) {
-        printWithIframe(html);
+        printWithIframe(html,id);
     }
 }
 

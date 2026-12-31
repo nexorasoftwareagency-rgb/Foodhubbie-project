@@ -7,6 +7,67 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const page=await browser.newPage({viewport:{width:320,height:568}});
+    const printing=readFileSync('Admin/js/features/printing.js','utf8');
+    const code=printing.slice(printing.indexOf('let printGeneration='),printing.indexOf('export function showReceiptPreview'));
+    await page.setContent('<main></main>');
+    await page.addScriptTag({content:code+`
+      function showReceiptPreview(html,id){document.querySelector('main').textContent=id;}
+      printWithIframe('<body>Saved</body>','saved-copy');
+      document.querySelector('iframe').contentWindow.print=()=>{throw Error('blocked');};
+    `});
+    await page.getByRole('button',{name:'View copy'}).click({timeout:4000});
+    assert.equal(await page.locator('main').innerText(),'saved-copy');
+    assert.equal(await page.getByRole('alert').count(),0);
+    await page.close();
+  }
+  {
+    const read=name=>readFileSync('Admin/js/features/'+name+'.js','utf8');
+    const source=read('closing').replace(/^import .*$/gm,'').replaceAll('export ','');
+    const at=Date.parse('2027-01-01T12:00:00+05:30');
+    const id='RCP-'+'a'.repeat(20);
+    const data={
+      'receiptArchive/b/o':{a:{anchor:'x',issuedAt:at,bill:{paymentStatus:'Paid',paymentMethod:'Cash',total:100,tax:5}}},
+      'orderDeposits/b/o':{d:{method:'Cash',amount:2000,at}},
+      'partialRefunds/b/o':{a:{kind:'partial',method:'Cash',amount:1000,at}},
+      'receiptAdjustments/b/o':{old:{kind:'refund',method:'UPI',amount:500,at}},
+      'receiptArchive/b/o/old':{bill:{paymentStatus:'Paid',total:5,paymentMethod:'UPI'}},
+      ['receiptArchive/b/o/'+id]:{anchor:'late'},
+      orders:{late:{receiptId:id,paidAt:at},x:{receiptId:'a',paidAt:at},r:{paymentStatus:'Paid',total:30,paymentCollected:true,riderId:'r',paymentMethod:'Cash',paidAt:at}},
+      iso:{legacy:{paidAt:new Date(at).toISOString(),paymentStatus:'Paid',paymentMethod:'Card',total:7}}
+    };
+    const api=Function('get',`
+      const db={},auth={currentUser:{uid:'user'}},state={adminData:{isSuper:true}},BUSINESS_ID=()=>'b',Outlet={current:'o',ref:x=>x};
+      const isConnected=()=>true,ref=(_,path)=>path,startAt=x=>x,endBefore=x=>x,orderByChild=x=>x;
+      const query=(root,key,start)=>typeof start==='string'?'iso':root;
+      ${source}
+      return {loadClosing,reconcile};
+    `)(async key=>({val:()=>data[key]}));
+    const result=await api.loadClosing('2027-01-01','2027-01-01');
+    assert.equal(result.rows.length,6);
+    assert.equal(result.totals.net,14200);
+    assert.equal(result.riderCash,3000);
+    assert.equal(result.totals.Card,700);
+    assert.equal(result.issues,1);
+    delete data['receiptArchive/b/o/'+id];
+    assert.equal((await api.loadClosing('2027-01-01','2027-01-01')).issues,2);
+    const rec={bill:{paymentStatus:'Paid',total:30,loyaltyTender:{amountPaise:500},paymentMethod:'Cash'}};
+    assert.equal(api.reconcile({a:rec},{},{},{},{},data['partialRefunds/b/o']).totals.reward,500);
+    const t=read('tables');
+    const signature=Function('_orders','session',`
+      const groupId=null,tableId='t',_billReward=null,_sessionForTable=()=>session,_collectPaymentEntries=()=>[];
+      ${t.slice(t.indexOf('    const signature = () => {',t.indexOf('async function settleTable')),t.indexOf('    const before = signature();',t.indexOf('async function settleTable')))}
+      return signature();
+    `);
+    const bill={orders:['x'],sessionId:'s',status:'billing'};
+    const order={sessionId:'s',total:100,paymentStatus:'Pending'};
+    assert.ok(signature({x:order},bill));
+    assert.equal(signature({},bill),null);
+    for(const diff of [{receiptId:'old'},{sessionId:'other'},{paidAt:at},{paymentStatus:'Partial'},{paymentStatus:'Paid'}])
+      assert.equal(signature({x:{...order,...diff}},bill),null);
+    assert.ok(signature({x:{...order,adjustedReceiptId:'voided',paymentStatus:'Unpaid'}},bill));
+  }
+  {
     const page=await browser.newPage({viewport:{width:320,height:650}});
     const templates=readFileSync('Admin/receipt-templates.js','utf8');
     const printing=readFileSync('Admin/js/features/printing.js','utf8');
@@ -341,6 +402,12 @@ assert.throws(()=>template.tableOrder([null],{},{}));
     assert.equal(writes[1]['tenant/orders/one/receiptId'],writes[1]['tenant/orders/two/receiptId']);
     await assert.rejects(()=>api.saveSettlement(raw,['one'],{},false,()=>false));
     assert.equal(writes.length,2);
+    const pending=api.saveSettlement(raw,['two','one'],{});
+    await assert.rejects(()=>api.saveSettlement(raw,['one'],{}),/in progress/);
+    await pending;
+    assert.equal(writes.length,3);
+    assert.equal(writes[2]['receiptArchive/b1/pizza/'+result.id].anchor,'one');
+    await assert.rejects(()=>api.saveSettlement(raw,['one','one'],{}),/order list/);
   }
   const html=read('Admin/index.html');
   const banner=html.split('// A network interface')[1].split('</script>')[0];

@@ -50,7 +50,22 @@ function snapshot(raw, paidAt) {
     return JSON.parse(JSON.stringify(bill));
 }
 
+const inFlight=new Set();
 export async function saveSettlement(raw, keys, changes, create=false, guard=null) {
+    if (!Array.isArray(keys) || !keys.length || new Set(keys).size!==keys.length ||
+        keys.some(key=>typeof key!=='string' || !key || /[.#$\[\]\/]/.test(key)) || (create && keys.length!==1))
+        throw Error('Check the order list before settling.');
+    const locks=keys.map(key=>scope()+'/'+key);
+    if(locks.some(key=>inFlight.has(key))) throw Error('Payment in progress. Check Payments before retrying.');
+    locks.forEach(key=>inFlight.add(key));
+    try {
+        return await commitSettlement(raw,keys,changes,create,guard);
+    } finally {
+        locks.forEach(key=>inFlight.delete(key));
+    }
+}
+
+async function commitSettlement(raw, keys, changes, create, guard) {
     const expected=scope(), actor=auth.currentUser?.uid;
     active(expected);
     const id='RCP-'+push(ref(db,path())).key;
@@ -66,7 +81,9 @@ export async function saveSettlement(raw, keys, changes, create=false, guard=nul
         active(expected);
         if (guard && !guard()) throw Error('Bill changed. Review before collecting.');
     }
-    const record={actor,issuedAt,bill,store,anchor:keys[0],keys,version:1};
+    // The archive rule checks the anchor's previous payment state. Devices
+    // displaying the same group in different orders must agree on that key.
+    const record={actor,issuedAt,bill,store,anchor:[...keys].sort()[0],keys,version:1};
     const patch={};
     for (const [field,value] of Object.entries(changes)) patch[tenantPath(Outlet.current,field)]=value;
     for (const key of keys) {

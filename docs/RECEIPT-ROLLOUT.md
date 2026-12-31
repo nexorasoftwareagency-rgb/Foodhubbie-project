@@ -58,6 +58,13 @@ Release 7 — Thermal layout and PDF
 - PDF uses a styled receipt in a separate frame, rendered as images. Browser tests cover long orders, QR states, page sizing and pagination with a simulated canvas and PDF writer plus Chromium print output.
 - Still to verify on hardware — QR readability, paper cuts, offline recovery and printer margins. Check downloaded PDFs on a phone and desktop.
 
+Release 8 — Daily closing and settlement recovery
+
+- Repaired the daily loader for deposits, partial refunds, receipts, paid orders and adjustments. Reopen previous closing dates in Payments. Compare each version against the refreshed counts and save a revised closing with a note if necessary. No automatic changes to historical counts.
+- An order linked across midnight is counted on the archive issue date. Missing or mismatched receipt links require review. Partial refunds no longer reverse a full loyalty amount in the report.
+- Overlapping writes on one dashboard are blocked. Identical groups use the same anchor for the existing database check. Table checkout rechecks session membership and payment state. Print errors offer the saved copy without recording payment again.
+- Test separate tills with different overlapping order sets, interrupted connections and physical printer failures before hardware sign-off.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

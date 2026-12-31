@@ -1914,9 +1914,22 @@ async function settleTable() {
     const signature = () => {
         const session = _sessionForTable(tableId);
         const live = groupId ? session?.orderGroups?.[groupId] : session;
-        return JSON.stringify([_collectPaymentEntries(),live?.orders,live?.paidAt,_billReward]);
+        if (!live || live.paidAt || /^(paid|closed|cancelled|voided|refunded)$/i.test(live.status) ||
+            !Array.isArray(live.orders) || !live.orders.length || new Set(live.orders).size!==live.orders.length)
+            return null;
+        const rows=[];
+        for(const key of live.orders) {
+            const o=_orders[key];
+            if(!o || (o.sessionId && o.sessionId!==session.sessionId)) return null;
+            if(o.status!=='Cancelled' && (o.receiptId || o.paidAt || o.paymentCollected ||
+                !/^(unpaid|pending)$/i.test(o.paymentStatus || 'Unpaid') || o.depositPaise ||
+                o.total==null || !Number.isFinite(Number(o.total)))) return null;
+            rows.push([key,o.status,o.paymentStatus,o.adjustedReceiptId,o.total,o.discount,o.tax,o.items || o.cart]);
+        }
+        return JSON.stringify([_collectPaymentEntries(),live.status,live.loyaltyPending,rows,_billReward]);
     };
     const before = signature();
+    if (!before || JSON.stringify(bill.orders)!==JSON.stringify((groupId?_sessionForTable(tableId)?.orderGroups?.[groupId]:_sessionForTable(tableId))?.orders)) return showToast('Check Payments before collecting. This bill has missing, changed or settled orders.', 'warning');
     const current = () => unchanged() && before === signature();
     const cashier = await import('./cashier.js');
     if (!current()) return showToast('Review the updated bill.', 'warning');
@@ -2074,7 +2087,7 @@ async function settleTable() {
             showToast('Payment saved. Follow-up needs review. Do not collect again.', 'warning');
             return;
         }
-        showToast('Payment failed: ' + (e?.message || e), 'error');
+        showToast('Check Payments before retrying. ' + (e?.message || e), 'error');
     }
 }
 
