@@ -59,7 +59,53 @@ let _activeMode = 'now';
 let _activeCampaignPanel = 'active';
 let _killSwitchLocal = false;
 let _promoEnabledLocal = true;
-let _botOnline = true;
+let _botOnline = false;
+let dashboardStops = [];
+function stopDashboardStatus() {
+    dashboardStops.splice(0).forEach(stop => stop());
+}
+export function watchDashboardStatus(allowed) {
+    stopDashboardStatus();
+    const toggle = document.getElementById('promoKillWidgetToggle');
+    const status = document.getElementById('promoKillWidgetStatus');
+    if (!toggle || !status || state.currentActiveTab !== 'dashboard') return;
+    toggle.disabled = true;
+    if(toggle.nextElementSibling)toggle.nextElementSibling.style.background='#94a3b8';
+    toggle.parentElement.hidden = !allowed;
+    status.textContent = allowed ? 'Checking sending settings…' : 'WhatsApp connection';
+    if (!allowed || !state.currentOutlet) return;
+    const outlet = state.currentOutlet;
+    let enabled, killed;
+    function refresh(){
+        if (outlet !== state.currentOutlet || state.currentActiveTab !== 'dashboard') return;
+        const known = enabled != null && killed != null;
+        toggle.disabled = !known || !isConnected();
+        toggle.checked = !!enabled;
+        if (!known) {
+            status.textContent = 'Sending settings unavailable. Check your connection or access.';
+            return;
+        }
+        _promoEnabledLocal = enabled;
+        _killSwitchLocal = killed;
+        _renderPromoStatus();
+    }
+    toggle.onchange = async () => {
+        const value = toggle.checked;
+        toggle.disabled = true;
+        try { await _togglePromoEnabled(value); }
+        catch { showToast('Could not change promotional sending. Check your access.', 'error'); }
+        finally { refresh(); }
+    };
+    for (const name of ['enabled','killSwitch']) {
+        const apply = value => {
+            if(name==='enabled') enabled=value; else killed=value;
+            refresh();
+        };
+        dashboardStops.push(onValue(_promoRef(name), snap=>apply(name==='enabled' ? snap.val()!==false : snap.val()===true),()=>apply(null)));
+    }
+    window.addEventListener('botStatusChange',refresh);
+    dashboardStops.push(onConnectionChange(refresh),()=>window.removeEventListener('botStatusChange',refresh),()=>{toggle.onchange=null;});
+}
 let _allCampaignsSnap = {};
 let _lastRecipientsCount = 0;
 let _connUnsub = null;
@@ -257,6 +303,7 @@ function _setOfflineBanner(offline) {
     const banner = document.getElementById('promotionsOfflineBanner');
     if (!banner) return;
     banner.classList.toggle('hidden', !offline);
+    _renderPromoStatus();
     _refreshLaunchButton();
 }
 
@@ -299,18 +346,21 @@ function _setPromoEnabledUi(enabled) {
 function _renderPromoStatus() {
     const enabled = !!_promoEnabledLocal;
     const killed = !!_killSwitchLocal;
+    const ready = isConnected() && window._botOnline === true;
     const text = !enabled
         ? 'Sending is OFF — all outgoing promo messages are blocked.'
         : killed
             ? 'Sending is PAUSED — emergency stop is engaged.'
-            : 'Sending is ON — all campaigns running normally.';
+            : !isConnected() ? 'Sync unavailable. Sending status is unconfirmed.'
+        : !ready ? 'Promotions enabled · Waiting for the WhatsApp bot.'
+        : 'Promotions enabled · Check campaigns for delivery status.';
     ['promoKillWidget', 'promoPageKillWidget'].forEach(id => {
         const status = document.getElementById(id + 'Status');
         const slider = document.getElementById(id + 'Toggle')?.nextElementSibling;
-        if (slider) slider.style.background = !enabled ? '#94a3b8' : killed ? '#f59e0b' : '#22c55e';
+        if (slider) slider.style.background = !enabled ? '#94a3b8' : killed || !ready ? '#f59e0b' : '#22c55e';
         if (!status) return;
         status.textContent = text;
-        status.classList.toggle('text-danger', !enabled || killed);
+        status.classList.toggle('text-danger', !enabled || killed || !ready);
     });
 }
 
@@ -360,6 +410,7 @@ function _attachCampaignListener() {
 }
 
 export function cleanupPromotions() {
+    stopDashboardStatus();
     logger.info('PROMO', 'Cleaning up Promotions listeners…');
     if (_campaignListener) { _campaignListener(); _campaignListener = null; }
     if (_killSwitchListener) { _killSwitchListener(); _killSwitchListener = null; }
@@ -835,7 +886,7 @@ function _switchCampaignPanel(panel) {
 export function loadPromotions() {
     logger.info('PROMO', 'Loading promotions tab…');
     if (_connUnsub) { _connUnsub(); _connUnsub = null; }
-    _setOfflineBanner(false);
+    _setOfflineBanner(window._botOnline !== true);
     _refreshLaunchButton();
 
     document.querySelectorAll('.promo-mode-pill').forEach(tab => {
@@ -958,20 +1009,7 @@ export function loadPromotions() {
         });
     }
 
-    // Dashboard kill-switch widget
-    const widgetToggle = document.getElementById('promoKillWidgetToggle');
-    if (widgetToggle) {
-        widgetToggle.addEventListener('change', (e) => _togglePromoEnabled(e.target.checked));
-    }
-    document.getElementById('promoKillWidget')?.addEventListener('click', (e) => {
-        if (e.target.closest('label, input, button')) return;
-        const t = document.getElementById('promoKillWidgetToggle');
-        if (t) {
-            t.checked = !t.checked;
-            _togglePromoEnabled(t.checked);
-        }
-    });
-
+    stopDashboardStatus();
     // Promotions page kill-switch widget
     const pageWidgetToggle = document.getElementById('promoPageKillWidgetToggle');
     if (pageWidgetToggle) {

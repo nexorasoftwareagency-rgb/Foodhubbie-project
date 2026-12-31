@@ -129,7 +129,7 @@ function build(label) {
             <div>
                 <div class="fh-eyebrow">Update available</div>
                 <h2 id="fh-update-title">A new version of ${label} is ready.</h2>
-                <p id="fh-update-body">Reload to get the latest fixes and features.</p>
+                <p id="fh-update-body">Save your work first. Updating reloads this page.</p>
             </div>
         </div>
         <div class="fh-actions">
@@ -167,14 +167,30 @@ async function applyUpdate(id) {
     location.reload();
 }
 
+function remind(id){
+    if(document.getElementById('fh-update-ready'))return;
+    const ready=document.createElement('button');
+    ready.id='fh-update-ready';
+    ready.type='button';
+    ready.textContent='Update available';
+    ready.style.cssText='position:fixed;right:10px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:9980;background:#163956;color:white;font:600 12px system-ui;border:1px solid white;padding:9px 12px;border-radius:20px;box-shadow:0 2px 10px #0002';
+    ready.onclick=()=>{
+        ready.remove();
+        show({id,label:siteLabel(location.hostname)});
+    };
+    document.body.append(ready);
+}
+
 function dismiss() {
     write(KEY_LATER, state.later);
+    remind(state.later);
     if (state.el) { state.el.remove(); state.el = null; }
     state.showing = false;
 }
 
 function show(version) {
     if (state.showing || document.getElementById('fh-update')) return;
+    document.getElementById('fh-update-ready')?.remove();
     state.showing = true;
     state.later = version.id;
 
@@ -210,7 +226,8 @@ async function check() {
         write(KEY_ACK, state.ack);
         return;
     }
-    if (version.id === state.ack || version.id === state.later) return;
+    if (version.id === state.ack) return;
+    if (version.id === state.later) { remind(version.id); return; }
     show(version);
 }
 

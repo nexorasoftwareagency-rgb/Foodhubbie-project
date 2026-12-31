@@ -154,34 +154,47 @@
 
 
 
-        // L5: Connection banner
-
-        window.updateConnectionIndicator = function(connected) {
-
-            const banner = document.getElementById('connectionBanner');
-
-            if (!banner) return;
-
-            if (connected) {
-
-                banner.classList.add('hidden');
-
-            } else {
-
-                banner.classList.remove('hidden');
-
-            }
-
-        };
-
-    </script>
+        // A network interface can be online while Firebase is still reconnecting.
+(function () {
+    let linked=false, hadConnection=false, timer;
+    function paint(){
+        const banner=document.getElementById('connectionBanner');
+        if(!banner)return;
+        clearTimeout(timer);
+        const lost=navigator.onLine===false || !linked;
+        function display(issue,message){
+            banner.dataset.issue=String(issue);
+            banner.querySelector('span').textContent=message;
+            banner.classList.toggle('hidden',!message);
+            window.dispatchEvent(new Event('fh-sync'));
+        }
+        if(lost){
+            const warn=()=>display(true,navigator.onLine===false ?
+                'Offline · Check your internet. Orders and changes may be out of date.' :
+                'Reconnecting to FoodHubbie · Check order status before retrying a sale.');
+            if(hadConnection || navigator.onLine===false)warn();
+            else timer=setTimeout(warn,3500);
+            return;
+        }
+        hadConnection=true;
+        if(banner.dataset.issue==='true' || !banner.classList.contains('hidden')){
+            display(false,'Connection restored');
+            timer=setTimeout(()=>display(false,''),4000);
+        }
+    }
+    window.updateConnectionIndicator=connected=>{linked=connected;paint();};
+    window.addEventListener('offline',paint);
+    window.addEventListener('online',paint);
+    document.addEventListener('DOMContentLoaded',paint);
+})();
+</script>
 
 
     <link rel="stylesheet" href="style.css?v=5.4.20" fetchpriority="high">
 
     <link rel="stylesheet" href="mobile-overrides.css?v=5.4.30" fetchpriority="high">
     <link rel="stylesheet" href="staff-workspace.css?v=1">
-    <link rel="stylesheet" href="guided-setup.css?v=2">
+    <link rel="stylesheet" href="guided-setup.css?v=3">
     <link rel="stylesheet" href="kitchen-queue.css?v=1">
     <link rel="stylesheet" href="pos-checkout-mobile.css?v=1">
 
@@ -991,9 +1004,9 @@
 
                             <div style="font-weight:600;" data-i18n="promo.widget.title">Promotional messages</div>
 
-                            <div id="promoKillWidgetStatus" class="text-muted-small" data-i18n="promo.widget.on">Sending is ON — all campaigns running normally.</div>
+                            <div id="promoKillWidgetStatus" class="text-muted-small" role="status">Checking sending settings…</div>
 
-                            <div id="promoKillWidgetBotStatus" class="text-muted-small"></div>
+                            <div id="promoKillWidgetBotStatus" role="status" class="text-muted-small"></div>
 
                         </div>
 
@@ -1001,7 +1014,7 @@
 
                     <label class="promo-switch" style="position:relative; display:inline-block; width:52px; height:28px;">
 
-                        <input type="checkbox" id="promoKillWidgetToggle" aria-label="Toggle auto-kill promotion" style="opacity:0; width:0; height:0;">
+                        <input type="checkbox" id="promoKillWidgetToggle" disabled aria-label="Enable promotional messages" style="opacity:0; width:0; height:0;">
 
                         <span class="promo-slider" style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background:#22c55e; transition:0.2s; border-radius:28px;"></span>
 
@@ -2105,7 +2118,8 @@
 
                         <h3><i data-lucide="settings" class="icon-16"></i> Delivery & Store Settings</h3>
 
-                        <button id="btnSaveSettings" class="btn-primary"><i data-lucide="save" class="icon-16"></i> Save Settings</button>
+                        <span id="fhDirty" role="status" hidden>Unsaved changes</span>
+<button id="btnSaveSettings" class="btn-primary"><i data-lucide="save" class="icon-16"></i> Save Settings</button>
 
                     </div>
 
@@ -4300,6 +4314,7 @@
 
 
             <div id="tab-inventory" class="tab-content hidden">
+    <div id="stockWarning" role="status" hidden></div>
 
                 <div class="panel">
 
@@ -9100,7 +9115,7 @@
 <!-- Customer App QR print card: filled by customer-app.js, shown only while printing -->
 <div id="qrPrintCard" aria-hidden="true"></div>
 
-    <script type="module" src="js/guided-setup.js?v=2"></script>
+    <script type="module" src="js/guided-setup.js?v=3"></script>
 </body>
 
 

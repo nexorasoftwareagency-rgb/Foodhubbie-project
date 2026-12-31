@@ -65,7 +65,26 @@
 #priorityOrderList .priority-card-v4:first-child{border:2px solid #ce510f;background:#fff8f2}
 .fh-next-order{display:block;color:#9e3906;font-size:13px;margin-bottom:8px}
 .fh-setup-all summary{cursor:pointer;padding:12px 0;font-weight:600}
-#smWorkspace:has(.sm-subtab.active:not([data-sm-page=staff])) #btnAddStaff{background:transparent;color:#164879;border:1px solid #bdcddd;box-shadow:none}
+#smWorkspace:has(.sm-subtab.active:not([data-sm-page=staff])) #btnAddStaff{background:#fff;color:#133b55;border:1px solid #bdcddd;box-shadow:none}
+#connectionBanner:not(.hidden),#fhPrintWarning,#stockWarning:not([hidden]),[data-plan-status]:not(:empty){
+ display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fff2cf;color:#713606;border:1px solid #e7c383;
+ font:600 13px/1.4 system-ui;border-radius:12px;white-space:normal;box-sizing:border-box}
+#connectionBanner:not(.hidden),#fhPrintWarning{position:fixed;top:calc(58px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(520px,calc(100vw - 20px));z-index:11000;pointer-events:none}
+#connectionBanner[data-issue=true]:not(.hidden){background:#fff0ed;color:#8c2118;border-color:#ebaba3}
+#connectionBanner[data-issue=false]:not(.hidden){background:#e3f6ec;color:#124d36;border-color:#88cbb0}
+#connectionBanner[data-issue=false] svg{display:none}
+#fhPrintWarning{pointer-events:auto;top:auto;bottom:100px}
+#fhDirty{font-weight:700;color:#914107;font-size:13px}
+#tab-settings>.panel>.panel-header:has(#fhDirty:not([hidden])){position:sticky;top:60px;z-index:30;background:white;padding:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:2px solid #efba6b}
+#stockWarning{margin-bottom:12px}
+#promoKillWidget .promo-switch{flex-shrink:0}
+#promoKillWidget .promo-switch[hidden]{display:none!important}
+@media(max-width:600px){
+ #mobileAppHeader .mobile-header-center{min-width:0}
+ #mobileAppHeader #mobileTabTitle{font-size:14px;line-height:1.12;white-space:normal}
+ #tab-settings>.panel>.panel-header:has(#fhDirty:not([hidden])) h3{display:none}
+ #fhCoach .fh-coach-actions{position:sticky;bottom:-12px;padding:6px 0 12px;background:white}
+}
 #fhCoach .fh-lesson:hover{background:#e6effb}
 #fhCoach .fh-lesson.fh-pick{background:#12497e;color:white;padding:14px 16px;border-radius:13px}
 #fhCoach .fh-pick:hover{background:#093960}

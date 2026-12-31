@@ -19,6 +19,14 @@
 <link rel="stylesheet" href="shared.css?v=5">
   <script src="shared/nav.js?v=5" defer></script>
 <style>
+    @media(max-width:620px){
+      body .bottom-nav{position:static!important;transform:none!important}
+      body .hero{padding:18px 0 14px}
+      body .hero a[href="/"]{margin-bottom:10px!important}
+      body .form-card{padding:16px}
+      body #signupForm .row{gap:12px;margin-bottom:14px}
+      body .form-fields>.hint:first-child{margin-bottom:14px!important}
+    }
     .join-step{font-size:17px;font-weight:750;margin:0 0 16px;color:var(--brand-dark)}
     .join-copy{cursor:pointer;background:none;border:0;text-decoration:underline;text-underline-offset:3px;color:var(--brand-dark);font-size:13px;padding:6px 0}
     .join-copy[hidden]{display:none}
@@ -106,14 +114,14 @@
   <div class="wrap">
     <a href="/" style="color:var(--muted);text-decoration:none;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px;margin-bottom:28px">← Back to Home</a>
     <h1>Set up your restaurant</h1>
-    <p class="sub">Create your dashboard and start your 5-day free setup trial. Choose your plan later.</p>
+    <p class="sub">Set up your dashboard in three steps.</p>
   </div>
 </section>
 
 <div class="wrap">
   <form class="form-card" id="signupForm" onsubmit="return handleSubmit(event)">
   <div class="form-fields">
-    <div class="hint" style="padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:20px"><strong>5-day free trial</strong> — explore and set up your restaurant before choosing a paid plan. No payment is required to register.</div>
+    <div class="hint" style="padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:20px"><strong>5-day free trial</strong> — No payment at signup. Choose your plan later.</div>
 
     <h2 class="join-step">1. Your restaurant</h2><div class="row">
       <div>

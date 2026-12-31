@@ -8,7 +8,7 @@ import { cleanupFeedbacks } from './features/feedback.js';
 import { cleanupLiveRiderTracker } from './features/tracker.js';
 import { cleanupRiderAnalytics } from './features/rider-analytics.js';
 import * as ui from './ui.js';
-import { updateNotificationUI } from './features/notifications.js';
+import { dismissOrderCard, updateNotificationUI } from './features/notifications.js';
 
 export function clearStateForOutletSwitch() {
     console.log("[State] Clearing state for outlet isolation...");
@@ -29,6 +29,7 @@ export function clearStateForOutletSwitch() {
     state.riderStatsData = {};
     state.notifications = [];
     state.unacknowledgedOrders.clear();
+    dismissOrderCard();
     syncAppBadge();
     state.orderStatusSeen.clear();
     updateNotificationUI();

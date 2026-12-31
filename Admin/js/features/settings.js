@@ -423,12 +423,18 @@ export async function loadStoreSettings() {
 
         if (window.updateOutletStatusIndicator) window.updateOutletStatusIndicator(s.shopStatus || 'AUTO');
         
-        state.settingsDirty = false;
+        markSettingsDirty(false);
         console.log("[Settings] All data populated.");
     } catch (e) {
         console.error("[Settings] Load Error:", e);
         showToast("Failed to load settings", "error");
     }
+}
+
+function markSettingsDirty(dirty) {
+    state.settingsDirty = dirty;
+    const label=document.getElementById('fhDirty');
+    if (label) label.hidden=!dirty;
 }
 
 export async function saveStoreSettings() {
@@ -595,7 +601,7 @@ export async function saveStoreSettings() {
         await update(ref(db), updates);
 
         showToast("Settings saved successfully!", "success");
-        state.settingsDirty = false;
+        markSettingsDirty(false);
         logAudit("Settings", "Updated Store Settings", "Global");
         document.getElementById('displayCoords').innerText = `${lat}, ${lng}`;
         if (window.updateOutletStatusIndicator) window.updateOutletStatusIndicator(storeData.shopStatus);
@@ -689,7 +695,7 @@ export async function addFeeSlab() {
     `;
     tbody.appendChild(tr);
     await refreshIcons(tr);
-    state.settingsDirty = true;
+    markSettingsDirty(true);
 }
 
 function getSlabsFromTable() {
@@ -806,7 +812,7 @@ document.addEventListener('change', (e) => {
         const previewId = id.replace('File', 'Preview');
         previewSettingsImage(id, previewId);
     } else return;
-    state.settingsDirty = true;
+    markSettingsDirty(true);
 });
 
 document.addEventListener('click', async (e) => {
@@ -823,7 +829,7 @@ document.addEventListener('click', async (e) => {
 
     if (e.target.getAttribute('data-action') === 'removeFeeSlab') {
         const row = e.target.closest('tr');
-        if (row) { row.remove(); state.settingsDirty = true; }
+        if (row) { row.remove(); markSettingsDirty(true); }
     }
 
     // Settings sub-tab switching
@@ -869,7 +875,7 @@ document.addEventListener('input', (e) => {
     if (settingsTab && settingsTab.contains(e.target)) {
         if (!state.settingsDirty) {
             console.log("[Settings] State is now DIRTY");
-            state.settingsDirty = true;
+            markSettingsDirty(true);
         }
     }
 });
@@ -955,7 +961,7 @@ async function _renderOffers(offers) {
             const all = _readOffersFromDOM();
             all.splice(Number(btn.dataset.offerIdx), 1);
             _renderOffers(all);
-            state.settingsDirty = true;
+            markSettingsDirty(true);
         });
     });
 }
@@ -964,7 +970,7 @@ document.getElementById('btnAddOffer')?.addEventListener('click', () => {
     const all = _readOffersFromDOM();
     all.push({ title: '', description: '', code: '' });
     _renderOffers(all);
-    state.settingsDirty = true;
+    markSettingsDirty(true);
     const list = document.getElementById('offersList');
     const lastTitle = list?.querySelector('.offer-title-input:last-of-type');
     if (lastTitle) lastTitle.focus();
@@ -999,7 +1005,7 @@ container.innerHTML = arr.map((r, i) => `
         </div>`).join('');
     await refreshIcons(container);
     container.querySelectorAll('.tax-rate-name, .tax-rate-pct').forEach(el => {
-        el.addEventListener('input', () => state.settingsDirty = true);
+        el.addEventListener('input', () => markSettingsDirty(true));
     });
     container.querySelectorAll('.tax-rate-remove').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1007,7 +1013,7 @@ container.innerHTML = arr.map((r, i) => `
             const rates = _readTaxRates();
             rates.splice(idx, 1);
             _renderTaxRates(rates);
-            state.settingsDirty = true;
+            markSettingsDirty(true);
         });
     });
 }
@@ -1025,7 +1031,7 @@ document.getElementById('btnAddTaxRate')?.addEventListener('click', () => {
     const rates = _readTaxRates();
     rates.push({ name: '', rate: 5 });
     _renderTaxRates(rates);
-    state.settingsDirty = true;
+    markSettingsDirty(true);
     const container = document.getElementById('dineinTaxRates');
     const lastInput = container?.querySelector('.tax-rate-name:last-of-type');
     if (lastInput) lastInput.focus();
@@ -1094,7 +1100,7 @@ document.addEventListener('click', async (e) => {
         }
         _renderBlockedNumbers();
         input.value = '';
-        state.settingsDirty = true;
+        markSettingsDirty(true);
     }
 
     const removeBtn = e.target.closest('[data-action="remove-blocked-number"]');
@@ -1110,7 +1116,7 @@ document.addEventListener('click', async (e) => {
             return;
         }
         _renderBlockedNumbers();
-        state.settingsDirty = true;
+        markSettingsDirty(true);
     }
 });
 

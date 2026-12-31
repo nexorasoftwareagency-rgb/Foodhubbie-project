@@ -56,11 +56,34 @@ export function renderPlanBilling(host, billing) {
     }));
     const payment = new URLSearchParams(location.search).get('planPayment');
     if (checkoutAvailable && payment && /^fh_[a-f0-9]{32}$/.test(payment)) {
-        status.textContent = 'Checking your payment…';
-        api('/confirm', { orderId: payment }).then(result => {
-            status.textContent = result.status === 'PAID' ? 'Payment confirmed. Your plan is active.' : 'Payment not confirmed yet. Check again in a moment.';
-            if (result.status === 'PAID') history.replaceState({}, '', location.pathname + location.hash);
-        }).catch(e => status.textContent = e.message);
+        host.firstElementChild.prepend(status);
+        async function verify(){
+            buttons.forEach(b=>b.disabled=true);
+            status.textContent='Verifying payment. Do not pay again.';
+            try {
+                const result=await api('/confirm',{orderId:payment});
+                if(!host.contains(status))return;
+                if(result.status==='PAID'){
+                    status.textContent='Payment confirmed. Refreshing plan…';
+                    history.replaceState({},'',location.pathname+location.hash);
+                    buttons.forEach(b=>{try{purchaseQuote(billing,b.dataset.planBuy);b.disabled=false;}catch{b.disabled=true;}});
+                    return;
+                }
+                if(['FAILED','EXPIRED','TERMINATED'].includes(result.status)){
+                    status.textContent='Payment '+result.status.toLowerCase()+'. Check your payment history before retrying.';
+                    history.replaceState({},'',location.pathname+location.hash);
+                    buttons.forEach(b=>{try{purchaseQuote(billing,b.dataset.planBuy);b.disabled=false;}catch{b.disabled=true;}});
+                    return;
+                }
+                status.textContent='Payment pending. Do not pay again. ';
+            } catch {
+                status.textContent='Unable to verify payment. Check your connection before retrying verification. ';
+            }
+            const retry=document.createElement('button');
+            retry.type='button';retry.textContent='Check payment';retry.onclick=verify;
+            status.append(retry);
+        }
+        verify();
     }
     return true;
 }

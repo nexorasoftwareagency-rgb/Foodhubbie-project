@@ -49,8 +49,35 @@ export const db = getDatabase(app);
 // guessing off a fixed timer.
 // ---------------------------------------------------------------
 let _fbConnected = false;
+let warningTimer;
+function showMenuConnection(){
+    clearTimeout(warningTimer);
+    const previous=document.getElementById('fhMenuSync');
+    if(_fbConnected && navigator.onLine!==false){
+        if(previous){
+            previous.textContent='Connection restored';
+            previous.style.background='#14543a';
+            warningTimer=setTimeout(()=>previous.remove(),3500);
+        }
+        return;
+    }
+    warningTimer=setTimeout(()=>{
+        if(!document.body)return;
+        const banner=previous || document.createElement('div');
+        banner.id='fhMenuSync';
+        banner.setAttribute('role','status');
+        banner.style.cssText='position:fixed;top:env(safe-area-inset-top,0);left:0;right:0;padding:9px 12px;background:#872313;color:white;text-align:center;font:600 13px/1.4 system-ui;pointer-events:none;z-index:15000';
+        banner.textContent=(navigator.onLine===false?'Offline':'Reconnecting')+' · Check your order status before ordering again.';
+        if(!previous)document.body.append(banner);
+    },navigator.onLine===false?0:2500);
+}
+if(typeof window.addEventListener==='function'){
+    window.addEventListener('offline',showMenuConnection);
+    window.addEventListener('online',showMenuConnection);
+}
 onValue(ref(db, '.info/connected'), (snap) => {
     _fbConnected = snap.val() === true;
+    if(typeof document!=='undefined' && document.getElementById)showMenuConnection();
 });
 export function isConnected() {
     return _fbConnected;

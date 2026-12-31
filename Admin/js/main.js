@@ -908,28 +908,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     // everyone else would just burn a denied read + a warn, so only supers prune.
     if (state.adminData?.isSuper || state.adminData?.isSupreme) pruneOldLogs();
 
-    // Bot status on the dashboard widget
-    window.addEventListener('botStatusChange', (e) => {
+    // Never infer delivery from the configured sending switch.
+    function renderBotHealth() {
         const el = document.getElementById('promoKillWidgetBotStatus');
         if (!el) return;
-        const { online, lastSeen } = e.detail;
-        if (online) {
-            el.innerHTML = '🟢 Bot online';
-            el.className = 'text-success';
-        } else {
-            const ago = lastSeen ? Math.floor((Date.now() - lastSeen) / 1000 / 60) : '?';
-            el.innerHTML = `🔴 Bot offline${lastSeen ? ` — ${ago}m ago` : ''}`;
-            el.className = 'text-danger';
-        }
-    });
-    // Seed from global if bot-status.js loaded first
-    if (window._botOnline !== undefined) {
-        const el = document.getElementById('promoKillWidgetBotStatus');
-        if (el) {
-            el.innerHTML = window._botOnline ? '🟢 Bot online' : '🔴 Bot offline';
-            el.className = window._botOnline ? 'text-success' : 'text-danger';
-        }
+        const seen = Number(window._botLastSeen);
+        const age = Math.max(0, Math.floor((Date.now() - seen) / 60000));
+        const ago = age < 1 ? 'just now' : age < 60 ? age+' min ago' : age < 1440 ? Math.floor(age/60)+' h ago' : Math.floor(age/1440)+' days ago';
+        const syncLost = document.getElementById('connectionBanner')?.dataset.issue === 'true';
+        el.textContent = syncLost ? 'Bot status unavailable while reconnecting.' :
+            window._botOnline === true ? 'WhatsApp bot online' :
+            window._botOnline === false ? (seen ? 'Bot offline · Last contact '+ago+'. Check the WhatsApp connection.' : 'No bot heartbeat. Check WhatsApp setup.') :
+            'Checking WhatsApp connection…';
+        el.className = !syncLost && window._botOnline === true ? 'text-success' : 'text-muted-small';
     }
+    window.addEventListener('botStatusChange', renderBotHealth);
+    window.addEventListener('fh-sync', renderBotHealth);
+    setInterval(renderBotHealth, 60000);
+    renderBotHealth();
 });
 
 console.log("\uD83D\uDE80 FoodHubbie ERP Modules Loaded");

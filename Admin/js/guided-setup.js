@@ -104,8 +104,30 @@ function pageTask(){
             features:'features','security-audit':'features'})[tab];
     }
 }
+const journey=guides.find(g=>g.key==='staff-cycle');
+function chapter(){
+    const parts=journey.chapters.map(k=>guides.find(g=>g.key===k));
+    return nextTask(parts) || parts[0];
+}
+function migrateJourney(){
+    let offset=progress['staff-cycle'];
+    if(offset==null)return;
+    for(const key of journey.chapters){
+        const length=guides.find(g=>g.key===key).steps.length;
+        if(offset==='done'||offset>=length){
+            progress[key]='done';
+            if(offset!=='done')offset-=length;
+        }else{
+            if(progress[key]!=='done')progress[key]=offset;
+            if(progress.last==='staff-cycle')progress.last=key;
+            break;
+        }
+    }
+    delete progress['staff-cycle'];
+    save();
+}
 function welcome(){
-    $('fhWelcome').hidden=!owner || !!state.locked || !!progress.dismissed || !canAccessTab('dashboard') || !panel.hidden;
+    $('fhWelcome').hidden=!owner || !!state.locked || state.planAccess?.plan!=='trial' || !!progress.dismissed || !canAccessTab('dashboard') || !panel.hidden;
     if($('fhWelcome').hidden)return;
     const task=nextTask(setupTasks());
     const label=$('fhWelcome').querySelector('strong'), hint=$('fhWelcome').querySelector('p');
@@ -126,6 +148,7 @@ function refresh(){
     if(account!==owner){
         owner=account;
         try{progress=JSON.parse(localStorage.getItem(owner))||{};}catch{progress={};}
+        migrateJourney();
         close();
     }
     if(lastTab!==current()){
@@ -162,7 +185,8 @@ function menu(kind='here'){
         .filter(g=>g && allowed(g) && (mode!=='here'||g.tab===current()));
     const context=mode==='here' && items.find(g=>g.key===pageTask());
     const resume=items.find(g=>g.key===progress.last && Number.isInteger(progress[g.key]));
-    const pick=mode==='all'?null:(resume || context || nextTask(items) || items[0]);
+    const preferContext=context && !['staff-cycle','store'].includes(context.key);
+    const pick=mode==='all'?null:((preferContext && context) || resume || context || nextTask(items) || items[0]);
     if(pick)items.splice(0,0,...items.splice(items.indexOf(pick),1));
     const completed=items.filter(g=>progress[g.key]==='done').length;
     panel.append(node('p',mode==='setup'?completed+' of '+items.length+' lessons reviewed. Skip anything your outlet does not use.':
@@ -176,6 +200,10 @@ function menu(kind='here'){
         const step=progress[g.key];
         const b=button('',()=>start(g,Number.isInteger(step)?step:0),'fh-lesson');
         b.append(node('strong',(step==='done'?'✓ ':'')+g.title),node('small',names[g.tab]+' · '+(Number.isInteger(step)?'Resume at '+(step+1)+' of ':'')+g.steps.length+' steps'));
+        if(g.chapters){
+            const done=g.chapters.filter(k=>progress[k]==='done').length;
+            b.lastChild.textContent=done+' of 5 milestones reviewed · '+(done===5?'Review again':chapter().title);
+        }
         if(g===pick){
             b.classList.add('fh-pick');
             b.prepend(node('span',Number.isInteger(step)?'Continue':step==='done'?'Review':mode==='setup'?'Next in setup':'Start here'));
@@ -201,6 +229,11 @@ function menu(kind='here'){
 }
 async function start(g,i){
     if(!allowed(g))return close();
+    if(g.chapters){
+        const next=chapter();
+        mode='here';
+        return start(next,Number.isInteger(progress[next.key])?progress[next.key]:0);
+    }
     const account=owner, previous=mode;
     if(current()!==g.tab){
         close();
@@ -213,7 +246,19 @@ async function start(g,i){
 function forward(){
     if(!flow)return;
     if(index+1<flow.steps.length){index++;render();return;}
-    progress[flow.key]='done';progress.last=flow.key;save();menu(mode);
+    progress[flow.key]='done';progress.last=flow.key;save();
+    if(journey.chapters.includes(flow.key) && mode==='here'){
+        const next=chapter();
+        menu('here');
+        if(progress[next.key]!=='done'){
+            const list=panel.querySelector('.fh-coach-list');
+            const link=button('Next milestone · '+next.title,()=>start(next,Number.isInteger(progress[next.key])?progress[next.key]:0),'fh-primary');
+            list.before(link);
+            link.focus({preventScroll:true});
+        }
+        return;
+    }
+    menu(mode);
 }
 function minimise(){
     clear();mini=true;panel.className='fh-mini';panel.style.cssText='';
@@ -240,6 +285,10 @@ function render(){
         index=0;render();
     });
     recover.id='fhRecover';recover.hidden=true;
+    if(journey.chapters.includes(flow.key)){
+        const completed=journey.chapters.filter(k=>progress[k]==='done').length;
+        panel.append(node('small',flow.title+' · '+completed+'/5 reviewed'));
+    }
     panel.append(meter,heading,node('p',step.detail),hint,recover,actions);
     if(index>0)panel.append(button('Restart',()=>{index=0;render();},'fh-restart'));
     started=Date.now();initial=true;locate();
@@ -287,7 +336,12 @@ function position(){
     let x=right,y=top+h-box.height-gap;
     if(r.right+gap<right)x=right;
     else if(r.left>box.width+gap*2)x=gap;
-    else if(r.bottom+gap>y)y=top+gap;
+    else {
+        const above=r.top-top-2*gap, below=top+h-r.bottom-2*gap;
+        const room=Math.max(above,below);
+        panel.style.maxHeight=room>=140 ? Math.floor(room)+'px' : '';
+        y=above>below ? top+gap : Math.max(top+gap,top+h-panel.offsetHeight-gap);
+    }
     panel.style.left=Math.max(6,x)+'px';panel.style.top=Math.max(top+6,y)+'px';
     panel.style.bottom=panel.style.right='auto';
 }

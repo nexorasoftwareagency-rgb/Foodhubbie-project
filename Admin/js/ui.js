@@ -202,7 +202,8 @@ export async function loadTabData(tabId) {
             // riderStats listener and blank every rider's Orders/Wallet.
             if (!isRidersSubscribed()) lr({ withStats: false });
             renderOrders(state.lastOrdersSnap);
-            mod('wallet-alert').then(m => m.loadWalletAlert()).catch(e => console.warn('[UI] wallet alert failed:', e));
+            mod('promotions').then(m => m.watchDashboardStatus?.(canAccessTab('promotions'))).catch(e => console.warn('[UI] Promotion status unavailable',e));
+                mod('wallet-alert').then(m => m.loadWalletAlert()).catch(e => console.warn('[UI] wallet alert failed:', e));
             mod('setup-checklist').then(m => m.loadSetupChecklist()).catch(e => console.warn('[UI] setup checklist failed:', e));
             break;
         }
@@ -461,6 +462,7 @@ export const switchTab = async (tabId, skipHistory = false) => {
             return;
         }
         state.settingsDirty = false;
+        document.getElementById('fhDirty')?.setAttribute('hidden','');
     }
 
     const previousTab = state.currentActiveTab;

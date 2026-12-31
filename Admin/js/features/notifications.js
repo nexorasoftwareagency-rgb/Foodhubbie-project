@@ -9,7 +9,7 @@ export function freshPlacedOrder(order, since, now = Date.now()) {
 }
 
 const inbox = new Map();
-let timer;
+
 export function dismissOrderCard(key) {
     const first = inbox.keys().next().value;
     if (key == null) inbox.clear();
@@ -30,12 +30,8 @@ export function showOrderCard(order, key) {
 }
 
 function renderNextOrder() {
-    clearTimeout(timer);
+
     document.getElementById('fh-order-card')?.remove();
-    for (const [key, order] of inbox) {
-        if (freshPlacedOrder(order, 0)) break;
-        inbox.delete(key);
-    }
     if (!inbox.size) return;
     const [key, order] = inbox.entries().next().value;
     const list = Object.values(order.cart || order.items || {}).filter(Boolean);
@@ -62,10 +58,10 @@ function renderNextOrder() {
         #fh-order-card button:hover{filter:brightness(.94)}
         #fh-order-card button:first-of-type[data-action]{background:#be4107;border-color:#be4107;color:white;flex:1}
         #fh-order-card button[aria-label]{margin-left:auto;border:0;font-size:22px;padding:0 10px;min-height:36px}
-        @media(max-width:600px){#fh-order-card{top:auto;bottom:max(14px,env(safe-area-inset-bottom))}}
+        @media(max-width:600px){#fh-order-card{top:auto;bottom:calc(74px + env(safe-area-inset-bottom))}}
         </style>
         <div role="status" aria-atomic="true">
-          <div class="row-fh"><b>New order</b><small></small><button type="button" aria-label="Dismiss notification">×</button></div>
+          <div class="row-fh"><b>New order</b><small></small><button type="button" aria-label="Acknowledge notification">×</button></div>
           <div class="row-fh"><span>#${escapeHtml(formatOrderId(order.orderId || key))}</span><strong>${price}</strong></div>
           <div class="row-fh"><span>${escapeHtml(mode)} · ${escapeHtml(order.customerName || 'Walk-in guest')}</span></div>
           <div class="info-fh">${units ? units + (units === 1 ? ' item' : ' items') + ' · ' : ''}${escapeHtml(summary || order.item || 'See order details')}${list.length > 2 ? ' …' : ''}</div>
@@ -75,21 +71,18 @@ function renderNextOrder() {
           <button type="button" data-action="printReceiptById">Print</button>
         </div>`;
     card.querySelectorAll('[data-action]').forEach(button => { button.dataset.id = key; });
-    const pause = () => clearTimeout(timer);
-    const resume = () => {
-        pause();
-        if (!card.matches(':hover, :focus-within')) timer = setTimeout(() => dismissOrderCard(key), 12000);
-    };
-    card.onmouseenter = card.onfocusin = pause;
-    card.onmouseleave = resume;
-    card.onfocusout = () => queueMicrotask(() => { if (card.isConnected) resume(); });
     card.onclick = event => {
-        // Let the document's delegated View and Print handlers run first.
-        if (event.target.closest('button')) setTimeout(() => dismissOrderCard(key), 0);
+        if (!event.target.closest('button')) return;
+        // Acknowledging only silences this ticket. Order status is unchanged.
+        if (typeof state !== 'undefined' && state.unacknowledgedOrders?.delete(key)) {
+            syncAppBadge();
+            if (!state.unacknowledgedOrders.size) stopContinuousSound();
+        }
+        setTimeout(() => { if (card.isConnected) dismissOrderCard(key); }, 0);
     };
     document.body.appendChild(card);
     updateQueue();
-    resume();
+
 }
 /**
  * ADD NOTIFICATION
@@ -200,6 +193,7 @@ export function clearAllNotifications() {
     state.notifications = [];
     state.isNotificationPending = false;
     state.unacknowledgedOrders.clear();
+    dismissOrderCard();
     syncAppBadge();
     stopContinuousSound();
     updateNotificationUI();

@@ -366,6 +366,8 @@ export async function deleteInventoryItem(id) {
 function updateInventoryKPIs(data) {
     const totalEl = document.getElementById('invTotalItems');
     const lowEl = document.getElementById('invLowStock');
+    const warning = document.getElementById('stockWarning');
+    if (warning) warning.hidden = true;
     if (!data) {
         if (totalEl) totalEl.innerText = '0';
         if (lowEl) lowEl.innerText = '0';
@@ -375,6 +377,10 @@ function updateInventoryKPIs(data) {
     const lowCount = items.filter(item => item.stock <= (item.threshold || 0)).length;
     if (totalEl) totalEl.innerText = items.length;
     if (lowEl) lowEl.innerText = lowCount;
+    if (warning && lowCount) {
+        warning.hidden=false;
+        warning.textContent=lowCount+' '+(lowCount===1?'item is':'items are')+' at or below minimum stock. Check quantities and record any restock.';
+    }
 }
 
 // ============================================================

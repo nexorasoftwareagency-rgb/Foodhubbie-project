@@ -159,8 +159,9 @@ team('payroll','Preview, close and export payroll',`
 #btnPayCsv|Export for review|Use CSV to check the figures in a spreadsheet. Store the file privately because it contains salaries.
 #btnPayClose|Close only after approval|Close Run records a permanent snapshot for these dates. Confirm only after checking every amount. It does not transfer money.
 #payRunsList|Verify the closed run|Check the period, total and employee count. Use CSV beside the saved run for your payroll records.`);
-// One continuous walkthrough and shorter entry points for returning users.
-team('staff-cycle','First employee to first payroll',guides.filter(g=>['hire','shifts','attendance','leave','payroll'].includes(g.key)).flatMap(g=>g.steps.map(s=>(s.click?'!':'')+s.selector+'|'+s.label+'|'+s.detail)).join('\n'));
+// The journey links to independent lessons. Never concatenate all form steps.
+guides.push({tab:'staff-management',key:'staff-cycle',title:'First employee to first payroll',
+    chapters:['hire','shifts','attendance','leave','payroll'],steps:guides.find(g=>g.key==='hire').steps});
 
 guide('inventory','stock','Add stock and set a low-stock warning',`
 !#btnShowAddInventory|Add an item|Search for the ingredient first. Click Add to create a new stock item.

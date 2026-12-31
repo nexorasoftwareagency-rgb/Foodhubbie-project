@@ -50,7 +50,6 @@ let _ordersChildUnsub = null;
 let _ordersChangedUnsub = null;
 
 export function initRealtimeListeners() {
-    dismissOrderCard();
     if (_ordersUnsub) { _ordersUnsub(); _ordersUnsub = null; }
     if (_ordersChildUnsub) { _ordersChildUnsub(); _ordersChildUnsub = null; }
     if (_ordersChangedUnsub) { _ordersChangedUnsub(); _ordersChangedUnsub = null; }

@@ -289,8 +289,21 @@ function printWithIframe(html) {
         try {
             iframe.contentWindow.focus();
             iframe.contentWindow.print();
+            document.getElementById('fhPrintWarning')?.remove();
         } catch (e) {
             console.error("Iframe print error:", e);
+            let warning=document.getElementById('fhPrintWarning');
+            if(!warning){
+                warning=document.createElement('div');
+                warning.id='fhPrintWarning';
+                warning.setAttribute('role','alert');
+                warning.textContent='Print dialog failed. Check printer settings, then retry printing from the order. ';
+                const close=document.createElement('button');
+                close.type='button'; close.textContent='Got it';
+                close.onclick=()=>warning.remove();
+                warning.append(close);
+                document.body.append(warning);
+            }
         }
         setTimeout(() => document.body.removeChild(iframe), 1000);
     }, 400);
