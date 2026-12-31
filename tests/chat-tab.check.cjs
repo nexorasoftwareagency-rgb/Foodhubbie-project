@@ -74,12 +74,28 @@ ok(/push\(Outlet\.ref\('bot\/commands'\)\)/.test(src) && /action:\s*'SEND_GENERI
 // Official WhatsApp API: the reply is sent by Cloud Functions, so the Baileys
 // heartbeat (which freezes when the socket host is offline) must not make the
 // tab claim a reply is queued when it actually leaves immediately.
-ok(/const viaCloud = _waTransport === 'meta' && _waActive;/.test(src),
-   'liveness derives cloud delivery from transport=meta + an active number');
-ok(/online: online \|\| viaCloud/.test(src),
-   'a cloud-delivered outlet is never rendered as "bot offline / reply queued"');
-ok(/_waActive = waActive;/.test(src) && /get\(Outlet\.ref\('bot\/transport'\)\)/.test(src),
-   'the status listeners feed the cloud-delivery state (no new heartbeat)');
+{
+   const listeners = {};
+   const window = {currentBusinessId:'sample', currentOutlet:'shop', dispatchEvent(){}};
+   const context = {
+      window, document:{addEventListener(){}}, CustomEvent:class {}, setInterval(){},
+      Outlet:{current:'shop'}, auth:{}, logger:{info(){},warn(){}},
+      onAuthStateChanged:(_,fn)=>fn({}), tenantRef:(_,name)=>name,
+      onValue:(name,fn)=>{listeners[name]=value=>fn({val:()=>value});}
+   };
+   const status = read('Admin/js/bot-status.js').replace(/^import .*$/gm,'');
+   const chatHealth = src.slice(src.indexOf('function _botLiveness()'),src.indexOf('function _agoLabel'));
+   require('node:vm').runInNewContext(status+'\n'+chatHealth,context);
+   listeners['bot/transport']('meta');
+   listeners['whatsapp/status']('active');
+   listeners['bot/status']({status:'Offline',lastSeen:1});
+   ok(context._botLiveness().online && context._botLiveness().viaCloud, 'linked Cloud ignores a stale socket');
+   listeners['whatsapp/status']('inactive');
+   listeners['bot/status']({status:'Online',lastSeen:Date.now()});
+   ok(!context._botLiveness().online, 'a recent socket cannot mask an inactive Cloud link');
+   listeners['bot/transport']('baileys');
+   ok(context._botLiveness().online && !context._botLiveness().viaCloud, 'switching routes restores device heartbeat checks');
+}
 ok(/let _onboardingDismissed = false;/.test(src), 'onboarding dismissal state exists');
 ok(/_onboardingDismissed = false; \/\/ fresh visit/.test(src), 'dismissal resets on every loadChat (fresh visit sees onboarding)');
 ok(/else if \(!_onboardingDismissed\) _showOnboarding\(pair\)/.test(src),
