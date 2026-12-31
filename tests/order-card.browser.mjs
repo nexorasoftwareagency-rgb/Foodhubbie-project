@@ -7,6 +7,51 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const page=await browser.newPage({viewport:{width:320,height:650}});
+    const templates=readFileSync('Admin/receipt-templates.js','utf8');
+    const printing=readFileSync('Admin/js/features/printing.js','utf8');
+    const exportCode=printing.slice(printing.indexOf('async function receiptPdf('),printing.indexOf('export async function downloadReceiptPdf'));
+    await page.setContent('<iframe id="bill" style="width:100%;border:none"></iframe>');
+    await page.addScriptTag({content:templates});
+    await page.addScriptTag({content:exportCode});
+    for(const mm of [58,80]){
+      const result=await page.evaluate(async mm=>{
+        const t=window.ReceiptTemplates;
+        const store={storeName:'Sample Restaurant',config:{showQR:true,showFeedbackQR:true},paymentQR:'sample'};
+        const items=Array.from({length:64},(_,i)=>({name:'Extra-long-item-name-'+i+'x'.repeat(34),quantity:1,price:100}));
+        const render=paymentStatus=>t.fitPaper(t.generateThermalReceipt({items,orderId:'Test',paymentStatus,total:6667.5,subtotal:6400,discount:50,tax:317.5},store),mm);
+        const unpaid=render('Unpaid'),paid=render('Paid'),refund=render('Refunded');
+        const frame=document.querySelector('#bill');
+        await new Promise(resolve=>{frame.onload=resolve;frame.srcdoc=refund;});
+        const doc=frame.contentDocument;
+        const pages=[];
+        window.jspdf={jsPDF:class{
+          constructor(o){this.format=o.format;}
+          addImage(canvas,type,x,y,w,h){pages.push([w,h]);}
+          addPage(){}
+        }};
+        const slices=[];
+        window.loadReceiptCanvas=async()=>async(body,opts)=>{slices.push([opts.y,opts.height]);return {};};
+        const pdf=await receiptPdf(refund,mm);
+        return {width:doc.body.offsetWidth,overflow:doc.documentElement.scrollWidth>doc.documentElement.clientWidth,
+          qr:[unpaid,paid,refund].map(s=>[s.includes('SCAN TO PAY'),s.includes('SCAN TO GIVE FEEDBACK')]),
+          pages,format:pdf.format,complete:slices.reduce((n,s)=>n+s[1],0)===doc.body.scrollHeight};
+      },mm);
+      assert.ok(Math.abs(result.width-mm*96/25.4)<2);
+      assert.equal(result.overflow,false);
+      assert.deepEqual(result.qr,[[true,false],[false,true],[false,false]]);
+      assert.deepEqual(result.format,[mm,297]);
+      assert.ok(result.complete && result.pages.length>1 && result.pages.every(([w,h])=>w===mm && h<=289.01));
+      const html=await page.locator('#bill').getAttribute('srcdoc');
+      const paper=await browser.newPage();
+      await paper.setContent(html);
+      const bytes=await paper.pdf({width:mm+'mm',height:'297mm'});
+      assert.ok(bytes.length>4000);
+      await paper.close();
+    }
+    await page.close();
+  }
+  {
     const moduleText=name=>readFileSync('Admin/js/features/'+name+'.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
     const {instalmentDue}=Function(moduleText('instalments')+';return {instalmentDue}')();
     const {reconcile,countLines}=Function(moduleText('closing')+';return {reconcile,countLines}')();

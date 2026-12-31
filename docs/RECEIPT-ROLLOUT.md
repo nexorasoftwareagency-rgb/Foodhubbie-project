@@ -52,6 +52,12 @@ Release 6B — Closing history, deposits and partial refunds
 - Receipt history → Adjustments. Record a cash or UPI amount already returned. One partial return can be followed by a refund of the remaining balance. The first click after a partial opens the correction. Review balance opens the remaining amount. The original receipt stays unchanged.
 - Reconciliation checks only. Partial returns are flagged for manual tax and loyalty review. Tax appears at settlement and reverses on full refund. No item-level GST allocation, statutory credit notes, automatic partial loyalty reversal, bank confirmation or payout. Check revised counts against any transactions arriving after a save.
 
+Release 7 — Thermal layout and PDF
+
+- Choose 58 or 80 mm in Receipt & Dev or a receipt preview. Width is local to this browser and defaults to 80 mm. Match the printer driver to the roll and use actual size.
+- PDF uses a styled receipt in a separate frame, rendered as images. Browser tests cover long orders, QR states, page sizing and pagination with a simulated canvas and PDF writer plus Chromium print output.
+- Still to verify on hardware — QR readability, paper cuts, offline recovery and printer margins. Check downloaded PDFs on a phone and desktop.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

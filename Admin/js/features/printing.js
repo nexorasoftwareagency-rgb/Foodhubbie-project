@@ -156,7 +156,7 @@ export function reportFoot(doc, storeName) {
 
 
 // Receipt preview state
-let _previewHtml = null, _previewReceiptId = null;
+let _previewWidth = 80, _previewHtml = null, _previewReceiptId = null;
 
 /**
  * Main function to print an order receipt
@@ -274,7 +274,7 @@ export async function printOrderReceipt(rawOrder, isReprint = false) {
 function printWithIframe(html) {
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
-    iframe.style.width = '0';
+    iframe.style.width = (html.match(/id="receipt-paper">[\s\S]*?max-width:(58|80)mm/)?.[1] || 80)+'mm';
     iframe.style.height = '0';
     iframe.style.border = '0';
     document.body.appendChild(iframe);
@@ -329,7 +329,12 @@ export function showReceiptPreview(html,id=null) {
         return;
     }
 
-    frame.srcdoc = html;
+    const render = mm => {
+        _previewWidth = mm;
+        frame.srcdoc = _previewHtml = window.ReceiptTemplates.fitPaper(html,mm);
+    };
+    window.ReceiptTemplates.mountPaperPicker(frame,render);
+    render(window.ReceiptTemplates.paperWidth());
     frame.style.width = '100%';
     frame.style.height = '65vh';
     modal.style.zIndex = '100050';
@@ -361,34 +366,72 @@ export function printReceiptFromPreview() {
     }
 }
 
-export async function downloadReceiptPdf() {
-    if (_previewReceiptId) void logAudit('Receipts','PDF requested '+_previewReceiptId);
-    await loadJSPDF();
-    const html = _previewHtml;
-    if (!html) return;
-
-    const { jsPDF } = window.jspdf;
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const body = doc.body.cloneNode(true);
-
-    // Preserve the same prompts and QR images as the printed document.
-    for (const img of body.querySelectorAll('img')) {
-        img.crossOrigin = 'anonymous';
-        try { await img.decode(); } catch {
-            showToast('QR unavailable in PDF. Use Print and select Save as PDF.', 'warning');
-            return;
-        }
-    }
-
-    const pdf = new jsPDF({ unit: 'mm', format: [80, 297], orientation: 'p' }); // 80mm x 297mm
-    await pdf.html(body, {
-        callback: (pdf) => {
-            pdf.save(`receipt-${Date.now()}.pdf`);
-            closeReceiptPreview();
-        },
-        x: 3, y: 3, width:74, windowWidth:304, autoPaging:'text', html2canvas:{useCORS:true}
+let canvasLoader;
+function loadReceiptCanvas() {
+    if (window.html2canvas) return Promise.resolve(window.html2canvas);
+    if (!canvasLoader) canvasLoader = new Promise((resolve,reject)=>{
+        const s=document.createElement('script');
+        s.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+        s.onload=()=>resolve(window.html2canvas);
+        s.onerror=()=>{ canvasLoader=null; reject(Error('Canvas unavailable')); };
+        document.head.appendChild(s);
     });
+    return canvasLoader;
+}
+
+// Use the receipt's own document so dashboard styles never enter the PDF.
+async function receiptPdf(html,mm) {
+    const capture=await loadReceiptCanvas();
+    const frame=document.createElement('iframe');
+    frame.style.cssText='position:fixed;left:-10000px;top:0;border:0;width:'+mm+'mm;height:1px';
+    try {
+        const ready=new Promise(resolve=>{frame.onload=resolve;});
+        frame.srcdoc=html;
+        document.body.appendChild(frame);
+        await ready;
+        const doc=frame.contentDocument;
+        await Promise.all(Array.from(doc.images,img=>img.decode()));
+        await doc.fonts.ready;
+        const body=doc.body;
+        const width=body.offsetWidth;
+        const height=body.scrollHeight;
+        const blocks=Array.from(body.querySelectorAll('tr,.summary-row,.qr-section,body > div:not(.summary)'),
+            el=>el.getBoundingClientRect());
+        const pdf=new window.jspdf.jsPDF({unit:'mm',format:[mm,297],orientation:'p'});
+        const pageHeight=Math.floor(289*width/mm);
+        for(let y=0;y<height;) {
+            let end=Math.min(y+pageHeight,height);
+            const crossing=blocks.find(r=>r.top>y+1 && r.top<end && r.bottom>end);
+            if(crossing) end=Math.floor(crossing.top);
+            const canvas=await capture(body,{y,width,height:end-y,scale:3,useCORS:true,logging:false,
+                onclone:async clone=>{
+                    await Promise.all(Array.from(clone.images,async img=>{
+                        img.crossOrigin='anonymous';
+                        await img.decode();
+                    }));
+                }});
+            if(y) pdf.addPage([mm,297],'p');
+            pdf.addImage(canvas,'PNG',0,4,mm,(end-y)*mm/width,undefined,'FAST');
+            y=end;
+        }
+        return pdf;
+    } finally { frame.remove(); }
+}
+
+export async function downloadReceiptPdf() {
+    const html=_previewHtml, id=_previewReceiptId, mm=_previewWidth;
+    if (!html) return;
+    try {
+        await loadJSPDF();
+        if (html!==_previewHtml || id!==_previewReceiptId) return;
+        const pdf=await receiptPdf(html,mm);
+        if (html!==_previewHtml || id!==_previewReceiptId) return;
+        if (id) void logAudit('Receipts','PDF requested '+id);
+        pdf.save(`receipt-${Date.now()}.pdf`);
+        closeReceiptPreview();
+    } catch {
+        showToast('PDF unavailable. Use Print and select Save as PDF.', 'warning');
+    }
 }
 
 /**

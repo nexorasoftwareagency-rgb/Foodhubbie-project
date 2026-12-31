@@ -10,6 +10,46 @@ function _fmtOrderId(id) {
 }
 
 window.ReceiptTemplates = {
+    paperWidth() {
+        try { return window.localStorage.getItem('fh:receipt:mm') === '58' ? 58 : 80; }
+        catch { return 80; }
+    },
+    paperStyle(mm = this.paperWidth()) {
+        const small = mm === 58;
+        return `<style id="receipt-paper">
+            html { font-size:${small ? 13 : 16}px }
+            body { margin:0 auto; box-sizing:border-box; max-width:${small ? 58 : 80}mm;
+                width:100%; padding:4mm 3mm; overflow-wrap:anywhere }
+            tr, .summary-row, .qr-section { break-inside:avoid }
+            td:first-child { padding-right:3px !important }
+            td:last-child:not([colspan]) { white-space:nowrap }
+            .summary-row span:last-child { max-width:100% }
+            .grand-total { font-size:1.1rem }
+            @media print { body { margin-left:0 } }
+        </style>`;
+    },
+    fitPaper(html, mm) {
+        return html.replace(/<style id="receipt-paper">[\s\S]*?<\/style>/,'')
+            .replace('</head>',()=>this.paperStyle(mm)+'</head>');
+    },
+    mountPaperPicker(frame, onChange) {
+        const id = frame.id + 'Paper';
+        let label = document.getElementById(id);
+        if (!label) {
+            label = document.createElement('label');
+            label.id = id;
+            label.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:8px auto;max-width:320px;font:600 13px system-ui;color:#334155';
+            label.innerHTML='Paper on this device <select style="padding:8px;border:1px solid #94a3b8;border-radius:8px;background:white;color:inherit"><option value="58">58 mm</option><option value="80">80 mm</option></select>';
+            frame.before(label);
+        }
+        const select = label.querySelector('select');
+        select.value = String(this.paperWidth());
+        select.onchange = () => {
+            try { window.localStorage.setItem('fh:receipt:mm',select.value); }
+            catch { select.value=String(this.paperWidth()); }
+            onChange(Number(select.value));
+        };
+    },
     // Use the amounts on the original orders. Never apply today's rates to an old bill.
     tableOrder(orders, bill, info) {
         const active = orders.filter(o => o && o.status !== 'Cancelled');
@@ -37,7 +77,7 @@ window.ReceiptTemplates = {
         };
     },
     /**
-     * Generates HTML for a thermal receipt (76mm/80mm)
+     * Generates HTML for a thermal receipt (58mm/80mm)
      * @param {Object} order Standardized order object
      * @param {Object} store Store settings (name, address, etc)
      * @param {Boolean} isReprint Whether this is a reprint
@@ -160,6 +200,7 @@ window.ReceiptTemplates = {
                     .footer { font-size: 0.75rem; margin-top: 20px; border-top: 1px dashed #000; padding-top: 10px; }
                     .reprint-tag { background: #000; color: #fff; padding: 2px 8px; font-size: 0.7rem; display: inline-block; margin-bottom: 5px; }
                 </style>
+            ${this.paperStyle()}
             </head>
             <body>
                 <div class="center">
