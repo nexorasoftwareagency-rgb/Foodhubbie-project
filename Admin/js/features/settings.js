@@ -953,7 +953,7 @@ function renderReceiptLivePreview() {
             if (testReceipt) testReceipt.disabled = false;
             try { frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 4) + 'px'; } catch (e) { }
         };
-        window.ReceiptTemplates.mountPaperPicker(frame, renderReceiptLivePreview);
+        window.ReceiptTemplates.mountPaperPicker?.(frame, renderReceiptLivePreview);
         frame.srcdoc = window.ReceiptTemplates.generateThermalReceipt(receiptSample(), store, false);
     }, 150);
 }

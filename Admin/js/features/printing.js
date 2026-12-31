@@ -333,8 +333,13 @@ export function showReceiptPreview(html,id=null) {
         _previewWidth = mm;
         frame.srcdoc = _previewHtml = window.ReceiptTemplates.fitPaper(html,mm);
     };
-    window.ReceiptTemplates.mountPaperPicker(frame,render);
-    render(window.ReceiptTemplates.paperWidth());
+    if (window.ReceiptTemplates?.mountPaperPicker) {
+        window.ReceiptTemplates.mountPaperPicker(frame,render);
+        render(window.ReceiptTemplates.paperWidth());
+    } else {
+        _previewWidth = 80;
+        frame.srcdoc = html;
+    }
     frame.style.width = '100%';
     frame.style.height = '65vh';
     modal.style.zIndex = '100050';
