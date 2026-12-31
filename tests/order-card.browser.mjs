@@ -71,13 +71,52 @@ try {
     const planState=()=>({status:'active'}), purchaseQuote=()=>({amountPaise:100}),rupees=String;
     const api=async path=>{ if(path!=='/confirm')throw Error('Unexpected endpoint'); return {status:window.result||'PENDING'}; };
     ${billing.slice(billing.indexOf('export function renderPlanBilling')).replace('export ','')}
-    renderPlanBilling(document.querySelector('main'),{planAccess:{version:2,plan:'starter',ledgerEnabled:true}});
+    window.firebaseConfig={projectId:'foodhubbie-10'};
+    window.FOODHUBBIE_PLAN_BILLING_ENDPOINT='https://test.invalid/';
+    window.drawPlan=()=>renderPlanBilling(document.querySelector('main'),{planAccess:{version:2,plan:'starter',ledgerEnabled:true}});
+    drawPlan();
   `});
+  await p.getByText(/Online payment activation is not available/).waitFor();
+  assert.equal(await p.locator('[data-plan-buy]:enabled').count(),0);
+  await p.evaluate(()=>{window.firebaseConfig.projectId='isolated-test';window.drawPlan();});
   await p.getByText('Check payment',{exact:true}).waitFor();
   assert.equal(await p.locator('[data-plan-buy]:enabled').count(),0);
   await p.evaluate(()=>window.result='PAID');
   await p.getByText('Check payment',{exact:true}).click();
   assert.match(await p.locator('[data-plan-status]').innerText(),/confirmed/);
   assert.ok(!p.url().includes('planPayment'));
+  const bot=read('Admin/js/bot-status.js').replace(/^import .*$/gm,'');
+  await p.addScriptTag({content:`{
+    window.currentBusinessId='sample';window.currentOutlet='sample';window.handlers={};
+    const Outlet={current:'sample'}, BUSINESS_BY_OUTLET={}, auth={}, logger={info(){},warn(){}};
+    const onAuthStateChanged=(_,fn)=>fn({}),tenantRef=(_,path)=>path,onValue=(path,fn)=>{window.handlers[path]=v=>fn({val:()=>v});};
+    ${bot}
+  }`});
+  assert.deepEqual(await p.evaluate(()=>{
+    const h=window.handlers, states=[];
+    const record=()=>states.push([window._waRoute,window._botOnline]);
+    h['bot/status']({status:'Online',lastSeen:Date.now()});record();
+    h['bot/transport']('meta');h['whatsapp/status']('inactive');record();
+    h['bot/status']({status:'Offline',lastSeen:1});h['whatsapp/status']('active');record();
+    h['bot/transport']('baileys');record();
+    const old=h['bot/transport'];
+    document.dispatchEvent(new Event('tenantResolved'));old('meta');record();
+    return states;
+  }),[['checking',false],['cloud-inactive',false],['cloud-linked',true],['device',false],['checking',false]]);
+  const settings=read('Admin/js/features/settings.js');
+  await p.setContent('<button id="btnTestReceipt" disabled></button><p id="receiptPrintStatus"></p><iframe id="receiptLiveFrame"></iframe>');
+  await p.addScriptTag({content:`{
+    const _receiptLiveFields={},_receiptLiveChecks=[],_receiptLiveSample={};
+    window.ReceiptTemplates={generateThermalReceipt:()=>'<body>Preview Guest</body>'};
+    ${settings.slice(settings.indexOf('let _receiptLiveTimer'),settings.indexOf("document.addEventListener('input'",settings.indexOf('let _receiptLiveTimer')))}
+    renderReceiptLivePreview();
+  }`});
+  await p.frameLocator('iframe').getByText('TEST PRINT · NOT A SALE').waitFor();
+  await p.evaluate(()=>{document.querySelector('iframe').contentWindow.print=()=>{window.printAttempt=true;};});
+  await p.click('#btnTestReceipt');
+  assert.equal(await p.evaluate(()=>window.printAttempt),true);
+  await p.evaluate(()=>{document.querySelector('iframe').contentWindow.print=()=>{throw Error('blocked');};});
+  await p.click('#btnTestReceipt');
+  assert.match(await p.locator('#receiptPrintStatus').innerText(),/Could not open/);
   await p.close();
 } finally { await browser.close(); }

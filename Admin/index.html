@@ -1007,6 +1007,7 @@
                             <div id="promoKillWidgetStatus" class="text-muted-small" role="status">Checking sending settings…</div>
 
                             <div id="promoKillWidgetBotStatus" role="status" class="text-muted-small"></div>
+<button type="button" hidden id="fhCheckWhatsapp" data-action="switchTab" data-tab="chat" style="color:#164879;background:transparent;border:0;padding:8px 0;text-decoration:underline;cursor:pointer">Check WhatsApp</button>
 
                         </div>
 
@@ -2927,7 +2928,9 @@
 
                                 <div class="flex-1" style="min-width:300px; position:sticky; top:60px; align-self:flex-start;">
                                     <h5 class="mb-12 text-muted-small text-upper ls-sm"><i data-lucide="printer" class="icon-14"></i> Live Receipt Preview</h5>
-                                    <iframe id="receiptLiveFrame" title="Live Receipt Preview" style="width:100%;max-width:320px;height:640px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;"></iframe>
+                                    <button type="button" class="btn-secondary" id="btnTestReceipt" disabled>Print test receipt</button>
+<p id="receiptPrintStatus" role="status" class="text-muted-small">Sample only. No order or payment is created.</p>
+<iframe id="receiptLiveFrame" title="Live Receipt Preview" style="width:100%;max-width:320px;height:640px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;"></iframe>
                                 </div>
 
                             </div>
@@ -4899,7 +4902,7 @@
 
                 <div id="promotionsOfflineBanner" class="offline-banner hidden" role="alert" aria-live="polite">
                     <i data-lucide="wifi-off" class="icon-16"></i>
-                    <span data-i18n="promo.offlineBanner">Bot is offline — campaigns cannot start. Messages already queued will resume automatically once the bot reconnects.</span>
+                    <span>Checking the WhatsApp Cloud connection…</span>
                 </div>
 
                 <!-- STATUS BAR -->
@@ -8936,7 +8939,7 @@
     <!-- xlsx is NOT loaded here any more: it is ~270KB and only five export
          buttons need it. js/xlsx.js fetches it on first use. -->
 
-    <script type="module" src="js/bot-status.js?v=5.4.5"></script>
+    <script type="module" src="js/bot-status.js?v=5.4.6"></script>
 
     <script type="module" src="js/main.js?v=5.4.9"></script>
 

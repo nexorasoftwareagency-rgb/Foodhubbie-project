@@ -317,7 +317,8 @@ guide('settings','delivery','Set distance-based delivery fees',`
 guide('settings','receipt','Customise receipts',`
 ![data-subtab=receipt-dev]|Open Receipt & Dev|Check the outlet before editing the print layout.
 [data-settings-section=receipt-dev]|Choose printed details|Review the name, address, registration details and QR options. Keep required information visible.
-#btnSaveSettings|Save and verify|Save Settings and preview a receipt. Check that long names and numbers fit on the printer.`);
+#btnTestReceipt|Print a sample|Select Print test receipt and choose the receipt printer. Check the width, long names and totals. This sample creates no sale.
+#btnSaveSettings|Save the layout|Save Settings once the sample fits your paper.`);
 guide('settings','qr','Add a QR welcome offer',`
 ![data-subtab=qr-menu-offer]|Choose QR Menu Offer Control|These offers appear on the welcome screen when guests scan a table QR.
 #btnAddOffer|Add an offer|Choose Add Offer and fill the requested details. Check the wording against the actual discount rules.

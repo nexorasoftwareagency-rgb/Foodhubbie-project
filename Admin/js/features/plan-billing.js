@@ -25,7 +25,9 @@ export function renderPlanBilling(host, billing) {
     const state = planState(access);
     // Production provider payment is not yet released. Do not imply checkout
     // works or collect money while the authoritative usage ledger is disabled.
-    const checkoutAvailable = access.ledgerEnabled === true;
+    // The server accepts isolated sandbox checkout only.
+    const project = window.firebaseConfig?.projectId;
+    const checkoutAvailable = access.ledgerEnabled === true && !!project && project !== 'foodhubbie-10' && !!window.FOODHUBBIE_PLAN_BILLING_ENDPOINT;
     const title = state.status === 'trial' ? `Free trial · ${state.daysRemaining} days remaining` : state.status === 'active' ? `${access.plan === 'growth' ? 'Growth' : 'Starter'} plan active` : 'Choose a plan to continue';
     const cards = [
         ['starter','Starter','POS billing, menu, kitchen display and core management. No QR ordering, Customer App or riders.','₹300/month'],
@@ -38,7 +40,7 @@ export function renderPlanBilling(host, billing) {
         const current = access.plan === id && state.status === 'active';
         const label = current ? 'Your current plan' : id === 'starter' ? 'For counter service' : id === 'growth' ? 'For QR and delivery' : '';
         const divider = id === 'growth-credit' ? '</div><h3>Optional credit and add-ons</h3><div class="fh-products">' : '';
-        return `${divider}<article class="mob-card${current ? ' fh-current' : ''}" style="padding:16px;display:flex;flex-direction:column;gap:10px">${label ? '<small>'+label+'</small>' : ''}<h3>${name}</h3><strong>${rate}</strong><p>${description}</p>${id === 'growth' ? `<p>Usage credit: ${rupees(planCredits.growthPaise || 0)}</p>` : id === 'whatsapp' ? `<p>Usage credit: ${rupees(planCredits.whatsappPaise || 0)}</p>` : ''}<button type="button" class="${id === 'growth-credit' || id === 'whatsapp' ? 'btn-secondary' : 'btn-primary'}" data-plan-buy="${id}" ${quote && checkoutAvailable ? '' : 'disabled'}>${quote ? (checkoutAvailable ? `Pay ${rupees(quote.amountPaise)}` : `Amount due: ${rupees(quote.amountPaise)} · checkout pending`) : 'Not available for this plan'}</button></article>`;
+        return `${divider}<article class="mob-card${current ? ' fh-current' : ''}" style="padding:16px;display:flex;flex-direction:column;gap:10px">${label ? '<small>'+label+'</small>' : ''}<h3>${name}</h3><strong>${rate}</strong><p>${description}</p>${id === 'growth' ? `<p>Usage credit: ${rupees(planCredits.growthPaise || 0)}</p>` : id === 'whatsapp' ? `<p>Usage credit: ${rupees(planCredits.whatsappPaise || 0)}</p>` : ''}<button type="button" class="${id === 'growth-credit' || id === 'whatsapp' ? 'btn-secondary' : 'btn-primary'}" data-plan-buy="${id}" ${quote && checkoutAvailable ? '' : 'disabled'}>${quote ? (checkoutAvailable ? `Pay ${rupees(quote.amountPaise)}` : `Estimate ${rupees(quote.amountPaise)} · checkout unavailable`) : 'Not available for this plan'}</button></article>`;
     }).join('')}</div><div class="mob-card" style="padding:16px"><h3>Verified usage ledger</h3><p>Growth fees: ${rupees(planUsage.totals?.growthFeesPaise || 0)} · WhatsApp fees: ${rupees(planUsage.totals?.whatsappFeesPaise || 0)}</p><p class="text-muted-small">Includes confirmed eligible order charges and refunds. Subscription payments are separate.</p>${legacyPlanSnapshot ? `<p>Legacy balance retained at renewal: ${rupees(legacyPlanSnapshot.remainingLegacyBalancePaise)}</p>` : ''}${Object.values(planNoticeOutbox).some(n => n.type === 'whatsapp_credit_exhausted') && access.whatsappActive && !access.whatsappFunded ? '<p role="alert" style="color:#b91c1c">WhatsApp ordering is paused — advance credit exhausted. Recharge to resume unless FoodHubbie has manually stopped the channel.</p>' : ''}</div><p class="text-muted-small" role="status" data-plan-status></p></section>`;
     const status = host.querySelector('[data-plan-status]');
     const buttons = [...host.querySelectorAll('[data-plan-buy]')];

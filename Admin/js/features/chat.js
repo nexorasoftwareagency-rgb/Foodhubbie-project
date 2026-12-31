@@ -50,8 +50,7 @@ let _usageData = null;          // today's usage snapshot
 let _threadUnsub = null;        // messages listener for the ONE open thread
 let _threadBoundId = null;
 let _windowConfirmArmed = false; // admin already acknowledged the closed-window warning
-let _waActive = false;           // outlet exists on the official WhatsApp API
-let _waTransport = '';           // bot/transport: 'meta' means Cloud Functions send
+
 let _contactSubsWired = false;   // the contact module's listeners are bound once
 
 function _chatRef(sub) { return Outlet.ref(`chats${sub ? '/' + sub : ''}`); }
@@ -110,11 +109,7 @@ function _displayName(customerId, meta) {
 function _botLiveness() {
     const online = window._botOnline === true;
     const lastSeen = Number(window._botLastSeen || 0);
-    // A meta-transport outlet sends from Cloud Functions, so the Baileys
-    // heartbeat says nothing about whether a reply leaves: the socket host is
-    // not in the path. A linked, active number means replies go out now.
-    const viaCloud = _waTransport === 'meta' && _waActive;
-    return { online: online || viaCloud, lastSeen, known: lastSeen > 0, viaCloud };
+    return { online, lastSeen, known: lastSeen > 0, viaCloud: window._waRoute === 'cloud-linked' };
 }
 
 function _agoLabel(ms) {
@@ -137,6 +132,11 @@ function _renderBotStatus() {
         el.className = 'chat-bot-status chat-bot-status--info';
         return;
     }
+    if (!online && window._waRoute?.startsWith('cloud-')) {
+        el.textContent = 'WhatsApp Cloud link unavailable. Ask the platform admin to check the number before replying.';
+        el.className = 'chat-bot-status chat-bot-status--info';
+        return;
+    }
     if (online) {
         el.textContent = '';
         el.className = 'chat-bot-status hidden';
@@ -153,7 +153,7 @@ function _updateComposerHint() {
     if (!input) return;
     const { online } = _botLiveness();
     const demo = window.__demoMode === true;
-    input.placeholder = (!online && !demo)
+    input.placeholder = !online && !demo && window._waRoute?.startsWith('cloud-') ? 'Check WhatsApp Cloud before replying' : (!online && !demo)
         ? 'Bot offline — this reply will be queued'
         : 'Type a message';
 }
@@ -580,7 +580,7 @@ async function _sendMessage() {
         if (demo) {
             showToast('Sandbox — reply stored here, not delivered to WhatsApp.', 'info', 4000);
         } else if (!online) {
-            showToast('Bot offline — reply queued until it reconnects.', 'info', 5000);
+            showToast(window._waRoute?.startsWith('cloud-') ? 'Cloud link unavailable. Delivery is unconfirmed.' : 'Bot offline — reply queued until it reconnects.', 'info', 5000);
         }
     } catch (e) {
         showToast('Could not send message: ' + (e?.message || e), 'error');
@@ -773,11 +773,11 @@ function _checkBotStatus() {
     if (_pairUnsub) { _pairUnsub(); _pairUnsub = null; }
     _onboardingDismissed = false; // fresh visit — onboarding gets priority again
     let pair = null;
-    let waActive = false;
+    
     const apply = () => {
         const tab = document.getElementById('tab-chat');
         if (!tab) return;
-        if ((pair && pair.status === 'connected') || waActive) _hideOnboarding();
+        if ((pair && pair.status === 'connected') || window._waRoute !== 'device') _hideOnboarding();
         else if (!_onboardingDismissed) _showOnboarding(pair);
     };
     const unsubPair = onValue(Outlet.ref('bot/pair'), (snap) => {
@@ -786,24 +786,9 @@ function _checkBotStatus() {
     }, (err) => {
         console.warn('[Chat] pair listener error:', err);
     });
-    // Supreme Meta-linked outlets never write bot/pair (transport=meta skips the
-    // Baileys pair chain) — also treat outlets/{oid}/whatsapp.status 'active'
-    // (written by Embedded Signup linking) as connected.
-    const unsubWa = onValue(Outlet.ref('whatsapp/status'), (snap) => {
-        waActive = snap.val() === 'active';
-        _waActive = waActive;
-        apply();
-        _renderBotStatus();
-        _updateComposerHint();
-    }, () => {});
-    // Which transport owns this outlet decides whether the heartbeat gate above
-    // is even meaningful: 'meta' sends from Cloud Functions.
-    get(Outlet.ref('bot/transport')).then((snap) => {
-        _waTransport = String(snap.val() || '').toLowerCase();
-        _renderBotStatus();
-        _updateComposerHint();
-    }).catch(() => {});
-    _pairUnsub = () => { unsubPair(); unsubWa(); };
+    window.addEventListener('botStatusChange', apply);
+    apply();
+    _pairUnsub = () => { unsubPair(); window.removeEventListener('botStatusChange', apply); };
 }
 
 function _showOnboarding(pair) {

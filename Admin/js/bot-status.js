@@ -32,8 +32,12 @@ if (!window.__botStatusInit) {
   let _lastSeen = 0;
   let _online = false;
   let _known = false;
+    let _transport = null, _linked = null, _generation = 0;
+    let _channelStops = [];
 
   function _evaluate() {
+    if (_transport === 'meta') return _linked === true;
+        if (!_transport || _transport === 'unknown') return false;
     return _rawStatus === 'Online' && _lastSeen > 0 && (Date.now() - _lastSeen) < FRESH_MS;
   }
 
@@ -53,16 +57,24 @@ if (!window.__botStatusInit) {
     const changed = !_known || online !== _online;
     _online = online;
     _known = true;
-    window._botOnline = online;
-    window._botLastSeen = _lastSeen;
+    window._waRoute = _transport === null ? 'checking' : _transport === 'meta'
+            ? (_linked === null ? 'cloud-unknown' : _linked ? 'cloud-linked' : 'cloud-inactive')
+            : _transport === 'unknown' ? 'unknown' : 'device';
+        window._botOnline = online;
+    window._botLastSeen = _transport === 'meta' ? 0 : _lastSeen;
     if (!changed && !force) return;
     window.dispatchEvent(new CustomEvent('botStatusChange', {
-      detail: { online, lastSeen: _lastSeen }
+      detail: { online, lastSeen: window._botLastSeen, route: window._waRoute }
     }));
     logger.info('BOT', `Bot status changed: ${online ? 'ONLINE' : 'OFFLINE'} (last seen: ${ _lastSeen ? new Date(_lastSeen).toLocaleTimeString() : 'never'})`);
   }
 
   function _detachListener() {
+        _generation++;
+        _channelStops.splice(0).forEach(stop=>stop());
+        _transport=null; _linked=null;
+        _rawStatus=''; _lastSeen=0; _known=false;
+        window._waRoute='checking'; window._botOnline=false; window._botLastSeen=0;
     if (typeof _statusListener === 'function') { try { _statusListener(); } catch (e) {} }
     _statusListener = null;
     _currentRef = null;
@@ -96,9 +108,14 @@ if (!window.__botStatusInit) {
   // put the same outlet name behind a different business).
   function _attachListener(force) {
     const path = _resolvedPath();
-    if (!path) return;
+    if (!_authed || !path) {
+      _detachListener();
+      _setStatus('', 0, true);
+      return;
+    }
     if (!force && path === _attachedPath) return;
     _detachListener();
+    _setStatus('', 0, true);
     const outlet = Outlet.current;
     try {
       const statusRef = tenantRef(outlet, 'bot/status');
@@ -106,11 +123,25 @@ if (!window.__botStatusInit) {
         throw new Error('Outlet.ref returned invalid reference: ' + typeof statusRef);
       }
       _currentRef = statusRef;
-      const unsub = onValue(statusRef, (snap) => {
+      const generation = _generation;
+            const watch = (name, assign) => {
+                const apply = (value, failed) => {
+                    if (generation !== _generation) return;
+                    assign(value, failed);
+                    _setStatus(_rawStatus, _lastSeen, true);
+                };
+                const stop=onValue(tenantRef(outlet,name),snap=>apply(snap.val(),false),()=>apply(null,true));
+                if(typeof stop==='function') _channelStops.push(stop);
+            };
+            watch('bot/transport',(value, failed)=>{_transport=failed?'unknown':String(value||'device').toLowerCase();});
+            watch('whatsapp/status',(value, failed)=>{_linked=failed?null:value==='active';});
+            const unsub = onValue(statusRef, (snap) => {
+                if(generation!==_generation)return;
         const val = snap.val() || {};
         _setStatus(val.status, val.lastSeen, true);
       }, (err) => {
-        logger.warn('BOT', `Listener error: ${err.message}`);
+        if(generation!==_generation)return;
+                logger.warn('BOT', `Listener error: ${err.message}`);
         _setStatus('', 0, true);
       });
       _statusListener = (typeof unsub === 'function') ? unsub : null;

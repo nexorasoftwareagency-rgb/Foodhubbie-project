@@ -904,8 +904,21 @@ const _receiptLiveSample = {
     claimBy: 'Cashier — Preview Cashier'
 };
 let _receiptLiveTimer = null;
+const testReceipt = document.getElementById('btnTestReceipt');
+const testStatus = document.getElementById('receiptPrintStatus');
+testReceipt?.addEventListener('click', () => {
+    const frame = document.getElementById('receiptLiveFrame');
+    try {
+        if (!frame?.contentDocument?.getElementById('receiptTestLabel')) throw Error('Preview unavailable');
+        frame.contentWindow.print();
+        testStatus.textContent = 'Check the printed width and totals. The browser cannot confirm paper output.';
+    } catch {
+        testStatus.textContent = 'Could not open printing. Refresh the preview and check your printer settings.';
+    }
+});
 function renderReceiptLivePreview() {
     clearTimeout(_receiptLiveTimer);
+    if (testReceipt) testReceipt.disabled = true;
     _receiptLiveTimer = setTimeout(() => {
         const frame = document.getElementById('receiptLiveFrame');
         if (!frame || !frame.offsetParent || !window.ReceiptTemplates) return;
@@ -913,6 +926,13 @@ function renderReceiptLivePreview() {
         for (const [id, key] of Object.entries(_receiptLiveFields)) store[key] = val(id);
         _receiptLiveChecks.forEach(id => { store.config[id.replace('checkShow', 'show')] = isChecked(id); });
         frame.onload = () => {
+            if (!frame.contentDocument?.body?.textContent.trim()) return;
+            const label = frame.contentDocument.createElement('div');
+            label.id = 'receiptTestLabel';
+            label.textContent = 'TEST PRINT · NOT A SALE';
+            label.style.cssText = 'text-align:center;font:bold 12px monospace;border-bottom:1px dashed;padding:6px';
+            frame.contentDocument.body.prepend(label);
+            if (testReceipt) testReceipt.disabled = false;
             try { frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 4) + 'px'; } catch (e) { }
         };
         frame.srcdoc = window.ReceiptTemplates.generateThermalReceipt(_receiptLiveSample, store, false);

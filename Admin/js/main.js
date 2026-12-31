@@ -3,7 +3,7 @@ import { escapeHtml } from '../../shared/dom/escape.js';
 import { state } from './state.js';
 import { auth, db, serverTimestamp, ref, push, set } from './firebase.js';
 import { switchOutlet, openOutletInNewTab } from './branding.js';
-import { switchTab, toggleSidebar, toggleMobileCart, loadLucide } from './ui.js';
+import { canAccessTab, switchTab, toggleSidebar, toggleMobileCart, loadLucide } from './ui.js';
 import { initGestures } from './gestures.js';
 import { initAuth, userLogout } from './auth.js';
 import { initDemoMode } from './demo-mode.js';
@@ -916,7 +916,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         const age = Math.max(0, Math.floor((Date.now() - seen) / 60000));
         const ago = age < 1 ? 'just now' : age < 60 ? age+' min ago' : age < 1440 ? Math.floor(age/60)+' h ago' : Math.floor(age/1440)+' days ago';
         const syncLost = document.getElementById('connectionBanner')?.dataset.issue === 'true';
+        const route = window._waRoute;
+        const action = document.getElementById('fhCheckWhatsapp');
+        if (action) action.hidden = !state.adminData || !canAccessTab('chat') || window._botOnline === true || syncLost || route==='checking';
         el.textContent = syncLost ? 'Bot status unavailable while reconnecting.' :
+            window.__demoMode ? 'Demo only · Messages stay in this dashboard.' :
+            route === 'checking' ? 'Checking WhatsApp connection…' :
+            route === 'cloud-linked' ? 'WhatsApp Cloud linked · Check delivery in WhatsApp.' :
+            route === 'cloud-inactive' ? 'WhatsApp Cloud inactive · Ask the platform admin to check the linked number.' :
+            route === 'cloud-unknown' || route === 'unknown' ? 'WhatsApp connection could not be verified.' :
             window._botOnline === true ? 'WhatsApp bot online' :
             window._botOnline === false ? (seen ? 'Bot offline · Last contact '+ago+'. Check the WhatsApp connection.' : 'No bot heartbeat. Check WhatsApp setup.') :
             'Checking WhatsApp connection…';
@@ -924,6 +932,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     window.addEventListener('botStatusChange', renderBotHealth);
     window.addEventListener('fh-sync', renderBotHealth);
+    document.addEventListener('tenantResolved', renderBotHealth);
     setInterval(renderBotHealth, 60000);
     renderBotHealth();
 });

@@ -31,4 +31,10 @@ Release rule: A completed action can use a short confirmation. An unresolved con
 | Verified live | Staff guide showed five milestones. At 375 × 812 the Payroll tab had a legible Add staff button and full page title. |
 | Verified live | Later left an Update available button. It reopened the save-first prompt. Inventory reported one item below minimum. Settings opened without a false unsaved warning. |
 | Automated | Chromium covered the order queue past 12 seconds, sync loss and recovery, promotion state, pending-to-confirmed verification with a fake provider, and staff lesson resume. |
-| Follow-up | Check actual WhatsApp delivery only after the outlet reconnects, verify settlement with an approved test payment, and test a physical printer separately. Browser print dialog errors cannot establish hardware availability. |
+| Follow-up | Check actual WhatsApp delivery only after the outlet reconnects, verify settlement with an approved test payment, and test a physical printer separately. Browser print dialog errors cannot establish hardware availability.
+
+## Follow-up verification · 31 December
+
+- WhatsApp — exercise linked and inactive Cloud numbers, device heartbeat expiry and outlet rebinding in Chromium. A link alone proves no delivery. Confirm receipt on an authorised test number before closing.
+- Receipts — Settings → Receipt & Dev → Print test receipt. Check the TEST PRINT label, width and totals on paper. Windows reported no connected printer. Leave existing jobs untouched.
+- Billing — production checkout is disabled server-side. Check disabled controls on production and mock pending → confirmed in isolation. Provider settlement remains open. |

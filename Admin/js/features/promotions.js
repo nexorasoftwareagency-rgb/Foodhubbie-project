@@ -302,7 +302,11 @@ function _refreshLaunchButton() {
 function _setOfflineBanner(offline) {
     const banner = document.getElementById('promotionsOfflineBanner');
     if (!banner) return;
-    banner.classList.toggle('hidden', !offline);
+    const label = banner.querySelector('span');
+    if (label) label.textContent = window._waRoute === 'device'
+        ? 'Campaigns require WhatsApp Cloud. Ask the platform admin to link a number.'
+        : 'Campaigns cannot start until the WhatsApp Cloud connection is verified.';
+    banner.classList.toggle('hidden', !offline && window._waRoute === 'cloud-linked');
     _renderPromoStatus();
     _refreshLaunchButton();
 }
@@ -352,6 +356,7 @@ function _renderPromoStatus() {
         : killed
             ? 'Sending is PAUSED — emergency stop is engaged.'
             : !isConnected() ? 'Sync unavailable. Sending status is unconfirmed.'
+        : window._waRoute === 'device' || window._waRoute === 'cloud-inactive' ? 'Campaigns unavailable · Link WhatsApp Cloud to send promotions.'
         : !ready ? 'Promotions enabled · Waiting for the WhatsApp bot.'
         : 'Promotions enabled · Check campaigns for delivery status.';
     ['promoKillWidget', 'promoPageKillWidget'].forEach(id => {
