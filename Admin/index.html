@@ -4547,6 +4547,17 @@
             <!-- PAYMENTS TAB -->
 
             <div id="tab-payments" class="tab-content hidden">
+                <details id="receiptArchivePanel" class="mob-card" style="padding:16px;margin-bottom:16px">
+                    <summary style="cursor:pointer;font-size:16px;font-weight:700">Receipt history</summary>
+                    <p class="text-muted-small" style="margin:10px 0">Original Admin settlements · Enter a full receipt number for direct lookup, or search each page by order, table, payment method or amount.</p>
+                    <form style="display:flex;gap:8px;flex-wrap:wrap">
+                        <input type="search" aria-label="Find a receipt" placeholder="Receipt number, order or table" style="flex:1;min-width:150px;padding:10px;border:1px solid #cbd5e1;border-radius:8px">
+                        <button type="submit" class="btn-primary">Search</button>
+                    </form>
+                    <p role="status" class="text-muted-small" style="margin-top:10px"></p>
+                    <div data-results></div>
+                    <button type="button" class="btn-secondary" hidden data-older>Load older receipts</button>
+                </details>
 
                 <div class="mob-card mob-table-card">
 
@@ -8941,7 +8952,7 @@
 
     <script src="firebase-config.js?v=5.4.5" defer></script>
 
-    <script src="receipt-templates.js?v=5.4.9" defer></script>
+    <script src="receipt-templates.js?v=5.4.10" defer></script>
 
     <script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js" crossorigin="anonymous" defer></script>
     <script src="https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js" crossorigin="anonymous" defer></script>

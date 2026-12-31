@@ -70,7 +70,22 @@ const appOrder = (over = {}) => ({
   items: [{ name: 'Margherita', quantity: 1, unitPrice: 199, total: 199 }], ...over
 });
 
+const archived = {actor:'CASH',anchor:'SOLD',issuedAt:{'.sv':'timestamp'},store:{storeName:'Sample'},bill:{total:100,paymentStatus:'Paid'}};
+const archivePath='/receiptArchive/b1/pizza';
+const sale = key=>({
+  [OUT.slice(1)+'/orders/SOLD']:{...appOrder(),orderId:'SOLD',source:'POS',total:100,paymentStatus:'Paid',receiptId:key},
+  [archivePath.slice(1)+'/'+key]:archived
+});
 const cases = [
+  ['receipt without paid order refused',()=>call('PUT',archivePath+'/a',jwt('CASH'),archived),'deny'],
+  ['receipt and sale commit together',()=>call('PATCH','/',jwt('CASH'),sale('a')),200],
+  ['receipt can be read in outlet',()=>call('GET',archivePath+'/a',jwt('CASH')),200],
+  ['archive private to outlet',()=>call('GET',archivePath,jwt('OTHERMGR')),'deny'],
+  ['disabled staff blocked',()=>call('GET',archivePath,jwt('OFFMGR')),'deny'],
+  ['customer cannot read receipt',()=>call('GET',archivePath+'/a',ANON1),'deny'],
+  ['receipt cannot be edited',()=>call('PUT',archivePath+'/a/bill/total',jwt('CASH'),10),'deny'],
+  ['receipt cannot be deleted',()=>call('DELETE',archivePath+'/a',jwt('CASH')),'deny'],
+  ['second receipt on paid order refused',()=>call('PATCH','/',jwt('CASH'),sale('b')),'deny'],
   // ── restaurant app orders (source APP) ──
   ['app: anon user places a delivery order', () => call('PUT', `${OUT}/orders/APP-1`, ANON1, appOrder()), 200],
   ['app: anon user places a pickup order', () => call('PUT', `${OUT}/orders/APP-P1`, ANON1, appOrder({ orderId: 'APP-P1', type: 'Pickup', orderMode: 'pickup', paymentMethod: null })), 200],

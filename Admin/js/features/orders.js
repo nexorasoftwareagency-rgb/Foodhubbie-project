@@ -1239,6 +1239,7 @@ async function confirmCollection(order) {
 }
 
 export async function markAsPaid(id) {
+    const expectedOutlet = Outlet.ref('orders').toString();
     const order = state.ordersMap.get(id);
     if (!order) {
         showToast("Order not found!", "error");
@@ -1248,7 +1249,7 @@ export async function markAsPaid(id) {
     const method = await confirmCollection(order);
     if (!method) return;
     try {
-        await update(Outlet.ref(`orders/${id}`), { paymentMethod: method, paymentStatus: "Paid", paidAt: serverTimestamp() });
+        await (await import('./receipt-history.js')).recordOrderPayment(id,order,{ paymentMethod: method, paymentStatus:'Paid', paidAt:serverTimestamp() },expectedOutlet);
         if (['Delivered','Served'].includes(order.status) && order.source !== 'POS') void confirmPlanUsage(id);
         logAudit("Payments", `Marked Order Paid: #${formatOrderId(order.orderId || id)} via ${method}`, id);
         showToast(`Order marked as PAID via ${method}`, "success");
@@ -1258,6 +1259,7 @@ export async function markAsPaid(id) {
 }
 
 export async function saveDeliveredOrder(id) {
+    const expectedOutlet = Outlet.ref('orders').toString();
     const order = state.ordersMap.get(id);
     if (!order) {
         showToast("Order not found!", "error");
@@ -1271,11 +1273,12 @@ export async function saveDeliveredOrder(id) {
     const method = alreadyPaid ? null : await confirmCollection(order);
     if (!alreadyPaid && !method) return;
     try {
-        await update(Outlet.ref(`orders/${id}`), {
-            status: "Delivered",
-            ...(alreadyPaid ? {} : {paymentMethod: method, paymentStatus:"Paid",paidAt:serverTimestamp()}),
-            deliveredAt: serverTimestamp()
-        });
+        const changes={status:'Delivered',deliveredAt:serverTimestamp()};
+        if (expectedOutlet!==Outlet.ref('orders').toString()) throw Error('Outlet changed');
+        if (alreadyPaid) await update(Outlet.ref(`orders/${id}`),changes);
+        else await (await import('./receipt-history.js')).recordOrderPayment(id,order,{
+            ...changes,paymentMethod:method,paymentStatus:'Paid',paidAt:serverTimestamp()
+        },expectedOutlet);
         if (order.source !== 'POS') void confirmPlanUsage(id);
         closeOrderDrawer();
         logAudit("Orders", `Order Delivered: #${formatOrderId(order.orderId || id)}`, id);

@@ -93,6 +93,7 @@ function _initPayTable() {
 }
 
 export function renderPayments(orders) {
+    import('./receipt-history.js').then(m=>m.initArchive()).catch(()=>{const s=document.querySelector('#receiptArchivePanel [role=status]');if(s)s.textContent='Refresh to load receipt history.';});
     _payData = orders || [];
     if (_payData.length > 0 && !document.getElementById('payDataTable')?.dataset.wired) {
         _initPayTable();

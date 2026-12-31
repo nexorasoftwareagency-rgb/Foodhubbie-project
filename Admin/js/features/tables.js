@@ -1946,6 +1946,18 @@ async function settleTable() {
     const paymentDetails = [...positivePayments.map(e => e.method+' ₹'+e.amount.toFixed(2)),
         ...(loyaltyTender ? ['Loyalty ₹'+(loyaltyTender.amountPaise/100).toFixed(2)] : [])].join(' + ') || 'Fully covered';
 
+    async function commitWithReceipt(updates) {
+        const history=await import('./receipt-history.js');
+        if (!unchanged()) throw Error('Bill changed. Review this session.');
+        const keys=bill.orders.filter(key=>_orders[key].status!=='Cancelled');
+        const items=keys.map(key=>({..._orders[key],paymentStatus:'Paid'}));
+        const receipt=window.ReceiptTemplates.tableOrder(items,{
+            status:'paid',paidAt:now,paidAmount:finalTotal,discount:discountValue,discountLabel,
+            paymentEntries,paymentMethod:primaryMethod,loyaltyTender
+        },{id:groupId ? sess.sessionId+' / '+groupId : sess.sessionId,number:t.number,openedAt:sess.openedAt});
+        await history.saveSettlement({...receipt,counterStaffUid},keys,updates,false,unchanged);
+    }
+
     if (groupId) {
         // GROUP PAYMENT — atomic multi-path update
         const gOrders = sess.orderGroups[groupId]?.orders || [];
@@ -1972,7 +1984,7 @@ async function settleTable() {
         if (loyaltyTender) updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/loyaltyTender`] = loyaltyTender;
 
         try {
-            await Outlet.multiUpdate(updates);
+            await commitWithReceipt(updates);
         saved = true;
         if (outlet===Outlet.current) offerReceipt(representativeOrderId,t.number,finalTotal);
             gOrders.filter(id => _orders[id]?.source === 'QR').forEach(id => void confirmPlanUsage(id));
@@ -2029,7 +2041,7 @@ async function settleTable() {
     updates[`tables/${tableId}/updatedAt`] = now;
 
     try {
-        await Outlet.multiUpdate(updates);
+        await commitWithReceipt(updates);
         saved = true;
         if (outlet===Outlet.current) offerReceipt(representativeOrderId,t.number,finalTotal);
         orders.filter(o => o.source === 'QR').forEach(o => void confirmPlanUsage(o.id));
@@ -2520,6 +2532,8 @@ async function _printBillForGroup(tableId, groupId, fromReview = false) {
     const {discountValue,discountLabel} = fromReview ? _billComputedDiscount(subtotal) : {};
     const reward = fromReview && _billReward ? {amountPaise:Math.round(_tableRewardAmount(subtotal,discountValue)*100)} : null;
     try {
+        const linked = (bill.orders || []).map(id=>_orders[id]).find(o=>o?.paymentStatus==='Paid' && o.receiptId);
+        if (bill.paidAt && linked) return await printOrderReceipt(linked,true);
         const order = window.ReceiptTemplates.tableOrder((bill.orders || []).map(id=>_orders[id]),bill,{
             id:groupId ? sid+' / '+groupId : sid, number:table.number, openedAt:session.openedAt,
             name:'Table '+table.number+(groupId ? ' · '+bill.label : ''), discount:discountValue,discountLabel,reward,

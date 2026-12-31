@@ -1647,7 +1647,9 @@ export async function submitWalkinSale() {
                 (duePaise ? ' + ' + method + ' Rs ' + (duePaise / 100).toFixed(2) : '');
             orderData.paymentEntries = duePaise ? [{ method, amount: duePaise / 100 }] : [];
         }
-        await set(Outlet.ref(`orders/${orderId}`), orderData);
+        const history = await import('./receipt-history.js');
+            if (Outlet.current !== saleOutlet) throw Error('Outlet changed. Review sale before continuing.');
+            const receipt = await history.saveSettlement(orderData,[orderId],{},true);
         savedOrderId = orderId;
         logger.firebase('POS', `Order saved: ${orderId}`);
 
@@ -1747,7 +1749,8 @@ export async function submitWalkinSale() {
         logger.success('POS', `Sale completed: #${orderId} (Total: ₹${total}, ${state.walkinPayMethod || 'Cash'})`);
 
         // 4. Print Receipt (best-effort — a printer failure must not fail the sale)
-        printOrderReceipt({...orderData,paidAt:Date.now()}).catch(e => console.warn('[POS] receipt print failed:', e?.message || e));
+        if (Outlet.current===saleOutlet) import('./printing.js').then(m=>m.showArchivedReceipt(receipt.id,receipt,false))
+                .catch(()=>ui.showToast('Sale saved. Reprint from Payments.','warning'));
         logger.info('POS', 'Receipt print requested');
 
         // 4. Reset (no confirm — the sale is already written)

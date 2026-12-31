@@ -20,6 +20,13 @@ Verification · 31 December 2026
 - Simulated — closed table recovered ₹90 from ₹80 + ₹20 less ₹10. Rider collection showed ₹132.90 on ₹332.90 less ₹200 in rewards. Automated tests checked QR visibility with a configured sample QR. Live sample documents intentionally omit payment QR images.
 - Still open — production payment and refund lifecycle, authenticated rider handover, concurrent devices, PDF visual verification, physical printer and QR scanning. No real money or order changes during these tests.
 
+Release 3 · Admin receipt history
+
+- New Admin POS sales, table and group settlements, Record payment and paid handover writes include a receipt in the same database update. Each outlet has a separate, create-only archive. This records operator submissions, not independent provider confirmation.
+- Payments → Receipt history opens 25 records at a time. Search by exact receipt ID across the archive or filter loaded pages by order ID, table, payment method or amount. Copies represent the original payment. Later adjustments remain separate. Customer phone numbers, addresses, notes and payment QR images are excluded.
+- Existing settlements and rider-only payments still use order reconstruction. Current receipt templates render the saved facts. No backfill or independent GST numbering. Request logging is best effort and cannot confirm physical printing.
+- Local emulator tests cover creation, duplicate refusal, outlet boundaries and edit/delete denial. Verify end-to-end handover, archived PDF layout and real printing separately.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Add stable receipt IDs, immutable outlet and tax snapshots, payment methods, collector and print audit. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

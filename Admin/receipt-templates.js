@@ -165,6 +165,9 @@ window.ReceiptTemplates = {
                 <div class="center">
                 ${order.receiptCopy ? '<div class="reprint-tag bold">DUPLICATE COPY</div>' : ''}
                     
+                    <div class="bold">${order.receiptNumber ? 'Receipt '+this.escapeHtml(order.receiptNumber) : ''}</div>
+                    ${order.archived ? '<div>Original settlement · Later adjustments excluded</div>' : ''}
+                    ${order.reconstructed ? '<div>Reconstructed from order records</div>' : ''}
                     <!-- Store Branding -->
                     ${(!store.config || store.config.showStoreName !== false) ? `
                         ${store.entityName ? `<div class="store-entity bold">${this.escapeHtml(store.entityName)}</div>` : ''}
@@ -231,7 +234,7 @@ window.ReceiptTemplates = {
                 </div>
 
                 <div class="mt-10" style="font-size: 0.85rem;">
-                    <div class="bold">Customer: ${this.escapeHtml(order.customerName || 'Guest')}</div>
+                    ${order.customerName ? `<div class="bold">Customer: ${this.escapeHtml(order.customerName)}</div>` : ''}
                     ${order.phone && order.phone !== "Walk-in" ? `<div>Contact: ${this.escapeHtml(order.phone)}</div>` : ''}
                     ${order.customerNote ? `<div style="margin-top:8px; padding: 8px; border: 1px dashed #000; font-size: 0.7rem; line-height:1.4;"><strong>NOTE:</strong> ${this.escapeHtml(order.customerNote)}</div>` : ''}
                 </div>

@@ -1,6 +1,6 @@
 import { Outlet, get, query, orderByChild, equalTo, limitToLast } from '../firebase.js';
 import { updateStatus } from './orders.js';
-import { standardizeOrderData, showToast, formatOrderId } from '../utils.js';
+import { standardizeOrderData, showToast, formatOrderId, logAudit } from '../utils.js';
 import { getRoles } from '../ui.js';
 
 /**
@@ -156,16 +156,29 @@ export function reportFoot(doc, storeName) {
 
 
 // Receipt preview state
-let _previewHtml = null;
+let _previewHtml = null, _previewReceiptId = null;
 
 /**
  * Main function to print an order receipt
  * @param {Object} rawOrder - The raw order data from Firebase
  * @param {Boolean} isReprint - Whether this is a reprint (affects template branding)
  */
+export function showArchivedReceipt(id,record,copy) {
+    const bill=record.bill;
+    const order={...bill,receiptNumber:id,receiptCopy:copy,archived:copy,
+        items:Object.values(bill.items || {}).map(i=>({...i,quantity:Number(i.quantity)}))};
+    const html=window.ReceiptTemplates.generateThermalReceipt(order,{...record.store,paymentQR:''},copy);
+    if(copy) showReceiptPreview(html,id);
+    else printWithIframe(html);
+}
+document.addEventListener('switchOutlet',closeReceiptPreview);
 export async function printOrderReceipt(rawOrder, isReprint = false) {
     console.time('[Print] Receipt Generation');
+    if (isReprint && rawOrder.receiptId && rawOrder.paymentStatus==='Paid' && !/refund|cancel|void/i.test(rawOrder.status)) {
+        return (await import('./receipt-history.js')).openArchived(rawOrder.receiptId);
+    }
     const o = standardizeOrderData(rawOrder);
+    if (o && isReprint && o.paymentStatus==='Paid') o.reconstructed=true;
     if (!o) return;
 
     const outlet = Outlet.current, business = window.currentBusinessId;
@@ -303,7 +316,8 @@ function printWithIframe(html) {
  * Renders receipt HTML directly into modal (no iframe scaling hacks),
  * fills viewport, maintains 80mm aspect ratio.
  */
-function showReceiptPreview(html) {
+function showReceiptPreview(html,id=null) {
+    _previewReceiptId=id;
     _previewHtml = html;
     const modal = document.getElementById('receiptPreviewModal');
     const frame = document.getElementById('receiptPreviewFrame');
@@ -326,6 +340,7 @@ function showReceiptPreview(html) {
 }
 
 export function closeReceiptPreview() {
+    _previewReceiptId=null;
     _previewHtml = null;
     const modal = document.getElementById('receiptPreviewModal');
     if (modal) {
@@ -335,6 +350,7 @@ export function closeReceiptPreview() {
 }
 
 export function printReceiptFromPreview() {
+    if (_previewReceiptId) void logAudit('Receipts','Print requested '+_previewReceiptId);
     const html = _previewHtml;
     closeReceiptPreview();
     if (html) {
@@ -343,6 +359,7 @@ export function printReceiptFromPreview() {
 }
 
 export async function downloadReceiptPdf() {
+    if (_previewReceiptId) void logAudit('Receipts','PDF requested '+_previewReceiptId);
     await loadJSPDF();
     const html = _previewHtml;
     if (!html) return;
@@ -396,6 +413,9 @@ export async function printReceiptById(orderId) {
 
         const current = () => outlet === Outlet.current && business === window.currentBusinessId;
         if (!current()) return;
+        if (order.receiptId && order.paymentStatus==='Paid' && !/refund|cancel|void/i.test(order.status)) {
+            return await printOrderReceipt(order,true);
+        }
         if (order.sessionId && (order.tableId || order.source === 'QR') && order.status !== 'Cancelled' && order.paymentStatus !== 'Walkout') {
             const sid = order.sessionId;
             const safe = id => typeof id==='string' && !!id && !/[.#$\/\[\]]/.test(id);

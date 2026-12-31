@@ -100,6 +100,32 @@ assert.throws(()=>template.tableOrder([null],{},{}));
     assert.equal(due({total:50,loyaltyTender:{amountPaise:5000}}),0);
     assert.equal(due({total:10,paymentStatus:'Refunded'}),null);
   }
+  {
+    const utils=read('Admin/js/utils.js');
+    const normalise=Function('window',utils.slice(utils.indexOf('export const standardizeOrderData'),utils.indexOf('export const logAudit')).replace('export ','')+';return standardizeOrderData;')({});
+    const source=read('Admin/js/features/receipt-history.js').replace(/^import .*$/gm,'').replaceAll('export ','');
+    const shop={storeName:'Sample outlet',paymentQR:'private-qr'};
+    const db={}, auth={currentUser:{uid:'cashier'}}, outlet={current:'pizza',ref:x=>x};
+    const writes=[];
+    const api=Function('db','auth','ref','push','get','update','serverTimestamp','Outlet','tenantPath','BUSINESS_ID','standardizeOrderData',
+      source+';return {saveSettlement,recordOrderPayment,validId};')(db,auth,(_,path)=>path,()=>({key:'-0123456789012345678'}),
+      async path=>({val:()=>path==='settings/Store'?shop:{}}),async (_,patch)=>writes.push(patch),()=>1234,outlet,(_,x)=>'tenant/'+x,()=>'b1',normalise);
+    const raw={orderId:'one',items:[{name:'Pizza',qty:1,price:100}],subtotal:100,tax:5,total:105,paymentMethod:'UPI',
+      paymentStatus:'Paid',customerNote:'secret note',phone:'private contact',loyaltyTender:{amountPaise:500,entry:'private-token'},totalDue:100};
+    const result=await api.saveSettlement(raw,['one'],{},true);
+    assert.ok(api.validId(result.id));
+    assert.equal(writes[0]['tenant/orders/one'].receiptId,result.id);
+    const record=writes[0]['receiptArchive/b1/pizza/'+result.id];
+    shop.storeName='New outlet name';raw.items[0].price=500;
+    assert.equal(record.store.storeName,'Sample outlet');
+    assert.equal(record.bill.items[0].price,100);
+    assert.equal(record.bill.tax,5);
+    assert.doesNotMatch(JSON.stringify(record),/private-|secret note|private contact/);
+    await api.saveSettlement(raw,['one','two'],{'orders/one/paymentStatus':'Paid','orders/two/paymentStatus':'Paid'});
+    assert.equal(writes[1]['tenant/orders/one/receiptId'],writes[1]['tenant/orders/two/receiptId']);
+    await assert.rejects(()=>api.saveSettlement(raw,['one'],{},false,()=>false));
+    assert.equal(writes.length,2);
+  }
   const html=read('Admin/index.html');
   const banner=html.split('// A network interface')[1].split('</script>')[0];
   await p.setContent('<div class="hidden" id="connectionBanner"><span></span></div><div id="promoKillWidgetStatus"></div>');
