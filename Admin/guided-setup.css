@@ -1,5 +1,11 @@
 /* Keep the Settings scroller inside the content column, even on short laptops. */
 #tab-settings,#tab-settings>.panel,#tab-settings .settings-grid{min-width:0;max-width:100%;box-sizing:border-box}
+.fh-directory{margin:4px 0 10px;font-size:13px;color:#174876}
+.fh-directory summary{padding:7px 0;cursor:pointer;font-weight:650}
+.fh-directory>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));padding:12px;background:#f2f7fb;border-radius:12px;gap:12px}
+.fh-directory strong{display:block;margin:4px 8px}
+.fh-directory button{display:block;width:100%;padding:9px 8px;text-align:left;border:0;background:transparent;color:inherit;cursor:pointer;font-size:13px;border-radius:6px}
+.fh-directory button:hover,.fh-directory button:focus-visible{background:white;text-decoration:underline}
 .fh-settings-rail{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;gap:6px;align-items:center;max-width:100%;min-width:0;margin:4px 0 18px}
 .fh-settings-rail>button{border:1px solid #dbe3ea;background:white;color:#164975;border-radius:12px;height:42px;font:24px/1 system-ui;cursor:pointer}
 .fh-settings-rail>button:disabled{opacity:.35;cursor:default}
@@ -49,7 +55,26 @@
 #fhCoach .fh-coach-list{max-height:min(47dvh,430px);overflow:auto;margin:8px 0}
 #fhCoach .fh-lesson{display:block;width:100%;text-align:left;padding:12px;background:#f6f9fd;margin:0 0 6px;line-height:1.4}
 #fhCoach .fh-lesson small{font-weight:400;margin-top:3px}
+#tab-dashboard.fh-service #fhWelcome,#tab-dashboard:has(#setupChecklist:not([style*="display: none"]):not(:empty)) #fhWelcome{display:none}
+#tab-dashboard.fh-service #setupChecklist{margin-top:8px}
+#planBillingHost .fh-products{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+#planBillingHost .fh-products button{margin-top:auto}
+#planBillingHost .fh-products h3{margin:0}
+#planBillingHost .fh-products .fh-current{border:2px solid #1f7862}
+#planBillingHost .fh-products small{font-weight:650;color:#1f7862}
+#priorityOrderList .priority-card-v4:first-child{border:2px solid #ce510f;background:#fff8f2}
+.fh-next-order{display:block;color:#9e3906;font-size:13px;margin-bottom:8px}
+.fh-setup-all summary{cursor:pointer;padding:12px 0;font-weight:600}
+#smWorkspace:has(.sm-subtab.active:not([data-sm-page=staff])) #btnAddStaff{background:transparent;color:#164879;border:1px solid #bdcddd;box-shadow:none}
 #fhCoach .fh-lesson:hover{background:#e6effb}
+#fhCoach .fh-lesson.fh-pick{background:#12497e;color:white;padding:14px 16px;border-radius:13px}
+#fhCoach .fh-pick:hover{background:#093960}
+#fhCoach .fh-pick span{display:block;color:#bde4ff;font-size:11px;text-transform:uppercase;letter-spacing:.09em;margin-bottom:6px}
+#fhCoach .fh-pick strong{display:block;font-size:16px;color:white}
+#fhCoach .fh-pick small{display:block;color:#e3f3ff}
+#fhCoach .fh-selected{box-shadow:inset 0 -3px #12497e}
+#fhCoach .fh-other,#fhCoach .fh-skip{background:transparent;text-decoration:underline;text-underline-offset:3px}
+#fhCoach .fh-other{width:100%}
 body .fh-spot{outline:3px solid #e9651a!important;outline-offset:3px!important;box-shadow:0 0 0 6px #ffb4684a!important;scroll-margin:16px}
 @media(max-width:760px){
 .fh-alert-grid{grid-template-columns:minmax(0,1fr)}

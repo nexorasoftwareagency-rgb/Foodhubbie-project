@@ -211,7 +211,8 @@ function render(el, tasks, outletLabel) {
                 <span class="setup-progress__fill" style="width:${pct}%"></span>
             </span>
         </div>
-        <ul class="setup-steps">${rows}</ul>`;
+        <details class="fh-setup-all" ${el.querySelector?.('.fh-setup-all')?.open ? 'open' : ''}><summary>All setup steps (${tasks.length})</summary>
+        <ul class="setup-steps">${rows}</ul></details>`;
 
     const byId = Object.fromEntries(tasks.map(t => [t.id, t]));
     el.querySelectorAll('[data-setup-goto]').forEach(btn => {

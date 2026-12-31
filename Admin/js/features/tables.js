@@ -3312,6 +3312,7 @@ export function loadTableManagement() {
 }
 
 window.__tables = {
+    activeTickets: orders => kitchenQueue(orders, _tables, _sessions).active,
     kitchenCount: orders => kitchenQueue(orders, _tables, _sessions).active.length,
     openEditor: _openTableEditor,
     delete: _deleteTable, openDrawer: _openTableDrawer, closeDrawer: _closeTableDrawer,

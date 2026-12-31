@@ -61,7 +61,15 @@ try {
  assert.equal(cards.length,4);assert.equal(cards[0]===cards[1],width>600);
  assert.ok(await rail.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
  const opener=width===360?'#fhGuideMobile':'#fhGuideOpen';
- await click(opener);await action('First setup');
+ await click('.fh-directory summary');
+await p.locator('.fh-directory button').filter({hasText:'Delivery Fee'}).click();
+assert.equal(await p.locator('.fh-directory').evaluate(el=>el.open),false);
+await click(opener);
+assert.equal(await p.locator('.fh-lesson:visible').count(),1);
+await click('.fh-other');
+assert.ok(await p.locator('.fh-lesson:visible').count()>1);
+await action('First setup');
+assert.equal(await p.locator('.fh-lesson:visible').count(),1);
  assert.ok(await p.locator('#fhCoach .fh-lesson').count()>10);
  await action('All guides');
  assert.equal(await p.locator('.fh-lesson').filter({hasText:'Record a business expense'}).count(),1);

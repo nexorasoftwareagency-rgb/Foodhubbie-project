@@ -17,6 +17,11 @@
 
     <!-- ============ CRITICAL INLINE CSS (render-blocking, prevents FOUC on refresh) ============ -->
     <style>
+    /* Give the order total and submission control priority over optional fields. */
+    #coNote:placeholder-shown:not(:focus),#checkoutNote:placeholder-shown:not(:focus){min-height:42px;height:42px;box-sizing:border-box}
+    #coNote:focus,#checkoutNote:focus{min-height:76px}
+    #btnCoApply,#btnApplyDiscount{background:transparent;color:inherit;border:1px solid currentColor;box-shadow:none}
+    #coSummary #btnCoPlace,#cartSummaryWrap #btnPlaceOrder{min-height:48px;font-weight:700}
         /* Reset — prevents raw HTML flash on hard refresh before external CSS loads */
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
         html, body { height: 100%; }
@@ -172,7 +177,7 @@
 
             <div id="coPickupNote" class="co-loc-status hidden">You will collect this order from the restaurant. We will notify you as soon as it is ready.</div>
             <div class="form-group-mini">
-                <label for="coNote">Special Note (Optional)</label>
+                <label for="coNote">Kitchen instructions (optional)</label>
                 <textarea id="coNote" placeholder="e.g. Extra spicy, no onion…" rows="2" maxlength="200"></textarea>
             </div>
             <div class="form-group-mini hidden" id="coRewardWrap">
@@ -362,7 +367,7 @@
                 </div>
             </div>
             <div class="form-group-mini">
-                <label for="checkoutNote">Special Note (Optional)</label>
+                <label for="checkoutNote">Kitchen instructions (optional)</label>
                 <textarea id="checkoutNote" name="note" placeholder="e.g. Birthday celebration, allergens…" rows="2" maxlength="200"></textarea>
             </div>
             <div class="form-group-mini discount-input-wrap" id="discountInputWrap">

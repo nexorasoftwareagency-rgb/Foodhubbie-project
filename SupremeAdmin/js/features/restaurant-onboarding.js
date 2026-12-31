@@ -148,7 +148,7 @@ export async function render() {
               <svg data-lucide="arrow-left"></svg> Back
             </button>
             <button type="submit" class="btn btn-primary" id="onboard-submit">
-              <svg data-lucide="arrow-right"></svg> Next
+              <svg data-lucide="arrow-right"></svg> Next · ${STEPS[1]}
             </button>
           </div>
         </div>
@@ -196,7 +196,7 @@ function goStep(next) {
   if (back) back.hidden = step === 0;
   const submit = document.getElementById('onboard-submit');
   if (submit && step < STEPS.length - 1) {
-    submit.innerHTML = `<svg data-lucide="arrow-right"></svg> Next`;
+    submit.innerHTML = `<svg data-lucide="arrow-right"></svg> Next · ${STEPS[step + 1]}`;
   }
   if (step === STEPS.length - 1) {
     if (submit) submit.innerHTML = `<svg data-lucide="check"></svg> Create restaurant`;

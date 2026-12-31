@@ -462,7 +462,7 @@ export async function renderOrders(snap) {
     // Update Dashboard Elements using snapshot data (not paginated).
     // Use ordersMap which is populated from the latest onValue snapshot.
     if (activeTab === 'dashboard') {
-        const snapshotOrders = Array.from(state.ordersMap.entries()).map(([id, o]) => ({ id, ...o }));
+        const snapshotOrders = Array.from(state.ordersMap.entries()).map(([id, o]) => ({ ...o, id }));
         updateDashboardStats(snapshotOrders);
         renderPriorityOrders(snapshotOrders);
         renderTopItems(snapshotOrders);
@@ -800,26 +800,30 @@ async function renderPriorityOrders(orders) {
                 window.openOrderDrawer(card.dataset.orderId);
             }
         });
+        container.addEventListener('keydown', e => {
+            if (e.target.matches('.priority-card-v4') && ['Enter',' '].includes(e.key)) {
+                e.preventDefault();
+                e.target.click();
+            }
+        });
         container.dataset.hasListener = "true";
     }
 
-    const priorityStatuses = ["placed", "confirmed", "ready", "pending"];
-    const priority = orders
-        .filter(o => priorityStatuses.includes(String(o.status || "").toLowerCase()))
-        .sort((a, b) => {
-            const weights = { "placed": 4, "confirmed": 3, "pending": 2, "ready": 1 };
-            const statusA = String(a.status || "").toLowerCase();
-            const statusB = String(b.status || "").toLowerCase();
-            return (weights[statusB] || 0) - (weights[statusA] || 0);
-        })
-        .slice(0, 8); // Show a few more on dashboard
+    // Use the same service window and open-table exceptions as Kitchen.
+    const tickets = Object.fromEntries(orders.map(o => [o.id, o]));
+    const live = window.__tables?.activeTickets?.(tickets) ?? kitchenQueue(tickets).active;
+    const rank = { Placed: 0, Ready: 1, Confirmed: 2 };
+    const priority = live.filter(o => !o.training && o.source !== 'TRAINING')
+        .sort((a,b) => rank[a.status] - rank[b.status] || a.createdAt - b.createdAt)
+        .slice(0, 8);
+    document.getElementById('tab-dashboard')?.classList.toggle('fh-service', priority.length > 0);
 
     if (priority.length === 0) {
-        container.innerHTML = `<div class="empty-state-mini"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px;"><path d="M20 6 9 17l-5-5"/></svg>No pending orders right now.</div>`;
+        container.innerHTML = `<div class="empty-state-mini"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px;"><path d="M20 6 9 17l-5-5"/></svg>No active tickets. View all orders for history.</div>`;
         return;
     }
 
-    container.innerHTML = priority.map(o => {
+    container.innerHTML = priority.map((o, index) => {
         const id = o.id;
         const status = o.status || "Placed";
         const type = o.type || 'Online';
@@ -831,7 +835,8 @@ async function renderPriorityOrders(orders) {
         const itemsSummary = items.length > 0 ? items.map(i => `${i.qty}x ${i.name || i.item}`).join(', ') : "No items";
 
         return `
-            <div class="priority-card-v4 status-${safeStatusClass}" data-order-id="${id}" role="button" tabindex="0">
+            <div class="priority-card-v4 status-${safeStatusClass}" data-order-id="${escapeHtml(id)}" role="button" tabindex="0">
+            ${index===0 ? '<strong class="fh-next-order">'+({Placed:'Review new order',Ready:'Check handoff',Confirmed:'Check preparation'})[status]+'</strong>' : ''}
                 <div class="header">
                     <span class="order-id">#${formatOrderId(o.orderId || id)}</span>
                     <span class="time">${timeStr}</span>

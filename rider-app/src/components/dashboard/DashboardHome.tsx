@@ -35,13 +35,13 @@ export function DashboardHome() {
         <h2 className="text-[20px] font-extrabold tracking-tight text-foreground">
           Welcome, <b className="text-primary">{firstName}!</b>
         </h2>
-        <p className="text-[12.5px] text-muted-foreground mt-0.5">Ready for your next delivery?</p>
+        <p className="text-[12.5px] text-muted-foreground mt-0.5">{activeOrder ? "Continue your delivery" : isOnline ? "Online · Waiting for your next delivery" : "Go online when you’re ready for orders"}</p>
         <div className="text-[11px] font-semibold text-muted-foreground/70 mt-1.5">{today}</div>
       </div>
 
+      <ActiveDeliveryCard />
       <PerformanceGrid />
       <EarningsSummary />
-      <ActiveDeliveryCard />
 
       {!activeOrder && isOnline && <TripMap />}
     </div>

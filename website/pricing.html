@@ -24,7 +24,9 @@
 {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://foodhubbie.in/"},{"@type":"ListItem","position":2,"name":"Pricing","item":"https://foodhubbie.in/pricing"}]}
 </script>
 <style>
-  .plan-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .trial-next{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:20px 0;font-size:.9rem}
+    .plan-more summary{cursor:pointer;font-weight:700;padding:12px 0}
+    .plan-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .plan-options article{display:grid;gap:10px;justify-items:start;align-content:start}
   .plan-options p{margin:0}
   .plan-options .growth-plan{border-color:var(--accent)}
@@ -84,7 +86,7 @@
       <p class="lead">₹300/month for counter POS, 1% for table QR and Customer App orders, and 2.5% for WhatsApp bot orders.</p><p>Your outlet’s new rates take effect when confirmed at activation. Existing outlets keep their agreed rates until their next renewal.</p>
     </div>
     <div class="ctas" style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px">
-      <a class="btn" href="#plans">Compare Starter and Growth</a>
+      <a class="btn" href="#plans">Explore Starter and Growth</a>
       <a class="btn ghost" href="https://wa.me/919724649971?text=Hi%20FoodHubbie%20Team!%20I%20have%20a%20pricing%20question." target="_blank" rel="noopener">Ask on WhatsApp</a>
     </div>
   </div>
@@ -94,10 +96,12 @@
   <section id="plans" aria-labelledby="plans-title">
     <div class="section-head" style="text-align:left;margin:0 0 14px"><h2 id="plans-title">Choose a plan after signup</h2></div>
     <div class="plan-options">
-      <article class="card"><h3>Starter</h3><p>₹300/month prepaid for POS billing and core restaurant operations. No QR ordering, Customer App, riders or WhatsApp ordering.</p><a class="btn ghost" href="/signup">Start 5-day trial</a></article>
-      <article class="card growth-plan"><h3>Growth</h3><p>₹300/month plus 1% on QR and Customer App orders. Initially pay ₹1,300 (₹300 subscription + ₹1,000 usage credit). Includes the restaurant website, delivery, riders and loyalty.</p><a class="btn" href="/signup">Start 5-day trial</a></article>
+      <article class="card"><h3>Starter</h3><strong>For counter billing</strong><p>₹300/month prepaid for POS billing and core restaurant operations. No QR ordering, Customer App, riders or WhatsApp ordering.</p></article>
+      <article class="card growth-plan"><h3>Growth</h3><strong>Recommended for QR and delivery</strong><p>₹300/month plus 1% on QR and Customer App orders. Initially pay ₹1,300 (₹300 subscription + ₹1,000 usage credit). Includes the restaurant website, delivery, riders and loyalty.</p></article>
     </div>
-    <table class="plan-comparison" aria-label="Starter and Growth feature comparison">
+    <div class="trial-next"><a class="btn" href="/signup">Start 5-day trial</a><span>No payment at signup. Decide on a plan in your dashboard.</span></div>
+        <details class="plan-more"><summary>Compare all features and add-ons</summary>
+        <table class="plan-comparison" aria-label="Starter and Growth feature comparison">
       <thead><tr><th scope="col">Feature</th><th scope="col">Starter</th><th scope="col">Growth</th></tr></thead>
       <tbody>
         <tr><th scope="row">Counter POS and kitchen display</th><td>Included</td><td>Included</td></tr>
@@ -108,7 +112,7 @@
         <tr><th scope="row">Loyalty</th><td>Growth only</td><td>Included</td></tr>
       </tbody>
       <tbody><tr><th scope="row">WhatsApp ordering (2.5%)</th><td colspan="2">Separate paid add-on · ₹1,500 advance credit, not part of either plan</td></tr></tbody>
-    </table>
+    </table></details>
     <p class="caption">No plan selection at signup. Your five-day trial ends when you activate a paid plan or when five days elapse. New QR and Customer App orders pause if Growth has not been activated. POS and existing orders remain available.</p>
     <p class="caption">For multiple outlets, <a href="/contact">talk to us about Enterprise</a>.</p>
   </section>

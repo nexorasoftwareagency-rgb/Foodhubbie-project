@@ -87,6 +87,13 @@ ok(!(await page.locator('#successMsg').isVisible()), 'success message hidden bef
 ok(await page.locator('input[name="plan"]').count() === 0, 'no plan selector on signup');
 ok(!(await page.locator('#waGroup').isVisible()), 'WhatsApp is not part of signup');
 
+await page.fill('#fBusiness','Example Cafe');
+await page.getByRole('button',{name:'Use business name'}).click();
+ok((await page.inputValue('#fOutlet')) === 'Example Cafe','one-click outlet name');
+await page.fill('#fEmail','example@example.com');
+await page.getByRole('button',{name:'Use contact email for login'}).click();
+await page.fill('#fEmail','updated@example.com');
+ok((await page.inputValue('#fAdminEmail')) === 'example@example.com','login only copies on request');
 async function fillForm() {
   await page.fill('#fBusiness', 'Spice Garden');
   await page.fill('#fOutlet', 'Spice Garden Andheri');

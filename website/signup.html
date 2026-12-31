@@ -19,6 +19,9 @@
 <link rel="stylesheet" href="shared.css?v=5">
   <script src="shared/nav.js?v=5" defer></script>
 <style>
+    .join-step{font-size:17px;font-weight:750;margin:0 0 16px;color:var(--brand-dark)}
+    .join-copy{cursor:pointer;background:none;border:0;text-decoration:underline;text-underline-offset:3px;color:var(--brand-dark);font-size:13px;padding:6px 0}
+    .join-copy[hidden]{display:none}
   /* shared.css: vars, reset, nav, hero, forms, bottom-nav, footer base */
   body{background:var(--soft)}
 
@@ -112,7 +115,7 @@
   <div class="form-fields">
     <div class="hint" style="padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:20px"><strong>5-day free trial</strong> — explore and set up your restaurant before choosing a paid plan. No payment is required to register.</div>
 
-    <div class="row">
+    <h2 class="join-step">1. Your restaurant</h2><div class="row">
       <div>
         <label for="fBusiness">Business Name *</label>
         <input type="text" id="fBusiness" required placeholder="e.g. Spice Garden" minlength="2" maxlength="80">
@@ -134,7 +137,7 @@
       </div>
     </div>
 
-    <hr style="border:0;border-top:1px solid var(--line);margin:24px 0">
+    <hr style="border:0;border-top:1px solid var(--line);margin:24px 0"><h2 class="join-step">2. Dashboard login</h2>
 
     <div class="row">
       <div>
@@ -161,7 +164,7 @@
 
     <hr style="border:0;border-top:1px solid var(--line);margin:24px 0">
 
-    <label class="terms-check" for="fTerms">
+    <h2 class="join-step">3. Review and start your trial</h2><label class="terms-check" for="fTerms">
       <input type="checkbox" id="fTerms" required>
       <span>I have read and agree to the <a href="/billing-policy" target="_blank" rel="noopener">Billing &amp; Cancellation</a>, <a href="/refund-policy" target="_blank" rel="noopener">Refund &amp; Termination</a>, <a href="/whatsapp-policy" target="_blank" rel="noopener">WhatsApp Messaging</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy</a> policies. *</span>
     </label>
@@ -209,7 +212,27 @@
 </footer>
 
 <script>
-  var TERMS_VERSION = '2026-10-21';
+  // Never infer who should own an account. Copy only on an explicit click.
+function offerCopy(sourceId, targetId, label) {
+  const source = document.getElementById(sourceId), target = document.getElementById(targetId);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'join-copy';
+  button.textContent = label;
+  target.after(button);
+  function sync() { button.hidden = !source.value.trim() || !!target.value; }
+  source.addEventListener('input', sync);
+  target.addEventListener('input', sync);
+  button.onclick = function() {
+    if (!target.value) target.value = source.value.trim();
+    target.dispatchEvent(new Event('input', {bubbles:true}));
+    target.focus();
+  };
+  sync();
+}
+offerCopy('fBusiness','fOutlet','Use business name');
+offerCopy('fEmail','fAdminEmail','Use contact email for login');
+var TERMS_VERSION = '2026-10-21';
 
   // Registration lives on the dashboard origin so Firebase Auth stays signed in.
   if (['https://foodhubbie.in', 'https://www.foodhubbie.in', 'https://foodhubbie-web.web.app'].includes(location.origin)) {
