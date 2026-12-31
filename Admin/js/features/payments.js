@@ -28,6 +28,21 @@ function formatDateTime(ts) {
         + ' ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 }
 
+function collectionNote(o) {
+    if (/refund|cancel|void|walkout/i.test([o.status,o.paymentStatus].join(' '))) return '';
+    const entries=Object.values(o.paymentEntries||{});
+    if (o.paymentStatus==='Paid' || (!entries.length && !/partial/i.test(o.paymentStatus))) return '';
+    const total=Math.round(Number(o.total)*100);
+    const reward=Number(o.loyaltyTender?.amountPaise??Math.round(Number(o.loyaltyTender?.amount||0)*100));
+    const due=total-reward;
+    const parts=entries.map(e=>Math.round(Number(e.amount)*100));
+    const received=parts.reduce((a,b)=>a+b,0);
+    if(!parts.length || ![total,reward,due,received,...parts].every(n=>Number.isSafeInteger(n)&&n>=0)
+        || received>due || (o.totalDue!=null && Math.round(o.totalDue*100)!==due) || o.paidAt || o.paymentCollected)
+        return 'Check payment record';
+    return 'Received ₹'+(received/100).toFixed(2)+' · '+(due===received?'Awaiting confirmation':'Due ₹'+((due-received)/100).toFixed(2));
+}
+
 function _renderPayTable() {
     const tbody = document.getElementById('payDataTableBody');
     const countEl = document.getElementById('payTableCount');
@@ -61,7 +76,7 @@ function _renderPayTable() {
                 <div class="mob-td-sub">${escapeHtml(o.phone || '')}</div>
             </td>
             <td>${_badgePayment(o.paymentMethod)}</td>
-            <td>${_badgeStatus(o.status==='Cancelled' ? 'Cancelled' : o.paymentCollected && o.paymentStatus !== 'Paid' ? 'Check collection' : o.paymentStatus || 'Pending')}</td>
+            <td>${_badgeStatus(o.status==='Cancelled' ? 'Cancelled' : o.paymentStatus==='Refunded' ? 'Refunded' : o.paymentCollected && o.paymentStatus !== 'Paid' ? 'Check collection' : o.paymentStatus || 'Pending')}<div class="mob-td-sub">${collectionNote(o)}</div></td>
             <td><span class="mob-outlet-chip">${escapeHtml((o.outlet || 'pizza').toUpperCase())}</span></td>
             <td class="mob-th-right"><span class="mob-td-total">\u20B9${Number(o.total || 0).toLocaleString('en-IN')}</span></td>
         </tr>`;

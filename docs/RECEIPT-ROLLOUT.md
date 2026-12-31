@@ -33,10 +33,17 @@ Release 4 — Cashier checkout
 - Retain POS automatic print and offer reprint, preview and next sale. Tables offer direct print, preview and dismissal. Failed table assignment after a successful sale continues to cart reset.
 - Test mobile split checkout, cancellation, zero balance and archived amounts. Physical printing and real merchant credit checks require field testing.
 
+Release 5 — Payment corrections
+
+- Payments shows received and due amounts on existing partial records. Conflicting entries need review. Recording instalments is pending.
+- Receipt history → Adjustments opens the linked correction or lets an outlet admin or manager record a completed external cash or UPI refund. Full refunds only for one paid delivered order with no rider, table or reward. No funds move. The approving operator and reason are recorded once per archived receipt.
+- Tables can void a single archived payment or paid group. A reason is required. Reopening and the adjustment use a single update. Mixed and legacy receipts are held for review. Reprints preserve the original. Subsequent payment gets a fresh ID.
+- Existing loyalty worker handles Refunded and dine-in Unpaid transitions when enabled. Verify live point recovery, discount counters, reporting and external reconciliation separately. The adjustment rules protect the ledger. Existing broader outlet write grants still apply to orders.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.
 2. Collection workflow. Provider verification, partial settlement ledger, post-payment actions and delivery/rider reconciliation.
-3. Refund and void records. Preserve original settlement and append linked adjustments with role checks, approval, reason and history. Reconcile loyalty reversals.
+3. Verify loyalty reversals and add partial refunds, closed-table and rider reconciliation.
 4. Match guest app, WhatsApp, thermal, PDF and GST register totals. Check rounding, split groups and inclusive/exclusive settings. Review applicable invoicing requirements before sign-off.
 5. Hardware and device review. Confirm physical paper width, QR scanning, page cuts, printer failure and recovery on desktop and mobile.

@@ -73,8 +73,14 @@ const appOrder = (over = {}) => ({
 const archived = {actor:'CASH',anchor:'SOLD',issuedAt:{'.sv':'timestamp'},store:{storeName:'Sample'},bill:{total:100,paymentStatus:'Paid'}};
 const archivePath='/receiptArchive/b1/pizza';
 const sale = key=>({
-  [OUT.slice(1)+'/orders/SOLD']:{...appOrder(),orderId:'SOLD',source:'POS',total:100,paymentStatus:'Paid',receiptId:key},
+  [OUT.slice(1)+'/orders/SOLD']:{...appOrder(),orderId:'SOLD',status:'Delivered',source:'POS',total:100,paymentStatus:'Paid',receiptId:key},
   [archivePath.slice(1)+'/'+key]:archived
+});
+const adjust=(actor,over={})=>({
+  'receiptAdjustments/b1/pizza/a':{actor,at:{'.sv':'timestamp'},kind:'refund',reason:'Returned at counter',method:'Cash',...over},
+  [OUT.slice(1)+'/orders/SOLD/adjustedReceiptId']:'a',
+  [OUT.slice(1)+'/orders/SOLD/paymentStatus']:'Refunded',
+  [OUT.slice(1)+'/orders/SOLD/status']:'Refunded'
 });
 const cases = [
   ['receipt without paid order refused',()=>call('PUT',archivePath+'/a',jwt('CASH'),archived),'deny'],
@@ -86,6 +92,29 @@ const cases = [
   ['receipt cannot be edited',()=>call('PUT',archivePath+'/a/bill/total',jwt('CASH'),10),'deny'],
   ['receipt cannot be deleted',()=>call('DELETE',archivePath+'/a',jwt('CASH')),'deny'],
   ['second receipt on paid order refused',()=>call('PATCH','/',jwt('CASH'),sale('b')),'deny'],
+  ['adjustment cashier denied',()=>call('PATCH','/',jwt('CASH'),adjust('CASH')),'deny'],
+  ['adjustment wrong outlet denied',()=>call('PATCH','/',jwt('OTHERMGR'),adjust('OTHERMGR')),'deny'],
+  ['adjustment disabled denied',()=>call('PATCH','/',jwt('OFFMGR'),adjust('OFFMGR')),'deny'],
+  ['adjustment forged actor denied',()=>call('PATCH','/',jwt('LOYMGR'),adjust('CASH')),'deny'],
+  ['adjustment needs reason',()=>call('PATCH','/',jwt('LOYMGR'),adjust('LOYMGR',{reason:'no'})),'deny'],
+  ['refund must change order',()=>call('PUT','/receiptAdjustments/b1/pizza/a',jwt('LOYMGR'),adjust('LOYMGR')['receiptAdjustments/b1/pizza/a']),'deny'],
+  ['refund approved',()=>call('PATCH','/',jwt('LOYMGR'),adjust('LOYMGR')),200],
+  ['duplicate refund denied',()=>call('PATCH','/',jwt('LOYMGR'),adjust('LOYMGR')),'deny'],
+  ['refund delete denied',()=>call('DELETE','/receiptAdjustments/b1/pizza/a',jwt('LOYMGR')),'deny'],
+  ['settle table for void',()=>call('PATCH','/',jwt('CASH'),{
+    [OUT.slice(1)+'/orders/SEAT']:{...appOrder(),orderId:'SEAT',status:'Served',tableId:'t1',paymentStatus:'Paid',receiptId:'seat'},
+    [archivePath.slice(1)+'/seat']:{...archived,anchor:'SEAT',keys:['SEAT']}
+  }),200],
+  ['manager void and reopen',()=>call('PATCH','/',jwt('LOYMGR'),{
+    'receiptAdjustments/b1/pizza/seat':{actor:'LOYMGR',at:{'.sv':'timestamp'},reason:'Entered in error',kind:'void'},
+    [OUT.slice(1)+'/orders/SEAT/receiptId']:null,[OUT.slice(1)+'/orders/SEAT/adjustedReceiptId']:'seat',
+    [OUT.slice(1)+'/orders/SEAT/paymentStatus']:'Unpaid'
+  }),200],
+  ['settle reopened order with fresh receipt',()=>call('PATCH','/',jwt('CASH'),{
+    [OUT.slice(1)+'/orders/SEAT/receiptId']:'next',[OUT.slice(1)+'/orders/SEAT/paymentStatus']:'Paid',
+    [archivePath.slice(1)+'/next']:{...archived,anchor:'SEAT',keys:['SEAT']}
+  }),200],
+  ['original retained',()=>call('GET',archivePath+'/seat',jwt('CASH')),200],
   // ── restaurant app orders (source APP) ──
   ['app: anon user places a delivery order', () => call('PUT', `${OUT}/orders/APP-1`, ANON1, appOrder()), 200],
   ['app: anon user places a pickup order', () => call('PUT', `${OUT}/orders/APP-P1`, ANON1, appOrder({ orderId: 'APP-P1', type: 'Pickup', orderMode: 'pickup', paymentMethod: null })), 200],

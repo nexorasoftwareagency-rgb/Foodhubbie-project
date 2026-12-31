@@ -103,6 +103,10 @@ export function initArchive() {
     const form=panel.querySelector('form'), input=form.querySelector('input');
     const status=panel.querySelector('[role=status]'), rows=panel.querySelector('[data-results]');
     const more=panel.querySelector('[data-older]');
+    const hint=document.createElement('p');
+    hint.style.cssText='font-size:13px;line-height:1.5;color:#475569;margin:8px 0';
+    hint.textContent='Open a receipt for the original payment. Choose Adjustments to view a correction or record a full refund already returned to the guest.';
+    rows.before(hint);
     let cursor=null, sequence=0;
     const reset=()=>{
         sequence++;
@@ -122,7 +126,7 @@ export function initArchive() {
             const root=ref(db,path());
             const exact=validId(number);
             const lookup=exact ? ref(db,path()+'/'+number) : query(root,orderByKey(),...(cursor?[endBefore(cursor)]:[]),limitToLast(26));
-            const snap=await get(lookup);
+            const [snap,{adjustmentButton}]=await Promise.all([get(lookup),import('./adjustments.js')]);
             if (request!==sequence || expected!==scope()) return;
             const data=exact ? (snap.exists()?[[number,snap.val()]]:[]) : Object.entries(snap.val()||{}).sort(([a],[b])=>a>b?-1:1);
             more.hidden=data.length<=25;
@@ -143,7 +147,12 @@ export function initArchive() {
                 amount.textContent='₹'+Number(bill.total).toFixed(2)+' ›';
                 button.append(label,amount);
                 button.onclick=()=>{if(expected===scope())openArchived(id).catch(()=>showToast('Receipt unavailable. Check your connection or access.','warning'));};
-                rows.append(button);
+                const row=document.createElement('div');
+                row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #e2e8f0;padding:5px 0';
+                button.style.flex='1 1 220px';
+                button.style.borderBottom='none';
+                row.append(button,adjustmentButton(id,record));
+                rows.append(row);
             }
             status.textContent=rows.childElementCount ? rows.childElementCount+' matching receipts' : more.hidden ? 'No saved receipts found. For older orders use Payment Tracking below.' : 'No match on these pages. Load older receipts to continue.';
         } catch {

@@ -302,7 +302,7 @@ export function loadOrdersPage(reset = false) {
  * Filters available status transitions based on current status
  */
 function getStatusOptions(currentStatus, type = 'Online') {
-    if (['Delivered', 'Served', 'Cancelled'].includes(currentStatus)) {
+    if (['Delivered', 'Served', 'Cancelled', 'Refunded'].includes(currentStatus)) {
         return [];
     }
     const sequence = STATUS_SEQUENCES[type] || STATUS_SEQUENCES['Default'];
@@ -763,7 +763,7 @@ function updateDashboardStats(orders) {
         .filter(o => ['Delivered', 'Served'].includes(o.status))
         .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
-    const activeToday = todayOrders.filter(o => !['Delivered', 'Served', 'Cancelled'].includes(o.status)).length;
+    const activeToday = todayOrders.filter(o => !['Delivered', 'Served', 'Cancelled', 'Refunded'].includes(o.status)).length;
     const pending = todayOrders.filter(o => ["Placed", "Confirmed"].includes(o.status)).length;
 
     const riders = state.ridersList || [];
@@ -959,7 +959,7 @@ export async function updateStatus(id, status) {
     }
 
     const currentStatus = order.status || "Placed";
-    if (status === currentStatus) return;
+    if (status === currentStatus || currentStatus==='Refunded') return;
     const type = order.type || 'Online';
     const sequence = STATUS_SEQUENCES[type] || STATUS_SEQUENCES['Default'];
 
@@ -1265,7 +1265,7 @@ export async function saveDeliveredOrder(id) {
         showToast("Order not found!", "error");
         return;
     }
-    if (['Delivered', 'Cancelled', 'Served'].includes(order.status)) {
+    if (['Delivered', 'Cancelled', 'Served', 'Refunded'].includes(order.status)) {
         showToast(`Cannot force-deliver: order is already ${order.status}`, "error");
         return;
     }
@@ -1317,15 +1317,15 @@ function getOrderAge(createdAt) {
 
 function renderDrawerStepper(order, orderType, id) {
     const status = order.status || 'Placed';
-    const isTerminal = ['Delivered', 'Cancelled', 'Served'].includes(status);
+    const isTerminal = ['Delivered', 'Cancelled', 'Served', 'Refunded'].includes(status);
     if (isTerminal) {
         const isPaid = order.paymentStatus === 'Paid';
         return `
         <div class="dw-completed-banner">
             <i data-lucide="${status === 'Cancelled' ? 'x-circle' : 'check-circle'}"></i>
             <div>
-                <b>${status === 'Cancelled' ? 'Order Cancelled' : 'Order Completed'}</b>
-                <span>${escapeHtml(status)}${status !== 'Cancelled' ? ` · ${isPaid ? 'Paid in full' : 'Payment pending'}` : ''}</span>
+                <b>${status === 'Cancelled' ? 'Order Cancelled' : status==='Refunded' ? 'Refund recorded' : 'Order Completed'}</b>
+                <span>${escapeHtml(status)}${!['Cancelled','Refunded'].includes(status) ? ` · ${isPaid ? 'Paid in full' : 'Payment pending'}` : ''}</span>
             </div>
         </div>`;
     }
@@ -1471,7 +1471,7 @@ export async function openOrderDrawer(id) {
     if (order.counterStaffUid) {
         try { sellerName = (await get(Outlet.staff(order.counterStaffUid))).val()?.displayName || ''; } catch (_) { /* staff read failed → chip omitted */ }
     }
-    const isTerminalForRider = ['Delivered', 'Cancelled'].includes(order.status);
+    const isTerminalForRider = ['Delivered', 'Cancelled', 'Refunded'].includes(order.status);
     const orderTypeIcon = orderType === 'Online' ? 'globe' : orderType === 'WhatsApp' ? 'message-circle' : 'utensils';
 
     content.innerHTML = `
@@ -1486,7 +1486,7 @@ export async function openOrderDrawer(id) {
             <div class="dw-id">#${escapeHtml(formatOrderId(order.orderId || id))}</div>
             <div class="dw-meta-row">
                 <span class="dw-time">${dateStr} at ${timeStr}</span>
-                ${!['Delivered', 'Cancelled'].includes(order.status) ? `<span class="dw-age-chip ${age.cls}" id="dwAgeChip"><i data-lucide="${age.icon}" style="width:9px;height:9px;"></i> ${age.mins}m ago</span>` : ''}
+                ${!['Delivered', 'Cancelled', 'Refunded'].includes(order.status) ? `<span class="dw-age-chip ${age.cls}" id="dwAgeChip"><i data-lucide="${age.icon}" style="width:9px;height:9px;"></i> ${age.mins}m ago</span>` : ''}
             </div>
         </div>
 
@@ -1543,7 +1543,7 @@ export async function openOrderDrawer(id) {
             ${order.phone ? `<a class="dw-act-btn whatsapp" href="https://wa.me/${escapeHtml(order.phone.replace(/[^0-9]/g, ''))}" target="_blank">
                 <i data-lucide="message-circle"></i> WhatsApp
             </a>` : ''}
-            ${isDelivery && !['Delivered', 'Cancelled'].includes(order.status) ? `<button class="dw-act-btn" data-action="saveDeliveredOrder" data-id="${id}" title="Force-finalize as Delivered, bypassing the normal sequence — use for orders stuck outside the standard flow">
+            ${isDelivery && !['Delivered', 'Cancelled', 'Refunded'].includes(order.status) ? `<button class="dw-act-btn" data-action="saveDeliveredOrder" data-id="${id}" title="Force-finalize as Delivered, bypassing the normal sequence — use for orders stuck outside the standard flow">
                 <i data-lucide="check-check"></i> Force Delivered
             </button>` : ''}
         </div>
@@ -1555,7 +1555,7 @@ export async function openOrderDrawer(id) {
     // Live-update the age chip every 30s so "Xm ago" stays accurate while the
     // drawer is left open — cleared in closeOrderDrawer() to avoid leaking timers.
     if (window._drawerAgeTicker) clearInterval(window._drawerAgeTicker);
-    if (!['Delivered', 'Cancelled'].includes(order.status)) {
+    if (!['Delivered', 'Cancelled', 'Refunded'].includes(order.status)) {
         window._drawerAgeTicker = setInterval(() => {
             const chip = document.getElementById('dwAgeChip');
             if (!chip) { clearInterval(window._drawerAgeTicker); return; }

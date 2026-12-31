@@ -319,7 +319,7 @@ function printWithIframe(html) {
  * Renders receipt HTML directly into modal (no iframe scaling hacks),
  * fills viewport, maintains 80mm aspect ratio.
  */
-function showReceiptPreview(html,id=null) {
+export function showReceiptPreview(html,id=null) {
     _previewReceiptId=id;
     _previewHtml = html;
     const modal = document.getElementById('receiptPreviewModal');

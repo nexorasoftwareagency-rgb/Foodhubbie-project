@@ -7,6 +7,35 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const helpers=readFileSync('Admin/js/features/adjustments.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
+    const {refundable,manager}=Function(helpers+';return {refundable,manager}')();
+    const receipt={anchor:'A',keys:['A'],bill:{total:101.25}};
+    const sale={receiptId:'r',total:101.25,status:'Delivered',paymentStatus:'Paid'};
+    assert.ok(refundable(receipt,sale,'r'));
+    for (const change of [{riderId:'x'},{tableId:'t'},{paymentStatus:'Refunded'},{totalDue:99},{receiptId:'new'},{loyaltyTender:{amountPaise:500}}])
+      assert.ok(!refundable(receipt,{...sale,...change},'r'));
+    assert.ok(manager({role:'Manager'}) && !manager({role:'cashier'}) && !manager({role:'Admin',isDemo:true}));
+    const payments=readFileSync('Admin/js/features/payments.js','utf8');
+    const note=Function(payments.slice(payments.indexOf('function collectionNote'),payments.indexOf('function _renderPayTable'))+';return collectionNote')();
+    const part={paymentStatus:'Partial',total:105.25,loyaltyTender:{amountPaise:500},paymentEntries:[{amount:70}]};
+    assert.equal(note(part),'Received ₹70.00 · Due ₹30.25');
+    assert.equal(note({...part,total:50}),'Check payment record');
+    const page=await browser.newPage({viewport:{width:320,height:568}});
+    await page.addScriptTag({content:helpers});
+    await page.evaluate(()=>{window.answer=promptAdjustment('refund','Order A · ₹101.25');});
+    const save=page.getByRole('button',{name:'Record refund'});
+    assert.ok(await save.isDisabled());
+    await page.locator('textarea').fill('Wrong item');
+    await page.locator('select').selectOption('Cash');
+    assert.ok(await save.isDisabled());
+    await page.check('input');
+    await save.click();
+    assert.deepEqual(await page.evaluate(()=>window.answer),{kind:'refund',reason:'Wrong item',method:'Cash'});
+    await page.evaluate(()=>{window.answer=promptAdjustment('void','Table 1');document.dispatchEvent(new Event('switchOutlet'));});
+    assert.equal(await page.evaluate(()=>window.answer),null);
+    await page.close();
+  }
+  {
     const page = await browser.newPage({viewport:{width:320,height:568}});
     await page.setContent('<main><input id="walkinDishSearch"><div id="walkinCartItems"></div></main>');
     await page.addScriptTag({content:readFileSync('Admin/js/features/cashier.js','utf8').replaceAll('export ','')});

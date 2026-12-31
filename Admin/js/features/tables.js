@@ -820,6 +820,8 @@ async function _renderTableDrawer() {
         groups.forEach(g => {
             if (g.status === 'active') {
                 btns.push(`<button class="btn-action-orange btn-small" data-action="requestBillForGroup" data-id="${escapeHtml(t.id)}" data-group-id="${escapeHtml(g.id)}"><i data-lucide="receipt" class="icon-14"></i> Bill ${escapeHtml(g.label)}</button>`);
+            } else if (g.status === 'paid') {
+                btns.push(`<button class="btn-text text-warning btn-small" data-action="voidTableBill" data-id="${escapeHtml(t.id)}" data-group-id="${escapeHtml(g.id)}">Void ${escapeHtml(g.label||'group')} payment</button>`);
             } else if (g.status === 'billing') {
                 btns.push(`<button class="btn-action-orange btn-small" data-action="makePaymentForGroup" data-id="${escapeHtml(t.id)}" data-group-id="${escapeHtml(g.id)}"><i data-lucide="receipt" class="icon-14"></i> View Bill ${escapeHtml(g.label)}</button>`);
             }
@@ -2084,11 +2086,22 @@ export async function voidTableBill(tableId, groupId = null) {
     const sess = _sessionForTable(tableId);
     if (!t || !sess) { showToast('Table or session not found', 'error'); return; }
 
-    const ok = await showConfirm(
-        `Void the payment and reopen the ${groupId ? 'group bill' : 'table bill'}? Orders will be reverted to Served status. Discount usage will be reverted. This action cannot be undone.`,
-        'Void Payment'
-    );
-    if (!ok) return;
+    const bill = groupId ? sess.orderGroups?.[groupId] : sess;
+    const original = (bill?.orders||[]).map(id=>({..._orders[id],id})).filter(o=>o.status!=='Cancelled');
+    const identity = Outlet.ref('orders').toString();
+    let applyVoid;
+    try {
+        const {prepareVoid} = await import('./adjustments.js');
+        applyVoid = await prepareVoid('Table '+t.number+' · '+(bill?.label||'Bill')+' · ₹'+Number(bill?.paidAmount||0).toFixed(2));
+    } catch (e) { showToast(e.message,'warning'); return; }
+    if (!applyVoid) return;
+    let voidSaved=false;
+    async function saveVoid(updates) {
+        if(identity!==Outlet.ref('orders').toString() || _sessionForTable(tableId)?.sessionId!==sess.sessionId)
+            throw Error('The session changed. Review it again.');
+        await applyVoid(updates,original);
+        voidSaved=true;
+    }
 
     // Every void reverses money already taken, so the manager PIN is required
     // unconditionally — no ceiling applies here. Same fail-open rules as the
@@ -2112,15 +2125,6 @@ export async function voidTableBill(tableId, groupId = null) {
             }
             const groupOrders = (group.orders || []).map(id => _orders[id]).filter(Boolean);
             const updates = {};
-            // NOTE: order-level fields (status/paymentStatus/paymentMethod/etc.)
-            // are deliberately NOT set here — the per-order runTransaction
-            // below is the sole, correct writer for those. A redundant write
-            // here previously set paymentStatus to 'Served' (not a valid
-            // payment-status value — that belongs in the order's `status`
-            // field, never touched by this map at all). Harmless when the
-            // transaction after it succeeds (it overwrites this), but left
-            // orders in a genuinely inconsistent state on a partial failure
-            // between the two writes.
             updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/status`] = 'billing';
             updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/paidAt`] = null;
             updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/paymentMethod`] = null;
@@ -2133,12 +2137,7 @@ export async function voidTableBill(tableId, groupId = null) {
             updates[`tableSessions/${sess.sessionId}/orderGroups/${groupId}/paidAmount`] = 0;
 
             try {
-                await Outlet.multiUpdate(updates);
-                // Revert orders to Served
-                await Promise.all(groupOrders.map(o => runTransaction(Outlet.ref(`orders/${o.id}`), (cur) => {
-                    if (!cur || cur.paymentStatus !== 'Paid') return cur;
-                    return { ...cur, status: 'Served', paymentStatus: 'Unpaid', paymentMethod: null, paymentDetails: null, paymentEntries: null, discount: 0, discountLabel: null, discountId: null, discountSource: null, updatedAt: now };
-                })));
+                await saveVoid(updates);
                 groupOrders.filter(o => o.source === 'QR').forEach(o => void confirmPlanUsage(o.id, 'void'));
                 if (group.loyaltyTender) await confirmTableReward('void', sess.sessionId, groupId);
 
@@ -2156,7 +2155,7 @@ export async function voidTableBill(tableId, groupId = null) {
                 showToast(`${group.label || 'Group'} payment voided — orders reverted to Served`, 'success');
                 haptic(30);
             } catch (e) {
-                showToast('Failed to void group payment: ' + (e?.message || e), 'error');
+                showToast(voidSaved ? 'Void saved. Check discount and loyalty history before continuing.' : 'Void not confirmed. Review Payments. '+e.message, 'warning');
             }
             return;
         }
@@ -2179,9 +2178,6 @@ export async function voidTableBill(tableId, groupId = null) {
         const analyticsBack = paidAmt > 0 ? paidAmt
             : (sess.status === 'closed' ? Math.max(0, subtotal - Number(sess.discount || 0)) : 0);
         const updates = {};
-        // NOTE: same fix as the group-void branch above — order-level
-        // fields are written exclusively by the per-order runTransaction
-        // below, not here. See that comment for why.
         updates[`tableSessions/${sess.sessionId}/status`] = 'billing';
         updates[`tableSessions/${sess.sessionId}/closedAt`] = null;
         updates[`tableSessions/${sess.sessionId}/paymentMethod`] = null;
@@ -2199,11 +2195,7 @@ export async function voidTableBill(tableId, groupId = null) {
         updates[`tables/${tableId}/updatedAt`] = now;
 
         try {
-            await Outlet.multiUpdate(updates);
-            await Promise.all(paidOrders.map(o => runTransaction(Outlet.ref(`orders/${o.id}`), (cur) => {
-                if (!cur || cur.paymentStatus !== 'Paid') return cur;
-                return { ...cur, status: 'Served', paymentStatus: 'Unpaid', paymentMethod: null, paymentDetails: null, paymentEntries: null, discount: 0, discountLabel: null, discountId: null, discountSource: null, updatedAt: now };
-            })));
+            await saveVoid(updates);
             paidOrders.filter(o => o.source === 'QR').forEach(o => void confirmPlanUsage(o.id, 'void'));
             if (sess.loyaltyTender) await confirmTableReward('void', sess.sessionId, null);
             await runTransaction(Outlet.ref(`tableAnalytics/${tableId}`), (p) => {
@@ -2227,7 +2219,7 @@ export async function voidTableBill(tableId, groupId = null) {
             showToast(`Table payment voided — ${paidOrders.length} order(s) reverted to Served`, 'success');
             haptic(30);
         } catch (e) {
-            showToast('Failed to void table payment: ' + (e?.message || e), 'error');
+            showToast(voidSaved ? 'Void saved. Check discount and loyalty history before continuing.' : 'Void not confirmed. Review Payments. '+e.message, 'warning');
         }
     } catch (e) {
         showToast('Failed to void payment: ' + (e?.message || e), 'error');
