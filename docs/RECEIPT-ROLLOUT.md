@@ -13,6 +13,13 @@ Release 2 · Collection safeguards
 - Admin holds legacy rider collection flags with inconsistent payment status for review. The last settled table gets a receipt shortcut, and a failure after a successful write warns against collecting again.
 - Pending field verification — authenticated rider handover, offline recovery, simultaneous collection attempts and paper output. The rider recheck reads before writing and cannot lock other devices.
 
+Verification · 31 December 2026
+
+- Both production workflows succeeded. [Admin receipts](https://github.com/nexorasoftwareagency-rgb/Foodhubbie-project/actions/runs/52968547991) and [rider collection](https://github.com/nexorasoftwareagency-rgb/Foodhubbie-project/actions/runs/52969103511).
+- Live Settings → Receipt & Dev — all twelve samples rendered. ₹627 split into ₹200 cash and ₹427 UPI showed zero due. ₹100 loyalty plus ₹527 UPI showed zero due. A ₹200 part payment left ₹427. Cancellation and refund samples suppressed requests for payment.
+- Simulated — closed table recovered ₹90 from ₹80 + ₹20 less ₹10. Rider collection showed ₹132.90 on ₹332.90 less ₹200 in rewards. Automated tests checked QR visibility with a configured sample QR. Live sample documents intentionally omit payment QR images.
+- Still open — production payment and refund lifecycle, authenticated rider handover, concurrent devices, PDF visual verification, physical printer and QR scanning. No real money or order changes during these tests.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Add stable receipt IDs, immutable outlet and tax snapshots, payment methods, collector and print audit. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.
