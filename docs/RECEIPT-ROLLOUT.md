@@ -78,6 +78,12 @@ Release 10 — Closed table refund records
 - Recheck the receipt, session, order, discount and payment entries before confirming. Split groups, multiple orders, rider assignments, redeemed rewards, partial table returns and missing links need separate review.
 - Refund copies include cumulative returned and remaining refundable amounts. Daily closing posts the reversal on its recorded date. Check the customer's points history separately. Automatic clawback depends on the loyalty worker and outlet configuration. No changes to historical counts or software fee settlements.
 
+Release 11 - Full returns by archived table receipt
+
+- Select Payments → Receipt history → Adjustments after returning Cash or UPI externally. Check the group and order count before confirming. Only that receipt changes. The original settlement and closed table stay intact.
+- Up to 12 orders per receipt. The database checks each position against the archive and the paid group or closed session. All order changes and the adjustment must be submitted together. Use manual review for larger bills, cancellations, mismatched totals, rewards or partial returns.
+- Reconcile the original tax on the refund copy with daily closing for the return date. Review GST documents separately. No automatic GST credit note is issued.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

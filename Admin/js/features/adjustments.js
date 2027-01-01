@@ -24,21 +24,45 @@ function refundable(record,order,id) {
         (!entries.length || entries.reduce((s,e)=>s+Math.round(e.amount*100),0)===amount);
 }
 
-function closedTableEligible(record,order,session,id) {
-    const bill=record.bill;
-    const keys=Object.values(record.keys||{}), orders=Object.values(session?.orders||{});
+function tableGroup(record,sid) {
+    const [session,group,...extra]=String(record.bill.orderId).split(' / ');
+    if(session!==sid || extra.length || (group!==undefined && !/^[A-Za-z0-9_-]+$/.test(group))) return null;
+    return group||'';
+}
+
+function closedTableEligible(record,order,session,id,rows=[order]) {
+    const {bill,keys}=record;
+    const group=tableGroup(record,order?.sessionId);
+    const paid=group ? session?.orderGroups?.[group] : session;
+    if(group===null || session?.status!=='closed' || !paid || (group ? paid.status!=='paid' : session.orderGroups) ||
+        !Array.isArray(keys) || !keys.length || keys.length>12 || new Set(keys).size!==keys.length ||
+        !keys.includes(record.anchor) || !Array.isArray(paid.orders) || paid.orders.length!==keys.length ||
+        rows.length!==keys.length || keys.some((key,i)=>key!==paid.orders[i])) return false;
+    if(group && Object.entries(session.orderGroups).some(([gid,g])=>gid!==group &&
+        Object.values(g.orders||{}).some(k=>keys.includes(k)))) return false;
     const amount=documentAmount(bill);
     const entries=Object.values(bill.paymentEntries||{});
-    return keys.length===1 && keys[0]===record.anchor && orders.length===1 && orders[0]===record.anchor &&
-        order?.receiptId===id && order.status==='Served' && order.paymentStatus==='Paid' &&
-        order.tableId && order.tableId===session?.tableId && order.sessionId===bill.orderId &&
-        session.status==='closed' && !session.orderGroups && session.paidAmount===bill.total &&
-        !order.riderId && !order.assignedRider && !order.partialRefundPaise && !order.loyaltyTableSession &&
-        !order.loyaltyTender && !session.loyaltyTender && !bill.loyaltyTender && !bill.settlementReview &&
-        bill.paymentStatus==='Paid' && Number.isSafeInteger(amount) && amount>0 &&
-        Math.round((Number(order.total)-Number(session.discount||0))*100)===amount &&
-        entries.length>0 && entries.every(e=>e && Number.isFinite(e.amount) && e.amount>=0) &&
-        entries.reduce((sum,e)=>sum+Math.round(e.amount*100),0)===amount;
+    const sum=list=>list.reduce((n,e)=>n+Math.round(e.amount*100),0);
+    const valid=list=>list.length && list.every(e=>e && Number.isFinite(e.amount) && e.amount>=0) && sum(list)===amount;
+    const payments=Object.values(paid.paymentEntries||{});
+    return rows.every(o=>o?.receiptId===id && o.status==='Served' && o.paymentStatus==='Paid' &&
+        o.tableId && o.tableId===session.tableId && o.sessionId===order.sessionId &&
+        !o.riderId && !o.assignedRider && !o.partialRefundPaise && !o.loyaltyTableSession &&
+        !o.loyaltyTender && Number.isFinite(o.total) && o.total>=0) &&
+        paid.paidAmount===bill.total && !paid.loyaltyTender && !session.loyaltyTender &&
+        !bill.loyaltyTender && !bill.settlementReview && bill.paymentStatus==='Paid' &&
+        Number.isSafeInteger(amount) && amount>0 &&
+        rows.reduce((n,o)=>n+Math.round(o.total*100),0)-Math.round((paid.discount||0)*100)===amount &&
+        valid(entries) && (!payments.length || valid(payments));
+}
+
+function taxReview(bill){
+    const tax=Math.round(bill.tax*100);
+    const lines=Object.values(bill.taxItems||{});
+    if(!Number.isSafeInteger(tax) || tax<0 || tax>documentAmount(bill) ||
+        (lines.length && lines.reduce((n,t)=>n+Math.round(t?.amount*100),0)!==tax))
+        return 'Check original tax lines in GST records.';
+    return 'Original tax '+money(tax)+' · Review GST records separately.';
 }
 
 async function refundTarget(record,id,prior,expected){
@@ -50,13 +74,19 @@ async function refundTarget(record,id,prior,expected){
         throw Error('Use a paid, delivered order without a rider or redeemed reward. Check any previous refunds first.');
     }
     const sid=order.sessionId;
-    if(prior || !sid || !/^[A-Za-z0-9_-]+$/.test(sid) || record.keys?.length!==1)
-        throw Error('This table needs manual review. Only single-order closed bills can be refunded here.');
-    const session=(await get(Outlet.ref('tableSessions/'+sid))).val();
+    const keys=record.keys;
+    if(prior || !sid || !/^[A-Za-z0-9_-]+$/.test(sid) || !Array.isArray(keys) || keys.length>12 ||
+        keys.some(k=>typeof k!=='string' || !/^[A-Za-z0-9_-]+$/.test(k)))
+        throw Error('Review this table manually. Up to 12 orders per receipt are supported.');
+    const [session,...rows]=await Promise.all([get(Outlet.ref('tableSessions/'+sid)).then(s=>s.val()),
+        ...keys.map(k=>k===record.anchor?order:get(Outlet.ref('orders/'+k)).then(s=>s.val()))]);
     check(expected);
-    if(!closedTableEligible(record,order,session,id))
-        throw Error('Check Tables. The session must be closed with one matching paid order, no split groups and no redeemed reward.');
-    return {sessionId:sid,label:'Table '+(record.bill.tableNo||order.tableId)+' · Full refund only. The table stays closed.'};
+    if(!closedTableEligible(record,order,session,id,rows))
+        throw Error('Check the closed table, paid group, order list and totals. Rewards and cancelled items need manual review.');
+    const groupId=tableGroup(record,sid);
+    const group=groupId?' · Group '+(session.orderGroups[groupId].label||groupId)+' only':'';
+    return {sessionId:sid,groupId,label:'Table '+(record.bill.tableNo||order.tableId)+group+' · '+keys.length+
+        (keys.length===1?' order':' orders')+' · Full receipt only. The table stays closed. '+taxReview(record.bill)};
 }
 
 function promptAdjustment(kind,label,maximum=0,prior=null,closed=false) {
@@ -151,7 +181,7 @@ async function previewAdjustment(id,record,event,expected,prior=null) {
       <p>Original receipt<br>${esc(id)}</p><p>${esc(new Date(event.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))} IST</p>
       ${prior?'<p>Earlier refund '+money(prior.amount)+' '+esc(prior.method)+' · '+esc(prior.reason)+'</p>':''}<strong>${money(event.amount??documentAmount(record.bill))} ${esc(event.method||'')}</strong><p>${esc(event.reason)}</p>
       ${event.kind==='void'?'':'<p>Total returned '+money((prior?.amount||0)+(event.amount??documentAmount(record.bill)))+'</p><p>Remaining refundable '+money(Math.max(0,documentAmount(record.bill)-(prior?.amount||0)-(event.amount??documentAmount(record.bill))))+'</p>'}
-      ${event.sessionId?'<p>Table '+esc(record.bill.tableNo||'')+' · Session remains closed</p>':''}
+      ${event.sessionId?'<p>Table '+esc(record.bill.tableNo||'')+(event.groupId?' · Group '+esc(event.groupId):'')+' · '+record.keys.length+' order(s) · Session remains closed</p><p>'+esc(taxReview(record.bill))+'</p>':''}
       <p>Adjustment copy · No amount to pay</p></body></html>`;
     showReceiptPreview(html,event.kind+'-'+id);
 }
@@ -183,13 +213,27 @@ export function adjustmentButton(id,record) {
             if(!details) return;
             check(expected);
             const current=await refundTarget(record,id,prior,expected);
-            if(current.sessionId!==target.sessionId)throw Error();
-            if(target.sessionId)details.sessionId=target.sessionId;
+            if(current.sessionId!==target.sessionId || current.groupId!==target.groupId)throw Error();
+            if(target.sessionId){
+                details.sessionId=target.sessionId;
+                details.members=record.keys;
+                if(target.groupId)details.groupId=target.groupId;
+            }
             const key='orders/'+record.anchor+'/';
             const partial=details.amount<maximum;
             if(partial)details.kind='partial';
-            await commit(id,details,partial?{[key+'partialRefundPaise']:details.amount,[key+'updatedAt']:serverTimestamp()}:{[key+'status']:'Refunded',[key+'paymentStatus']:'Refunded',
-                [key+'adjustedReceiptId']:id,[key+'refundedAt']:serverTimestamp(),[key+'updatedAt']:serverTimestamp()},expected);
+            const changes={};
+            if(partial) changes[key+'partialRefundPaise']=details.amount;
+            for(const member of details.members||[record.anchor]){
+                const prefix='orders/'+member+'/';
+                changes[prefix+'updatedAt']=serverTimestamp();
+                if(partial)continue;
+                changes[prefix+'status']='Refunded';
+                changes[prefix+'paymentStatus']='Refunded';
+                changes[prefix+'adjustedReceiptId']=id;
+                changes[prefix+'refundedAt']=serverTimestamp();
+            }
+            await commit(id,details,changes,expected);
             saved=true;
             if(scope()!==expected)return;
             b.textContent=partial?'Review balance':'Refund copy';

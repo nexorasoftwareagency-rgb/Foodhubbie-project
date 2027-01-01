@@ -108,7 +108,22 @@ const tableReturn=(actor='LOYMGR',amount=10000,sessionId='CLOSED')=>({
   [OUT.slice(1)+'/orders/DINE/paymentStatus']:'Refunded',
   [OUT.slice(1)+'/orders/DINE/status']:'Refunded'
 });
+function groupRefund(groupId='A',members=['Y','X'],writeBoth=true){
+  const patch={'receiptAdjustments/b1/pizza/group':{...tableReturn()['receiptAdjustments/b1/pizza/closed'],sessionId:'SPLIT',groupId,members}};
+  for(const key of writeBoth?['X','Y']:['X']){
+    const prefix=OUT.slice(1)+'/orders/'+key+'/';
+    Object.assign(patch,{[prefix+'status']:'Refunded',[prefix+'paymentStatus']:'Refunded',[prefix+'adjustedReceiptId']:'group'});
+  }
+  return patch;
+}
 const cases = [
+  ['cannot omit group member',()=>call('PATCH','/',jwt('LOYMGR'),groupRefund('A',['Y'])),'deny'],
+  ['cannot replace group member',()=>call('PATCH','/',jwt('LOYMGR'),groupRefund('A',['X','X'])),'deny'],
+  ['cannot refund wrong group',()=>call('PATCH','/',jwt('LOYMGR'),groupRefund('B')),'deny'],
+  ['require both order updates',()=>call('PATCH','/',jwt('LOYMGR'),groupRefund('A',['Y','X'],false)),'deny'],
+  ['cashier denied group refund',()=>call('PATCH','/',jwt('CASH'),groupRefund()),'deny'],
+  ['refund whole selected group',()=>call('PATCH','/',jwt('LOYMGR'),groupRefund()),200],
+  ['duplicate group refund denied',()=>call('PATCH','/',jwt('LOYMGR'),groupRefund()),'deny'],
   ['cashier cannot refund closed table',()=>call('PATCH','/',jwt('CASH'),tableReturn('CASH')),'deny'],
   ['wrong outlet cannot refund closed table',()=>call('PATCH','/',jwt('OTHERMGR'),tableReturn('OTHERMGR')),'deny'],
   ['table refund must match session',()=>call('PATCH','/',jwt('LOYMGR'),tableReturn('LOYMGR',10000,'OTHER')),'deny'],
@@ -293,7 +308,7 @@ await seed({
     OFFMGR: { outlet:'pizza', role:'manager', businessId:'b1' },
     LOYOWNER: { outlet: 'pizza', role:'Owner', businessId:'b1' },
     LOYMGR: { outlet:'pizza', role:'Manager', businessId:'b1' } },
-  receiptArchive:{b1:{pizza:{closed:{...archived,issuedAt:100,anchor:'DINE',keys:['DINE'],bill:{...archived.bill,tableNo:'07',orderId:'CLOSED'}}}}},
+  receiptArchive:{b1:{pizza:{group:{...archived,issuedAt:100,anchor:'X',keys:['Y','X'],bill:{...archived.bill,tableNo:'07',orderId:'SPLIT / A'}},closed:{...archived,issuedAt:100,anchor:'DINE',keys:['DINE'],bill:{...archived.bill,tableNo:'07',orderId:'CLOSED'}}}}},
   riderIndex: { RIDER1: { bid: 'b1', outlet: 'pizza' } },
   sosAlerts: { RIDER1: { A1: { riderId: 'RIDER1', riderName: 'R', lat: 1, lng: 2, ts: 3, status: 'active' } } },
   businesses: {
@@ -301,8 +316,9 @@ await seed({
       outlets: {
         pizza: {
           staff: { OFFMGR:{ role:'manager', isActive:false }, CASH:{ role:'cashier', isActive:true } },
-          tableSessions:{CLOSED:{tableId:'T7',status:'closed',paidAmount:100,orders:['DINE']}},
+          tableSessions:{SPLIT:{tableId:'T7',status:'closed',orderGroups:{A:{status:'paid',paidAmount:100,orders:['Y','X']},B:{status:'paid',paidAmount:100,orders:['Z']}}},CLOSED:{tableId:'T7',status:'closed',paidAmount:100,orders:['DINE']}},
           orders: {
+            ...Object.fromEntries(['X','Y','Z'].map(key=>[key,{...appOrder(),source:'QR',type:'Dine-in',tableId:'T7',sessionId:'SPLIT',receiptId:key==='Z'?'other':'group',paymentStatus:'Paid',status:'Served',total:50}])),
             DINE:{...appOrder(),source:'QR',type:'Dine-in',tableId:'T7',sessionId:'CLOSED',receiptId:'closed',paymentStatus:'Paid',status:'Served',total:100},
             'SEED-APP-PLACED': appOrder({ orderId: 'SEED-APP-PLACED' }),
             'SEED-APP-PLACED2': appOrder({ orderId: 'SEED-APP-PLACED2' }),

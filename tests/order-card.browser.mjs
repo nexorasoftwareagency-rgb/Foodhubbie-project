@@ -306,6 +306,14 @@ try {
     assert.equal(result.riderCash,10000);
     assert.equal(result.totals.Cash-result.riderCash,3290);
     assert.deepEqual(closingReport(result).rows.find(r=>r[0]==='UPI'),['UPI',2,200,-50,150]);
+    const split={keys:['Y','X'],issuedAt:1000,bill:{paymentStatus:'Paid',tableNo:'7',total:100,tax:5,taxItems:[{amount:2.5},{amount:2.5}],paymentMethod:'Cash'}};
+    const groupEvent={...refund,amount:10000,sessionId:'s',groupId:'A',members:split.keys};
+    const nextDay=reconcile({},{},{a:groupEvent},{a:split});
+    assert.equal(nextDay.totals.tax,-500);
+    assert.equal(nextDay.totals.UPI,-10000);
+    const sameDay=reconcile({a:split,b:{...split,keys:['Z']}},{},{a:groupEvent});
+    assert.equal(sameDay.totals.tax,500);
+    assert.equal(sameDay.totals.net,10000);
     const reversed=reconcile({a:receipt},{},{a:{kind:'void',at:1300}});
     for (const key of ['net','reward','tax','Cash','UPI']) assert.equal(reversed.totals[key],0);
     const broken=reconcile({a:{...receipt,bill:{...bill,total:350}}},{},{orphan:refund});
@@ -333,6 +341,17 @@ try {
     const session={status:'closed',tableId:'t',orders:['A'],paidAmount:100,discount:20};
     const doc={anchor:'A',keys:['A'],bill:{total:100,paymentStatus:'Paid',orderId:'s',paymentEntries:[{method:'Cash',amount:100}]}};
     assert.ok(closedTableEligible(doc,seat,session,'r'));
+    const multi={...doc,keys:['B','A']}, rows=[{...seat,total:50},{...seat,total:70}];
+    const paid={...session,status:'paid',orders:multi.keys};
+    const grouped={...session,orderGroups:{g:paid,h:{orders:['C'],status:'paid'}}};
+    const selected={...multi,bill:{...doc.bill,orderId:'s / g'}};
+    assert.ok(closedTableEligible(multi,rows[1],{...session,orders:multi.keys},'r',rows));
+    assert.ok(closedTableEligible(selected,rows[1],grouped,'r',rows));
+    for(const change of [{receiptId:'other'},{paymentStatus:'Refunded'},{total:49},{loyaltyTender:{}},{riderId:'r'}])
+      assert.ok(!closedTableEligible(selected,rows[1],grouped,'r',[{...rows[0],...change},rows[1]]));
+    for(const change of [{status:'billing'},{paidAmount:90},{orders:['A','B']},{paymentEntries:[{amount:20}]}])
+      assert.ok(!closedTableEligible(selected,rows[1],{...grouped,orderGroups:{g:{...paid,...change}}},'r',rows));
+    assert.ok(!closedTableEligible(selected,rows[1],{...grouped,orderGroups:{g:paid,h:{orders:['B']}}},'r',rows));
     for(const diff of [{status:'billing'},{paidAmount:80},{orders:['A','B']},{tableId:'other'},{loyaltyTender:{}},{orderGroups:{g:{}}}])
       assert.ok(!closedTableEligible(doc,seat,{...session,...diff},'r'));
     for(const diff of [{sessionId:'other'},{receiptId:'new'},{total:102},{paymentStatus:'Refunded'},{loyaltyTableSession:{}},{riderId:'x'}])
