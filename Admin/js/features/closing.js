@@ -67,7 +67,12 @@ export function reconcile(receipts,orders,events,originals={},deposits={},partia
         }
         if(covered.has(key)) continue;
         const rider=o.paymentCollected && (o.riderId || o.assignedRider);
-        if(/cancel|refund|void|walkout/i.test(o.status) || (o.sessionId && (o.tableId || o.source==='QR'))) {
+        const method=String(o.paymentMethod||'').trim().toUpperCase();
+        if(o.paymentCollected && (!rider || (o.status && o.status!=='Delivered') ||
+            !['CASH','UPI','CARD','COVERED','LOYALTY'].includes(method) ||
+            Object.values(o.paymentEntries||{}).some(e=>String(e?.method||'').toUpperCase()!==method))) {
+            rows.push({...logRow(key,o.paidAt,'Rider','review'),warning:'Excluded · verify collector, delivery and payment method'});
+        } else if(/cancel|refund|void|walkout/i.test(o.status) || (o.sessionId && (o.tableId || o.source==='QR'))) {
             rows.push({...logRow(key,o.paidAt,'Legacy','review'),warning:'Excluded · check original bill'});
         } else {
             const row=receiptRow(key,o.paidAt,rider?'Rider':'Legacy',o);
@@ -265,7 +270,12 @@ function renderClosing(host,result,date,historyEnabled=false) {
     if(handovers.size){
         const list=add(host,'details','','margin:10px 0');
         add(list,'summary','Rider cash by collector · '+handovers.size,'cursor:pointer;font-weight:600');
-        for(const [id,value] of handovers)add(list,'p',id+' · '+money(value),'overflow-wrap:anywhere');
+        for(const [id,value] of handovers){
+            const cash=rows.filter(r=>r.rider===id && r.Cash);
+            const group=add(list,'details','','margin:8px 0;padding:10px;background:#f5f8f7;border-radius:10px;overflow-wrap:anywhere');
+            add(group,'summary',id+' · '+cash.length+' cash '+(cash.length===1?'order':'orders')+' · '+money(value),'cursor:pointer;font-weight:600');
+            for(const r of cash) add(group,'p','#'+r.id+' · '+new Date(r.at).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})+' · '+money(r.Cash));
+        }
     }
     const fields=add(host,'div','',grid);
     for(const [title,expected] of countLines(result)) {

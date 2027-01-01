@@ -65,6 +65,13 @@ Release 8 — Daily closing and settlement recovery
 - Overlapping writes on one dashboard are blocked. Identical groups use the same anchor for the existing database check. Table checkout rechecks session membership and payment state. Print errors offer the saved copy without recording payment again.
 - Test separate tills with different overlapping order sets, interrupted connections and physical printer failures before hardware sign-off.
 
+Release 9 — Delivery collections and rider cash
+
+- Payments groups the loaded order window into outstanding delivered balances, rider cash and exceptions. Use Daily closing by payment date for reconciliation. Tracking uses the order date in IST with the existing 500-order limit.
+- Eligible admin and manager accounts can record full Cash or UPI collection for an unassigned, delivered order or record a deposit and settle the remainder. Confirmation is manual. This does not initiate a payment or independently verify a bank credit.
+- Daily closing lists the individual cash orders for each rider. Missing collector details or conflicting payment methods require review. Prepaid and digital payments do not increase cash to hand in.
+- Verify simultaneous rider and counter changes across devices and merchant confirmation separately.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

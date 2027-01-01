@@ -436,7 +436,7 @@ export async function renderOrders(snap) {
         // Kitchen tab (id 'live') shows the KDS, so its orders feed nothing
         // here — ordersMap is still handed over and the row loop returns
         // immediately for it.
-        ordersToProcess = Array.from(state.ordersMap.entries()).map(([id, o]) => ({ id, ...o }));
+        ordersToProcess = Array.from(state.ordersMap.entries()).map(([id, o]) => ({ ...o, id }));
     }
 
     const allOrders = ordersToProcess;
@@ -450,7 +450,7 @@ export async function renderOrders(snap) {
         
         if (!fromDate || !toDate) return true;
         const d = o.createdAt ? new Date(o.createdAt) : null;
-        const oDate = (d && !isNaN(d.getTime())) ? d.toISOString().split('T')[0] : null;
+        const oDate = (d && !isNaN(d.getTime())) ? getISTDateString(o.createdAt) : null;
         return oDate && oDate >= fromDate && oDate <= toDate;
     }).sort((a, b) => {
         const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;

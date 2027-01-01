@@ -7,6 +7,70 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const src=name=>readFileSync('Admin/js/features/'+name+'.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
+    const {paymentView}=Function(src('instalments')+'\n'+src('payments')+';return {paymentView}')();
+    const {reconcile}=Function(src('closing')+';return {reconcile}')();
+    const order={id:'1',status:'Delivered',paymentStatus:'Pending',total:120.25};
+    const partial={...order,id:'2',paymentStatus:'Partial',depositPaise:2000,paymentEntries:[{method:'Cash',amount:20}]};
+    const rider={...order,id:'3',paymentStatus:'Paid',paidAt:1,paymentMethod:'CASH',riderId:'r',paymentCollected:true,loyaltyTender:{amountPaise:2000},totalDue:100.25};
+    const upi={...rider,id:'4',paymentMethod:'UPI'};
+    const missing={...rider,id:'5',riderId:null};
+    assert.equal(paymentView(order).amount,12025);
+    assert.equal(paymentView(partial).amount,10025);
+    assert.equal(paymentView(rider).amount,10025);
+    assert.equal(paymentView(upi).group,'other');
+    assert.equal(paymentView({...rider,paymentCollected:false}).group,'other');
+    assert.equal(paymentView({...partial,depositPaise:3000}).group,'review');
+    assert.equal(paymentView({...order,riderId:'r'}).group,'review');
+    assert.equal(paymentView({...order,status:'Cancelled'}).group,'other');
+    assert.equal(paymentView({...order,tableId:'T'}).group,'other');
+    const day=reconcile({},{rider,upi,missing},{});
+    assert.equal(day.riderCash,10025);
+    assert.equal(day.totals.UPI,10025);
+    assert.equal(day.totals.net,20050);
+    assert.equal(day.issues,1);
+    const writes=[];
+    const logic=src('instalments').replace("await import('./receipt-history.js')","history");
+    const collect=Function('sale','writes',`
+      const auth={currentUser:{uid:'a'}},Outlet={ref:x=>x,current:'t'},BUSINESS_ID=()=>'b',db={},ref=(_,p)=>p,isConnected=()=>true;
+      const tenantPath=(_,p)=>p,serverTimestamp=()=>1,logAudit=()=>{},showToast=()=>{},confirmPlanUsage=()=>{};
+      const history={recordOrderPayment:async(...values)=>writes.push(values)};
+      const get=async path=>({val:()=>path==='orders/1'?sale:null});
+      ${logic}
+      ask=async()=>({method:'UPI',amount:12025});
+      return recordInstalment;
+    `)(order,writes);
+    await collect('1',true);
+    assert.equal(writes.length,1);
+    assert.deepEqual(writes[0][2].paymentEntries,[{method:'UPI',amount:120.25}]);
+    assert.equal(writes[0][2].paymentStatus,'Paid');
+    const page=await browser.newPage({viewport:{width:320,height:620}});
+    await page.setContent('<span id="payTableCount"></span><div class="mob-table-scroll" style="overflow:auto"><table id="payDataTable"><tbody id="payDataTableBody"></tbody></table></div>');
+    await page.addScriptTag({content:src('instalments')+'\n'+src('payments')+`
+      const state={adminData:{role:'Manager'}},escapeHtml=s=>String(s);
+      const auth={currentUser:{uid:'admin'}},Outlet={ref:x=>x,current:'test'},BUSINESS_ID=()=>'b',db={},ref=(_,p)=>p,isConnected=()=>true;
+      const tenantPath=(_,p)=>p,serverTimestamp=()=>1,logAudit=()=>{},showToast=s=>window.message=s;
+      const get=async path=>({val:()=>path==='orders/1'?window.sale:null});
+    `});
+    await page.evaluate(data=>{window.sale=data[0];_payData=data;_initPayTable();_renderPayTable();},[order,partial,rider,upi,missing]);
+    await page.getByRole('button',{name:/Outstanding/}).click({timeout:3000});
+    assert.equal(await page.locator('tr').count(),2);
+    assert.match(await page.locator('#collectionFilters').innerText(),/220.50/);
+    await page.getByText('Record ₹120.25').click({timeout:3000});
+    assert.ok(await page.locator('dialog input[type=text]').isEditable()===false);
+    await page.selectOption('dialog select','UPI');
+    await page.check('dialog input[type=checkbox]');
+    await page.evaluate(()=>{window.sale.total=300;});
+    await page.getByRole('button',{name:'Record payment'}).click({timeout:3000});
+    assert.match(await page.evaluate(()=>window.message),/Do not collect twice/);
+    await page.getByRole('button',{name:/Rider cash/}).click({timeout:3000});
+    assert.equal(await page.locator('tr').count(),1);
+    assert.equal(await page.locator('button[data-full]').count(),0);
+    await page.getByRole('button',{name:/Review/}).click({timeout:3000});
+    assert.match(await page.locator('tbody').innerText(),/Check payment record/);
+    await page.close();
+  }
+  {
     const page=await browser.newPage({viewport:{width:320,height:568}});
     const printing=readFileSync('Admin/js/features/printing.js','utf8');
     const code=printing.slice(printing.indexOf('let printGeneration='),printing.indexOf('export function showReceiptPreview'));
