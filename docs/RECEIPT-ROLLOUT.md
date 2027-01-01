@@ -72,6 +72,12 @@ Release 9 — Delivery collections and rider cash
 - Daily closing lists the individual cash orders for each rider. Missing collector details or conflicting payment methods require review. Prepaid and digital payments do not increase cash to hand in.
 - Verify simultaneous rider and counter changes across devices and merchant confirmation separately.
 
+Release 10 — Closed table refund records
+
+- In Payments → Receipt history → Adjustments, an outlet manager or admin can record a completed full Cash or UPI return for a closed session with one served, paid order and a matching archived bill. The original receipt and closed session stay intact. This action records an external return and does not transfer money.
+- Recheck the receipt, session, order, discount and payment entries before confirming. Split groups, multiple orders, rider assignments, redeemed rewards, partial table returns and missing links need separate review.
+- Refund copies include cumulative returned and remaining refundable amounts. Daily closing posts the reversal on its recorded date. Check the customer's points history separately. Automatic clawback depends on the loyalty worker and outlet configuration. No changes to historical counts or software fee settlements.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

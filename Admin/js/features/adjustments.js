@@ -24,7 +24,42 @@ function refundable(record,order,id) {
         (!entries.length || entries.reduce((s,e)=>s+Math.round(e.amount*100),0)===amount);
 }
 
-function promptAdjustment(kind,label,maximum=0,prior=null) {
+function closedTableEligible(record,order,session,id) {
+    const bill=record.bill;
+    const keys=Object.values(record.keys||{}), orders=Object.values(session?.orders||{});
+    const amount=documentAmount(bill);
+    const entries=Object.values(bill.paymentEntries||{});
+    return keys.length===1 && keys[0]===record.anchor && orders.length===1 && orders[0]===record.anchor &&
+        order?.receiptId===id && order.status==='Served' && order.paymentStatus==='Paid' &&
+        order.tableId && order.tableId===session?.tableId && order.sessionId===bill.orderId &&
+        session.status==='closed' && !session.orderGroups && session.paidAmount===bill.total &&
+        !order.riderId && !order.assignedRider && !order.partialRefundPaise && !order.loyaltyTableSession &&
+        !order.loyaltyTender && !session.loyaltyTender && !bill.loyaltyTender && !bill.settlementReview &&
+        bill.paymentStatus==='Paid' && Number.isSafeInteger(amount) && amount>0 &&
+        Math.round((Number(order.total)-Number(session.discount||0))*100)===amount &&
+        entries.length>0 && entries.every(e=>e && Number.isFinite(e.amount) && e.amount>=0) &&
+        entries.reduce((sum,e)=>sum+Math.round(e.amount*100),0)===amount;
+}
+
+async function refundTarget(record,id,prior,expected){
+    const order=(await get(Outlet.ref('orders/'+record.anchor))).val();
+    check(expected);
+    if(!order?.tableId){
+        if(!record.bill.tableNo && refundable(record,order,id) && (order.partialRefundPaise||0)===(prior?.amount||0))
+            return {label:'Order '+record.anchor};
+        throw Error('Use a paid, delivered order without a rider or redeemed reward. Check any previous refunds first.');
+    }
+    const sid=order.sessionId;
+    if(prior || !sid || !/^[A-Za-z0-9_-]+$/.test(sid) || record.keys?.length!==1)
+        throw Error('This table needs manual review. Only single-order closed bills can be refunded here.');
+    const session=(await get(Outlet.ref('tableSessions/'+sid))).val();
+    check(expected);
+    if(!closedTableEligible(record,order,session,id))
+        throw Error('Check Tables. The session must be closed with one matching paid order, no split groups and no redeemed reward.');
+    return {sessionId:sid,label:'Table '+(record.bill.tableNo||order.tableId)+' · Full refund only. The table stays closed.'};
+}
+
+function promptAdjustment(kind,label,maximum=0,prior=null,closed=false) {
     const refund=kind==='refund';
     const d=document.createElement('dialog');
     d.setAttribute('aria-label',refund?'Record refund':'Void payment');
@@ -42,19 +77,20 @@ function promptAdjustment(kind,label,maximum=0,prior=null) {
     let input;
     if(refund && maximum) {
         const field=document.createElement('label');
-        field.textContent=prior?'Remaining refund (full balance)':'Amount returned · up to '+money(maximum);
+        field.textContent=closed?'Full amount returned':prior?'Remaining refund (full balance)':'Amount returned · up to '+money(maximum);
         input=document.createElement('input');
         input.inputMode='decimal';input.value=(maximum/100).toFixed(2);
-        input.readOnly=!!prior;
+        input.readOnly=closed || !!prior;
         input.style.cssText='box-sizing:border-box;padding:10px;width:100%;margin:6px 0';
         field.append(input);
         d.querySelector('p').after(field);
         checkBox.parentElement.lastChild.textContent=' I returned this amount. No money will move. Partial refunds require tax and loyalty review.';
+        if(closed)checkBox.parentElement.lastChild.textContent=' I already returned the full amount. This records the refund without transferring money or reopening the table.';
         input.oninput=method.onchange=()=>{checkBox.checked=false;save.disabled=true;};
     }
     const amount=()=>input && /^\d{1,10}(?:\.\d{1,2})?$/.test(input.value.trim())?Math.round(Number(input.value)*100):0;
     const ready=()=>reason.value.trim().length>=5 && (!refund || method.value) && checkBox.checked &&
-        (!input || (amount()>0 && amount()<=maximum && (!prior || amount()===maximum)));
+        (!input || (amount()>0 && amount()<=maximum && (!(prior || closed) || amount()===maximum)));
     d.oninput=()=>{save.disabled=!ready();};
     d.onkeydown=e=>e.stopPropagation();
     return new Promise(resolve=>{
@@ -114,6 +150,8 @@ async function previewAdjustment(id,record,event,expected,prior=null) {
       <body><strong>${esc(record.store?.storeName||'')}</strong><h2>${event.kind==='partial'?'PARTIAL REFUND':event.kind==='refund'?'REFUND RECORDED':'PAYMENT VOIDED'}</h2>
       <p>Original receipt<br>${esc(id)}</p><p>${esc(new Date(event.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))} IST</p>
       ${prior?'<p>Earlier refund '+money(prior.amount)+' '+esc(prior.method)+' · '+esc(prior.reason)+'</p>':''}<strong>${money(event.amount??documentAmount(record.bill))} ${esc(event.method||'')}</strong><p>${esc(event.reason)}</p>
+      ${event.kind==='void'?'':'<p>Total returned '+money((prior?.amount||0)+(event.amount??documentAmount(record.bill)))+'</p><p>Remaining refundable '+money(Math.max(0,documentAmount(record.bill)-(prior?.amount||0)-(event.amount??documentAmount(record.bill))))+'</p>'}
+      ${event.sessionId?'<p>Table '+esc(record.bill.tableNo||'')+' · Session remains closed</p>':''}
       <p>Adjustment copy · No amount to pay</p></body></html>`;
     showReceiptPreview(html,event.kind+'-'+id);
 }
@@ -137,13 +175,16 @@ export function adjustmentButton(id,record) {
             }
             if(!await approver()) return showToast('No adjustment. Only a manager or admin can record a refund.','info');
             check(expected);
-            const order=(await get(Outlet.ref('orders/'+record.anchor))).val();
-            check(expected);
-            if(!refundable(record,order,id)) return showToast('No adjustment. Refunds require one delivered, paid order without a table, rider or reward. Use Tables to void a table payment.','info');
+            const target=await refundTarget(record,id,prior,expected).catch(error=>{showToast(error.message,'warning');return null;});
+            if(!target)return;
             const maximum=documentAmount(record.bill)-(prior?.amount||0);
-            const details=await promptAdjustment('refund','Order '+record.anchor+' · '+id+(prior?' · Already returned '+money(prior.amount):''),maximum,prior);
+            if(!Number.isSafeInteger(maximum)||maximum<=0)throw Error();
+            const details=await promptAdjustment('refund',target.label+' · '+id+(prior?' · Already returned '+money(prior.amount):''),maximum,prior,!!target.sessionId);
             if(!details) return;
             check(expected);
+            const current=await refundTarget(record,id,prior,expected);
+            if(current.sessionId!==target.sessionId)throw Error();
+            if(target.sessionId)details.sessionId=target.sessionId;
             const key='orders/'+record.anchor+'/';
             const partial=details.amount<maximum;
             if(partial)details.kind='partial';
@@ -153,7 +194,7 @@ export function adjustmentButton(id,record) {
             if(scope()!==expected)return;
             b.textContent=partial?'Review balance':'Refund copy';
             if(partial)b.dataset.balance='1';
-            showToast('Refund recorded. Original receipt preserved.','success');
+            showToast(partial?'Partial refund recorded. Review tax and loyalty separately.':'Refund recorded. Original receipt preserved. Check loyalty history for any earned points.','success');
             const copy=(await get(ref(db,partial?partialPath(id):ledger(id)))).val();
             if(copy) await previewAdjustment(id,record,copy,expected,prior);
         } catch {

@@ -357,6 +357,24 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.strictEqual(loy.points, 20, '₹400 / ₹20 = 20 pts');
   });
 
+  await check('closed table refund removes earned points once and preserves a clawback record', async () => {
+    const data=makeFakeDb(seed({
+      [P('tableSessionsContact/sess-1')]:{customerPhone:'9000000202'},
+      [P('tableSessions/sess-1')]:{status:'closed',orders:['dine-1'],paidAmount:420}
+    }));
+    const ledger=engineFor(data);
+    await ledger.processLoyalty('dine-1',dineOrder);
+    const path=P('customers/9000000202/loyalty');
+    assert.equal(data.store.get(path).points,20);
+    const correction={...dineOrder,status:'Refunded',paymentStatus:'Refunded'};
+    await ledger.processLoyalty('dine-1',correction);
+    await ledger.processLoyalty('dine-1',correction);
+    assert.equal(data.store.get(path).points,0);
+    assert.equal(data.store.get(path).orderCount,0);
+    assert.equal(data.store.get(P('loyalty/clawbacks/dine-1')).reason,'refunded');
+    assert.equal(data.store.has(P('loyalty/accruals/dine-1')),false);
+  });
+
   await check('voiding a settled bill claws the dine-in credit back', async () => {
     await ed.processLoyalty('dine-1', { ...dineOrder, paymentStatus: 'Unpaid' });
     assert.strictEqual(dbd.store.get(P('customers/9000000202/loyalty')).points, 0);

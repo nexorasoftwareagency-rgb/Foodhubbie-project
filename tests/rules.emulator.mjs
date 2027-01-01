@@ -102,7 +102,19 @@ const complete=(depositPaise)=>({
  [archivePath.slice(1)+'/pay']:{...archived,actor:'LOYMGR',anchor:'PAY',keys:['PAY'],bill:{...archived.bill,depositPaise,paymentEntries:[{method:'Cash',amount:20},{method:'UPI',amount:80}]}},
  [principal+'/receiptId']:'pay',[principal+'/paymentStatus']:'Paid'
 });
+const tableReturn=(actor='LOYMGR',amount=10000,sessionId='CLOSED')=>({
+  'receiptAdjustments/b1/pizza/closed':{actor,at:{'.sv':'timestamp'},kind:'refund',reason:'Full table refund',method:'Cash',amount,sessionId},
+  [OUT.slice(1)+'/orders/DINE/adjustedReceiptId']:'closed',
+  [OUT.slice(1)+'/orders/DINE/paymentStatus']:'Refunded',
+  [OUT.slice(1)+'/orders/DINE/status']:'Refunded'
+});
 const cases = [
+  ['cashier cannot refund closed table',()=>call('PATCH','/',jwt('CASH'),tableReturn('CASH')),'deny'],
+  ['wrong outlet cannot refund closed table',()=>call('PATCH','/',jwt('OTHERMGR'),tableReturn('OTHERMGR')),'deny'],
+  ['table refund must match session',()=>call('PATCH','/',jwt('LOYMGR'),tableReturn('LOYMGR',10000,'OTHER')),'deny'],
+  ['partial table return denied',()=>call('PATCH','/',jwt('LOYMGR'),tableReturn('LOYMGR',5000)),'deny'],
+  ['full closed table refund',()=>call('PATCH','/',jwt('LOYMGR'),tableReturn()),200],
+  ['repeat closed table refund denied',()=>call('PATCH','/',jwt('LOYMGR'),tableReturn()),'deny'],
   ['cashier cannot save closing',()=>call('PUT',closeDay+'/v1',jwt('CASH'),closeRecord('CASH')),'deny'],
   ['manager can save closing',()=>call('PUT',closeDay+'/v1',jwt('LOYMGR'),closeRecord('LOYMGR')),200],
   ['closing cannot be overwritten',()=>call('PUT',closeDay+'/v1',jwt('LOYMGR'),closeRecord('LOYMGR')),'deny'],
@@ -281,6 +293,7 @@ await seed({
     OFFMGR: { outlet:'pizza', role:'manager', businessId:'b1' },
     LOYOWNER: { outlet: 'pizza', role:'Owner', businessId:'b1' },
     LOYMGR: { outlet:'pizza', role:'Manager', businessId:'b1' } },
+  receiptArchive:{b1:{pizza:{closed:{...archived,issuedAt:100,anchor:'DINE',keys:['DINE'],bill:{...archived.bill,tableNo:'07',orderId:'CLOSED'}}}}},
   riderIndex: { RIDER1: { bid: 'b1', outlet: 'pizza' } },
   sosAlerts: { RIDER1: { A1: { riderId: 'RIDER1', riderName: 'R', lat: 1, lng: 2, ts: 3, status: 'active' } } },
   businesses: {
@@ -288,7 +301,9 @@ await seed({
       outlets: {
         pizza: {
           staff: { OFFMGR:{ role:'manager', isActive:false }, CASH:{ role:'cashier', isActive:true } },
+          tableSessions:{CLOSED:{tableId:'T7',status:'closed',paidAmount:100,orders:['DINE']}},
           orders: {
+            DINE:{...appOrder(),source:'QR',type:'Dine-in',tableId:'T7',sessionId:'CLOSED',receiptId:'closed',paymentStatus:'Paid',status:'Served',total:100},
             'SEED-APP-PLACED': appOrder({ orderId: 'SEED-APP-PLACED' }),
             'SEED-APP-PLACED2': appOrder({ orderId: 'SEED-APP-PLACED2' }),
             'SEED-APP-PLACED3': appOrder({ orderId: 'SEED-APP-PLACED3' }),

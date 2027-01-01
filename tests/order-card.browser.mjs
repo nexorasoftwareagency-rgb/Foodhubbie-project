@@ -328,7 +328,15 @@ try {
   }
   {
     const helpers=readFileSync('Admin/js/features/adjustments.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
-    const {refundable,manager}=Function(helpers+';return {refundable,manager}')();
+    const {refundable,manager,closedTableEligible}=Function(helpers+';return {refundable,manager,closedTableEligible}')();
+    const seat={receiptId:'r',status:'Served',paymentStatus:'Paid',tableId:'t',sessionId:'s',total:120};
+    const session={status:'closed',tableId:'t',orders:['A'],paidAmount:100,discount:20};
+    const doc={anchor:'A',keys:['A'],bill:{total:100,paymentStatus:'Paid',orderId:'s',paymentEntries:[{method:'Cash',amount:100}]}};
+    assert.ok(closedTableEligible(doc,seat,session,'r'));
+    for(const diff of [{status:'billing'},{paidAmount:80},{orders:['A','B']},{tableId:'other'},{loyaltyTender:{}},{orderGroups:{g:{}}}])
+      assert.ok(!closedTableEligible(doc,seat,{...session,...diff},'r'));
+    for(const diff of [{sessionId:'other'},{receiptId:'new'},{total:102},{paymentStatus:'Refunded'},{loyaltyTableSession:{}},{riderId:'x'}])
+      assert.ok(!closedTableEligible(doc,{...seat,...diff},session,'r'));
     const receipt={anchor:'A',keys:['A'],bill:{total:101.25}};
     const sale={receiptId:'r',total:101.25,status:'Delivered',paymentStatus:'Paid'};
     assert.ok(refundable(receipt,sale,'r'));
@@ -358,6 +366,13 @@ try {
     await page.check('input[type=checkbox]');
     await save.click({timeout:3000});
     assert.deepEqual(await page.evaluate(()=>window.answer),{kind:'refund',reason:'Missing item',method:'UPI',amount:3000,prior:0});
+    await page.evaluate(()=>{window.answer=promptAdjustment('refund','Closed table 1',10000,null,true);});
+    assert.equal(await page.locator('input[inputmode=decimal]').isEditable(),false);
+    await page.fill('textarea','Wrong order');
+    await page.selectOption('select','Cash');
+    await page.check('input[type=checkbox]');
+    await save.click({timeout:3000});
+    assert.deepEqual(await page.evaluate(()=>window.answer),{kind:'refund',method:'Cash',amount:10000,prior:0,reason:'Wrong order'});
     await page.evaluate(()=>{window.answer=promptAdjustment('void','Table 1');document.dispatchEvent(new Event('switchOutlet'));});
     assert.equal(await page.evaluate(()=>window.answer),null);
     await page.close();
