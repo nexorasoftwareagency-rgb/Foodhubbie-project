@@ -7,6 +7,45 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const read12=file=>readFileSync(file,'utf8');
+    const archive12=read12('Admin/js/features/receipt-history.js').replace(/^import .*$/gm,'').replaceAll('export ','');
+    const amounts=Function(archive12+';return receiptAmounts')();
+    const source12=read12('bot/utils.js');
+    const invoice=Function('formatOrderId',source12.slice(source12.indexOf('function formatOrderInvoice('),source12.indexOf('return msg;',source12.indexOf('function formatOrderInvoice('))+11)+'};return formatOrderInvoice')(x=>x);
+    const bill12={orderId:'s / B',tableNo:'07',items:[{name:'Lunch',qty:2,unitPrice:100}],subtotal:200,tax:10,
+      serviceCharge:5,total:215,loyaltyTender:{amountPaise:5000},totalDue:165,paymentStatus:'Paid',
+      paymentEntries:[{method:'Cash',amount:65},{method:'UPI',amount:100}]};
+    const a=amounts(bill12);
+    assert.equal(a.received,16500);
+    assert.ok(!a.check && !a.checkTax);
+    assert.ok(amounts({...bill12,totalDue:215}).check);
+    assert.ok(amounts({...bill12,taxItems:[{amount:9}]}).checkTax);
+    const msg=invoice('r',bill12);
+    for(const part of ['₹200.00','Tax:* ₹10.00','charge:* ₹5.00','₹215.00','-₹50.00','*PAID*'])assert.ok(msg.includes(part),part);
+    assert.doesNotMatch(msg,/undefined|NaN|PAYABLE/);
+    assert.match(invoice('r',{...bill12,paymentStatus:'Unpaid',paymentEntries:null}),/PAYABLE: ₹165.00/);
+    const gst=Function(read12('shared/gst-register.js').replaceAll('export ','')+';return buildGstRegisters')();
+    const doc12={kind:'tax-invoice',id:'i',number:'12',date:'2027-01-01',supplier:{},customer:{},lines:[],gross:20000,
+      taxable:20500,cgst:500,sgst:500,igst:0,cess:0,discount:0,roundOff:0,total:a.total};
+    const payments12=[a.received,a.reward].map((amount,i)=>({key:String(i),date:doc12.date,documentId:'i',kind:'receipt',amount}));
+    assert.equal(gst({documents:[doc12],payments:payments12}).reconciliation.rows[0].at(-1),0);
+    assert.equal(gst({documents:[doc12],payments:payments12.slice(0,1)}).reconciliation.rows[0].at(-1),50);
+    const page12=await browser.newPage();
+    await page12.addScriptTag({content:archive12});
+    await page12.evaluate(bill=>{
+      const adjust=document.createElement('button');
+      adjust.textContent='Adjustments';
+      document.body.append(receiptCard('RCP-01234567890123456789',{bill,issuedAt:1234,keys:['A','B']},receiptAmounts(bill),()=>{},adjust));
+    },bill12);
+    await page12.locator('summary').press('Enter');
+    await page12.getByText('Original bill ₹215.00',{exact:false}).waitFor({state:'visible',timeout:3000});
+    for(const width of [320,390,768,1366]){
+      await page12.setViewportSize({width,height:600});
+      assert.ok(await page12.evaluate(()=>document.body.scrollWidth<=innerWidth && [...document.querySelectorAll('button,summary')].every(n=>n.offsetHeight>=44)));
+    }
+    await page12.close();
+  }
+  {
     const read=p=>readFileSync('Admin/'+p,'utf8');
     const html=read('index.html'),settings=read('js/features/settings.js');
     const start=html.lastIndexOf('<div',html.indexOf('data-settings-section="receipt-dev"'));
@@ -478,6 +517,8 @@ Function('window',read('Admin/receipt-templates.js'))(win);
 const template=win.ReceiptTemplates;
 const sample={orderId:'MG-121226-5',type:'Dine-in',tableNo:'07',total:210,subtotal:200,tax:10,items:[{name:'Pizza',qty:2,price:100}]};
 const render=o=>template.generateThermalReceipt(normalise({...sample,...o}),{storeName:'Sample',paymentQR:'sample',config:{showQR:true,showFeedbackQR:true}});
+assert.match(render({items:[{name:'Lunch',qty:2,total:200}]}),/200\.00/);
+assert.doesNotMatch(render({items:[{name:'Lunch',qty:2,total:200}]}),/400\.00/);
 const unpaid=render({});
 assert.match(unpaid,/MG-121226-5/);
 assert.match(unpaid,/UNPAID/);

@@ -84,6 +84,12 @@ Release 11 - Full returns by archived table receipt
 - Up to 12 orders per receipt. The database checks each position against the archive and the paid group or closed session. All order changes and the adjustment must be submitted together. Use manual review for larger bills, cancellations, mismatched totals, rewards or partial returns.
 - Reconcile the original tax on the refund copy with daily closing for the return date. Review GST documents separately. No automatic GST credit note is issued.
 
+Release 12 - Compare original settlements
+
+- Receipt history separates the original amount received via payment methods from loyalty and the full document total. Expand Bill breakdown to check charges, tax and order references. Later refunds are separate adjustments.
+- Compare payment entries plus loyalty to the original total in paise. The GST register shows the difference for the selected period. No tax documents or payments are created by this display. Check unmatched rewards manually.
+- WhatsApp summary formatting requires a separate server deployment. Test missing line totals, service charge, paid orders, rewards and mismatched balances before sending.
+
 Next releases in order
 
 1. Settlement history and reconciliation. Verify reopened, missing and legacy sessions, concurrent operators and settlement retries. Never duplicate a charge after a failed print.

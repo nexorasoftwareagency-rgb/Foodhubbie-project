@@ -114,6 +114,70 @@ export async function openArchived(id) {
     void logAudit('Receipts','Opened archived copy '+id,id);
 }
 
+// Work only from the original snapshot. A later refund has its own dated record.
+function receiptAmounts(bill) {
+    const cents=v=>v==null || typeof v==='boolean' || String(v).trim()==='' ? NaN : Math.round(Number(v)*100);
+    const valid=n=>Number.isSafeInteger(n) && n>=0;
+    const total=cents(bill.total),tax=cents(bill.tax??0);
+    const reward=bill.loyaltyTender?.amountPaise??cents(bill.loyaltyTender?.amount??0);
+    const entries=Object.values(bill.paymentEntries||{}).map(e=>[e?.method==='UPI'?'Online (UPI)':e?.method||'Payment',cents(e?.amount)]);
+    const received=entries.length?entries.reduce((n,[,p])=>n+p,0):total-reward;
+    const lines=Object.values(bill.taxItems||{}).map(t=>cents(t?.amount));
+    const check=bill.paymentStatus!=='Paid' || bill.settlementReview || ![total,reward,received].every(valid) ||
+        entries.some(([,p])=>!valid(p)) || received+reward!==total ||
+        (bill.totalDue!=null && cents(bill.totalDue)!==received);
+    const checkTax=!valid(tax) || tax>total || lines.some(p=>!valid(p)) || (lines.length>0 && lines.reduce((n,p)=>n+p,0)!==tax);
+    if(!entries.length && received>0)entries.push([bill.paymentMethod==='UPI'?'Online (UPI)':bill.paymentMethod||'Payment',received]);
+    return {total,reward,received,entries,check,checkTax,tax};
+}
+
+function receiptCard(id,record,amounts,open,adjust){
+    const {bill}=record;
+    const {total,reward,received,entries,check,checkTax,tax}=amounts;
+    const money=p=>Number.isSafeInteger(p)&&p>=0?'₹'+(p/100).toFixed(2):'—';
+    const el=(tag,value,css)=>{
+        const node=document.createElement(tag);
+        node.textContent=value;
+        node.style.cssText='min-width:0;overflow-wrap:anywhere;'+css;
+        return node;
+    };
+    const row=el('article','','padding:12px;border:1px solid #dbe4ec;border-radius:12px;margin-top:10px;background:#fff;color:#142d3a;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums');
+    const flex='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px';
+    const header=el('div','',flex);
+    const date=new Date(record.issuedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
+    const group=String(bill.orderId||'').split(' / ')[1];
+    const title=bill.tableNo?'Table '+bill.tableNo+(group?' · Group '+group:''):bill.orderId||'Counter';
+    header.append(el('strong',title,'font-size:16px'),el('strong',check?'Check payment':reward&&!received?'Paid with loyalty':'Received '+money(received),
+        'font-size:16px;color:'+(check?'#92400e':'#07654e')));
+    const methods=entries.filter(([,p])=>p>0).map(([m,p])=>m+' '+money(p));
+    if(reward) methods.push('Loyalty '+money(reward));
+    row.append(header,el('div',date+' IST · '+id,'font-size:12px;color:#475569;margin:4px 0'),
+        el('div',methods.join('  ·  '),'font-weight:600;color:#24495c'));
+    const details=el('details','','margin:4px 0');
+    const summary=el('summary',checkTax?'Check tax breakdown':'Bill breakdown · '+money(total),
+        'cursor:pointer;min-height:44px;padding:11px 0;box-sizing:border-box;color:'+(checkTax?'#92400e':'#164e83')+';font-weight:600');
+    details.append(summary);
+    const parts=[['Items',bill.subtotal],['Discount',bill.discount],['Service charge',bill.serviceCharge],['Delivery',bill.deliveryFee],['Tax',bill.tax]];
+    for(const [name,value] of parts){
+        if(!value)continue;
+        const line=el('div','',flex+';margin-bottom:5px');
+        line.append(el('span',name,''),el('span',(name==='Discount'?'−':'')+money(Math.round(Number(value)*100)),''));
+        details.append(line);
+    }
+    details.append(el('div','Original bill '+money(total)+' · Orders '+Object.values(record.keys||{}).join(', '),'font-weight:600;margin:6px 0'));
+    if(check||checkTax)details.append(el('p','Compare the original receipt with Payments and GST records before making a correction.','color:#92400e'));
+    const actions=el('div','',flex);
+    const view=el('button','View receipt','');
+    view.type='button';view.className='btn-secondary';view.onclick=open;
+    view.setAttribute('aria-label','View receipt '+id);
+    for(const button of [view,adjust]){
+        button.style.cssText+=';min-height:44px;flex:1 1 116px;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:8px';
+        actions.append(button);
+    }
+    row.append(details,actions);
+    return row;
+}
+
 export function initArchive() {
     const panel=document.getElementById('receiptArchivePanel');
     if (!panel || panel.dataset.ready) return;
@@ -121,9 +185,15 @@ export function initArchive() {
     const form=panel.querySelector('form'), input=form.querySelector('input');
     const status=panel.querySelector('[role=status]'), rows=panel.querySelector('[data-results]');
     const more=panel.querySelector('[data-older]');
+    input.style.fontSize='16px';
+    input.style.minHeight='44px';
+    input.style.minWidth='0';
+    input.style.flexBasis='160px';
+    form.querySelector('button').style.minHeight='44px';
+    more.style.minHeight='44px';
     const hint=document.createElement('p');
     hint.style.cssText='font-size:13px;line-height:1.5;color:#475569;margin:8px 0';
-    hint.textContent='Open a receipt for the original payment. Choose Adjustments to view a correction or record a partial or full refund already returned to the guest.';
+    hint.textContent='Original payments are shown before refunds. Use Adjustments to check corrections or record money already returned.';
     rows.before(hint);
     let cursor=null, sequence=0;
     const reset=()=>{
@@ -151,28 +221,14 @@ export function initArchive() {
             for (const [id,record] of data.slice(0,25)) {
                 cursor=id;
                 const bill=record.bill;
-                const methods=Object.values(bill.paymentEntries||{}).map(e=>e.method).join(' + ')||bill.paymentMethod||'';
-                const detail=[id,bill.orderId,...(record.keys||[]),bill.tableNo,methods,bill.claimBy,bill.total].join(' ').toLowerCase();
-                if (!detail.includes(number.toLowerCase())) continue;
-                const button=document.createElement('button');
-                button.type='button';
-                button.style.cssText='display:flex;align-items:center;text-align:left;gap:12px;width:100%;padding:14px 4px;border:0;border-bottom:1px solid #e2e8f0;background:white;cursor:pointer;color:#182337;font:inherit';
-                const label=document.createElement('span'), amount=document.createElement('strong');
-                label.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:1.6';
-                const title=document.createElement('strong');
-                title.textContent=id;
-                label.append(title,document.createElement('br'),new Date(record.issuedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' · '+(bill.tableNo?'Table '+bill.tableNo:bill.orderId)+' · '+methods);
-                amount.textContent='₹'+Number(bill.total).toFixed(2)+' ›';
-                button.append(label,amount);
-                button.onclick=()=>{if(expected===scope())openArchived(id).catch(()=>showToast('Receipt unavailable. Check your connection or access.','warning'));};
-                const row=document.createElement('div');
-                row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #e2e8f0;padding:5px 0';
-                button.style.flex='1 1 220px';
-                button.style.borderBottom='none';
-                row.append(button,adjustmentButton(id,record));
-                rows.append(row);
+                const amounts=receiptAmounts(bill);
+                const searchable=[id,bill.orderId,...Object.values(record.keys||{}),bill.tableNo,bill.paymentMethod,bill.claimBy,bill.total,
+                    ...amounts.entries.map(e=>e[0]),...[amounts.total,amounts.received,amounts.reward,...amounts.entries.map(e=>e[1])].map(p=>(p/100).toFixed(2))];
+                if(!searchable.join(' ').toLowerCase().includes(number.toLowerCase().replace(/^₹\s*/,'')))continue;
+                const open=()=>{if(expected===scope())openArchived(id).catch(()=>showToast('Receipt unavailable. Check your connection or access.','warning'));};
+                rows.append(receiptCard(id,record,amounts,open,adjustmentButton(id,record)));
             }
-            status.textContent=rows.childElementCount ? rows.childElementCount+' matching receipts' : more.hidden ? 'No saved receipts found. For older orders use Payment Tracking below.' : 'No match on these pages. Load older receipts to continue.';
+            status.textContent=rows.childElementCount ? rows.childElementCount+(rows.childElementCount===1?' matching receipt':' matching receipts') : more.hidden && number ? 'No matching receipt. Try another number or clear the search.' : more.hidden ? 'No saved receipts found. For older orders use Payment Tracking below.' : 'No match on these pages. Load older receipts to continue.';
         } catch {
             if(request===sequence) status.textContent='Could not load receipts. Check your connection and outlet access.';
         }

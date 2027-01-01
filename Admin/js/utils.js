@@ -159,7 +159,7 @@ export const standardizeOrderData = (o) => {
         name: i.name || i.item || "Unknown Item",
         size: i.size || "",
         quantity: parseInt(i.qty || i.quantity || 1, 10),
-        price: parseFloat(i.price || i.unitPrice || i.total || 0),
+        price: Number(i.price ?? i.unitPrice ?? (Number(i.lineTotal ?? i.total ?? 0) / Math.max(1,Number(i.qty || i.quantity || 1)))),
         addon: i.addon || (i.addons && Array.isArray(i.addons) ? i.addons.map(a => a.name).join(', ') : ""),
         comboId: i.comboId || "",
         comboName: i.comboName || "",

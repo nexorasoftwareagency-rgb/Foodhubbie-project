@@ -154,11 +154,15 @@ function formatCartSummary(cart) {
 }
 
 function formatOrderInvoice(orderId, order) {
+    const cents=value=>Math.round(Number(value)*100);
+    const money=p=>Number.isSafeInteger(p)?'₹'+(p/100).toFixed(2):'Check amount';
+    let subtotal=0;
     let itemsText = "";
-    Object.values(order.items || {}).forEach((item) => {
+    Object.values(order.items || order.cart || {}).forEach((item) => {
         const qty = item.quantity || item.qty || 1;
-        const price = item.lineTotal || item.total || (item.price * qty) || 0;
-        itemsText += `• *${item.name}* (${item.size || 'Regular'}) x${qty} - ₹${price}\n`;
+        const price = cents(item.lineTotal ?? item.total ?? ((item.price ?? item.unitPrice ?? 0) * qty));
+        subtotal+=price;
+        itemsText += `• *${item.name}* (${item.size || 'Regular'}) x${qty} - ${money(price)}\n`;
         if (item.addons && item.addons.length > 0) {
             const addonNames = Array.isArray(item.addons)
                 ? item.addons.map(a => a.name).join(", ")
@@ -175,17 +179,28 @@ function formatOrderInvoice(orderId, order) {
     msg += `━━━━━━━━━━━━━━━━━━━━\n`;
     msg += `📦 *ITEMS:*\n${itemsText}`;
     msg += `━━━━━━━━━━━━━━━━━━━━\n`;
-    msg += `💰 *Subtotal:* ₹${order.subtotal || order.itemTotal || 0}\n`;
+    msg += `💰 *Subtotal:* ${money(order.subtotal!=null || order.itemTotal!=null?cents(order.subtotal??order.itemTotal):subtotal)}\n`;
     if (order.distanceKm) msg += `📍 *Distance:* ${order.distanceKm} km\n`;
-    if (order.deliveryFee) msg += `🚚 *Shipping:* ₹${order.deliveryFee}\n`;
+    if (order.deliveryFee) msg += `🚚 *Shipping:* ${money(cents(order.deliveryFee))}\n`;
     if (order.discount) {
         const pctInfo = order.discountMode === 'percent' && order.discountValue ? ` (${order.discountValue}% off)` : '';
-        msg += `🎁 *Discount${pctInfo}:* -₹${order.discount}\n`;
+        msg += `🎁 *Discount${pctInfo}:* -${money(cents(order.discount))}\n`;
     }
-    msg += `💵 *TOTAL AMOUNT: ₹${order.total || 0}*\n`;
-    if (order.loyaltyTender && order.loyaltyTender.amountPaise > 0) {
-        msg += `🎁 *Loyalty Points* (${order.loyaltyTender.points} pts): -₹${order.loyaltyTender.amount}\n`;
-        msg += `💵 *PAYABLE: ₹${order.totalDue != null ? order.totalDue : Math.max(0, (order.total || 0) - order.loyaltyTender.amount)}*\n`;
+    if (order.tax) msg += `*Tax:* ${money(cents(order.tax))}\n`;
+    if (order.serviceCharge) msg += `*Service charge:* ${money(cents(order.serviceCharge))}\n`;
+    const total=cents(order.total);
+    const reward=Number(order.loyaltyTender?.amountPaise ?? cents(order.loyaltyTender?.amount ?? 0));
+    const due=order.totalDue==null?total-reward:cents(order.totalDue);
+    msg += `💵 *TOTAL AMOUNT: ${money(total)}*\n`;
+    if (![total,reward,due].every(n=>Number.isSafeInteger(n)&&n>=0) || due+reward!==total || order.settlementReview) {
+        msg += 'Please confirm the payment record with the restaurant.\n';
+    } else {
+        if (reward) msg += `🎁 *Loyalty redeemed:* -${money(reward)}\n`;
+        if (/^paid$/i.test(order.paymentStatus)) msg += `*PAID*\n`;
+        else if (reward && due && !order.paidAt && !order.paymentCollected && !order.paymentEntries &&
+            /^(unpaid|pending|)$/i.test(order.paymentStatus||'') && !/cancel|refund|void|walkout/i.test(order.status||'')) {
+            msg += `💵 *PAYABLE: ${money(due)}*\n`;
+        }
     }
     msg += `━━━━━━━━━━━━━━━━━━━━\n`;
     return msg;
