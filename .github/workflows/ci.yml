@@ -32,6 +32,8 @@ jobs:
           node --test tests/cashfree-checkout.check.cjs tests/plan-usage-phase2.check.cjs
           node tests/plan-access.check.mjs
           node tools/prepare-cashfree-sandbox.cjs foodhubbie-payment-sandbox https://foodhubbie-payment-sandbox-default-rtdb.firebaseio.com
+          node tools/seed-cashfree-sandbox.cjs foodhubbie-payment-sandbox https://foodhubbie-payment-sandbox-default-rtdb.firebaseio.com dry-run
+          node --check sandbox/cashfree-checkout/sandbox.js
   gate-and-tests:
     runs-on: ubuntu-latest
     steps:
@@ -239,6 +241,8 @@ jobs:
         run: |
           node --test tests/cashfree-checkout.check.cjs tests/plan-usage-phase2.check.cjs
           node tools/prepare-cashfree-sandbox.cjs foodhubbie-payment-sandbox https://foodhubbie-payment-sandbox-default-rtdb.firebaseio.com
+          node tools/seed-cashfree-sandbox.cjs foodhubbie-payment-sandbox https://foodhubbie-payment-sandbox-default-rtdb.firebaseio.com dry-run
+          node --check sandbox/cashfree-checkout/sandbox.js
 
       - name: Test loyalty reservations and reversal
         run: |

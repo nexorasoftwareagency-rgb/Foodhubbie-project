@@ -127,3 +127,15 @@ test('hard sandbox database target gate excludes missing bound secret, productio
  const regional='https://'+project+'-default-rtdb.asia-southeast1.firebasedatabase.app';
  assert.equal(sandboxDatabaseTarget({...dbEnv,FIREBASE_DATABASE_URL:regional,PLAN_BILLING_SANDBOX_DATABASE_URL:regional}),regional);
 });
+test('sandbox read view exposes server quotes and access, not sensitive intent details',()=>{
+ const {sandboxBillingView}=require('../FIREBASE_SERVER_MIGRATION/functions/lib/shared/billing-v2/cashfree-checkout.js');
+ const row=fixture(); const id='fh_12345678123442349234123456789abc';
+ row.planPurchases={[id]:{product:'growth',amountPaise:130000,createdAt:at,customerPhone:'9999999999',paymentSessionId:'sensitive-test-session'}};
+ row.pendingPlanOrder=id;
+ const d=sandboxBillingView(row,false,at+1);
+ assert.equal(d.checkoutEnabled,false); assert.equal(d.plan,'trial');assert.equal(d.pendingOrderId,id);
+ assert.equal(d.quotes.find(q=>q.product==='growth').amountPaise,130000);
+ assert.equal(d.access.qr,true);assert.equal(d.access.whatsapp,false);
+ assert.equal(d.purchases[0].status,'PENDING');assert.equal(JSON.stringify(d).includes('9999999999'),false);
+ assert.equal(JSON.stringify(d).includes('sensitive-test-session'),false);
+});

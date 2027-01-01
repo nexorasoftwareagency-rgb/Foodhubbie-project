@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>FoodHubbie | Payment Sandbox</title>
+<link rel="stylesheet" href="./sandbox.css">
+<script src="https://sdk.cashfree.com/js/v3/cashfree.js" defer></script>
+<script type="module" src="./sandbox.js"></script>
+</head>
+<body><main>
+<header><div class="brand">Food<span>Hubbie</span></div><span class="badge">SANDBOX · NO REAL MONEY</span></header>
+<h1>Payment verification</h1>
+<p class="muted">Test the subscription and prepaid funding flow using an isolated restaurant account.</p>
+<section id="signin" class="panel">
+<h2>Restaurant admin sign-in</h2>
+<form id="login">
+<label>Email<input id="email" type="email" autocomplete="username" required></label>
+<label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+<button type="submit">Sign in</button>
+</form>
+</section>
+<section id="dashboard" hidden>
+<div class="toolbar"><h2>Test restaurant billing</h2><button id="refresh" class="secondary" type="button">Refresh</button><button id="logout" class="secondary" type="button">Sign out</button></div>
+<p id="flag" class="notice"></p>
+<div class="metrics">
+<div class="panel"><small>Current plan</small><strong id="plan">—</strong><span id="validity" class="muted"></span></div>
+<div class="panel"><small>Growth usage credit</small><strong id="growth">—</strong><span>1% on QR and Customer App</span></div>
+<div class="panel"><small>WhatsApp credit</small><strong id="whatsapp">—</strong><span>2.5% on WhatsApp orders</span></div>
+</div>
+<div class="panel"><h2>Channel access</h2><div id="channels" class="channels"></div></div>
+<div class="panel"><h2>Available purchases</h2><div id="products" class="products"></div></div>
+<div class="panel"><h2>Payment confirmation</h2><form id="confirmation"><label>Order reference<input id="order" placeholder="fh_…" autocomplete="off" required></label><button type="submit">Check status</button></form><p id="paymentstate" aria-live="polite"></p><div id="history"></div></div>
+</section>
+<p id="message" role="status" aria-live="polite"></p>
+</main></body>
+</html>

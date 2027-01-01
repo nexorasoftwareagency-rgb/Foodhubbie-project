@@ -2,7 +2,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { HttpError } from '../http/tenant';
-const { purchaseQuote, applyVerifiedPurchase } = require(join(__dirname, '../../vendor/shared/plan-access.js'));
+const { purchaseQuote, applyVerifiedPurchase, planState } = require(join(__dirname, '../../vendor/shared/plan-access.js'));
 export const orderIdPattern = /^fh_[a-f0-9]{32}$/;
 const finalUnpaid = ['EXPIRED', 'TERMINATED'];
 const quoteKeys = ['product', 'subscriptionPaise', 'growthPaise', 'whatsappPaise', 'amountPaise', 'createdAt', 'customerPhone'];
@@ -106,6 +106,26 @@ function settled(intent: any) {
       intent.receipt.amountPaise !== intent.amountPaise || intent.receipt.currency !== 'INR') throw conflict();
   return true;
 }
+/** Minimal, authenticated, tenant-scoped diagnostic view. No provider session,
+ * phone, raw payment details or other tenants' data leave the server. */
+export function sandboxBillingView(row: any, enabled: boolean, now = Date.now()) {
+  if (row?.planAccess?.version !== 2 || row.planAccess.ledgerEnabled !== true)
+    throw new HttpError(409, 'Outlet is not enrolled in the sandbox billing pilot.');
+  const a = row.planAccess;
+  const quotes = ['starter','growth','growth-credit','whatsapp'].flatMap(product => {
+    try { const quote = purchaseQuote(row, product, now); return [{ product, amountPaise: quote.amountPaise }]; }
+    catch { return []; }
+  });
+  const purchases = Object.entries(row.planPurchases || {}).filter(([id]) => orderIdPattern.test(id))
+    .map(([orderId, p]: [string, any]) => ({ orderId, product: p.product, amountPaise: p.amountPaise,
+      createdAt: p.createdAt || 0, status: p.appliedAt && p.receipt ? 'PAID' : p.terminalStatus || 'PENDING' }))
+    .sort((x,y) => y.createdAt-x.createdAt).slice(0,20);
+  return { plan: a.plan, access: planState(a, now), trialEndsAt: a.trialEndsAt || null, paidUntil: a.paidUntil || null,
+    credits: { growthPaise: row.planCredits?.growthPaise || 0, whatsappPaise: row.planCredits?.whatsappPaise || 0 },
+    checkoutEnabled: enabled, quotes, purchases,
+    pendingOrderId: orderIdPattern.test(row.pendingPlanOrder || '') ? row.pendingPlanOrder : null };
+}
+
 export async function confirmPurchase(db: any, client: CashfreeClient, bid: string, oid: string, id: string, now = Date.now()) {
   billingScope(bid, oid); idempotencyKey(id);
   const ref = db.ref(`walletBilling/${bid}/${oid}`);

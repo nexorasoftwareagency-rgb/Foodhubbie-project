@@ -51,10 +51,15 @@ write(path.join(fn,'package-lock.json'),fs.readFileSync(path.join(source,'packag
 write(path.join(fn,'.env.'+project),Object.entries(config)
  .filter(([k]) => k !== 'GCLOUD_PROJECT' && k !== 'FIREBASE_DATABASE_URL')
  .map(([k,v])=>k+'='+v).join('\n')+'\n');
+for (const file of ['index.html','sandbox.css','sandbox.js']) {
+ write(path.join(stage,'hosting',file),fs.readFileSync(path.join(REPO,'sandbox/cashfree-checkout',file)));
+}
 json(path.join(stage,'firebase.json'), {functions:[{source:'functions',codebase:'cashfree-sandbox',runtime:'nodejs22'}],
- database:{rules:'database.rules.json'}});
+ database:{rules:'database.rules.json'},hosting:{public:'hosting',ignore:['firebase.json','**/.*','**/node_modules/**'],
+ headers:[{source:'**',headers:[{key:'X-Robots-Tag',value:'noindex, nofollow'},{key:'X-Content-Type-Options',value:'nosniff'},
+ {key:'Referrer-Policy',value:'same-origin'},{key:'Content-Security-Policy',value:"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"},{key:'Cache-Control',value:'no-store'}]}]}});
 json(path.join(stage,'database.rules.json'),{rules:{'.read':false,'.write':false}});
-json(path.join(stage,'sandbox-manifest.json'),{project,database:dbUrl,mode:'sandbox',exports:['tenantPlanBilling'],
+json(path.join(stage,'sandbox-manifest.json'),{project,database:dbUrl,mode:'sandbox',exports:['tenantPlanBilling'],hosting:'https://'+project+'.web.app',
  status:'prepared-not-deployed',note:'Review sandbox resources, secret bindings and disabled flags before any remote deployment.'});
 // Validate export discovery under the original installed dependencies, with
 // no network or live credentials. Node resolution uses only the local build.

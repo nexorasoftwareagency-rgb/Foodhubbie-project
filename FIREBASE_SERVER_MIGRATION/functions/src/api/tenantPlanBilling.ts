@@ -5,7 +5,7 @@ import { isolatedPlanDatabase, planUsagePilotEnabled } from '../shared/billing-v
 import { getDB, initializeAdmin } from '../shared/firebase/admin';
 import { HttpError, loyaltyTenantFromToken, requireTenantManager, readJsonBody } from '../shared/http/tenant';
 import { sandboxConfig, sandboxDatabaseTarget, cashfreeClient, validWebhookSignature, orderIdPattern, billingScope,
-  createPurchase, confirmPurchase } from '../shared/billing-v2/cashfree-checkout';
+  createPurchase, confirmPurchase, sandboxBillingView } from '../shared/billing-v2/cashfree-checkout';
 
 const clientId = defineSecret('CASHFREE_CLIENT_ID');
 const clientSecret = defineSecret('CASHFREE_CLIENT_SECRET');
@@ -50,6 +50,11 @@ export const tenantPlanBilling = onRequest({ region: 'us-central1', secrets: [cl
     const who = await loyaltyTenantFromToken(req); requireTenantManager(who);
     if (who.isDemo) throw new HttpError(403, 'Shared demo accounts cannot pay');
     const { bid, oid } = billingScope(who.bid, who.oid);
+    if (req.path === '/status') {
+      const enabled = await planUsagePilotEnabled(db) && (await db.ref('config/planBilling/checkoutEnabled').get()).val() === true;
+      const row = (await db.ref(`walletBilling/${bid}/${oid}`).get()).val();
+      res.json(sandboxBillingView(row, enabled)); return;
+    }
     // Reconciliation stays available for an existing purchase when new checkout is paused.
     if (req.path === '/confirm') { res.json(await confirmPurchase(db, client, bid, oid, String(body?.orderId || ''))); return; }
     if (req.path !== '/create') throw new HttpError(404, 'Unknown billing route');
