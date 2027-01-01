@@ -69,7 +69,10 @@ function paymentView(o) {
     const who='Rider · '+(o.riderName || rider);
     if(o.paymentStatus==='Paid'){
         if(entries.length && entries.reduce((s,e)=>s+Math.round(e.amount*100),0)!==due) return review;
-        if(!o.paymentCollected) return other;
+        const paidDate=new Date(o.paidAt);
+        const dated=(typeof o.paidAt==='number' || typeof o.paidAt==='string') && paidDate.getTime()>0;
+        if(!o.receiptId && !dated) return {...review,note:'Paid · Missing payment date. Check records before closing. Do not collect again.'};
+        if(!o.paymentCollected) return dated?{...other,note:'Paid '+formatDateTime(o.paidAt)+' IST'}:other;
         if(!rider || !o.paidAt || o.receiptId || o.status!=='Delivered') return review;
         const method=String(o.paymentMethod||'').trim().toUpperCase();
         if(!due) return {...other,note:'Fully covered'};

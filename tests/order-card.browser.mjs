@@ -20,6 +20,11 @@ try {
     assert.equal(paymentView(rider).amount,10025);
     assert.equal(paymentView(upi).group,'other');
     assert.equal(paymentView({...rider,paymentCollected:false}).group,'other');
+    const legacy={...order,paymentStatus:'Paid',paymentMethod:'Cash'};
+    assert.equal(paymentView(legacy).group,'review');
+    assert.equal(paymentView({...legacy,paidAt:'invalid'}).amount,0);
+    assert.equal(paymentView({...legacy,receiptId:'saved'}).group,'other');
+    assert.match(paymentView({...legacy,paidAt:'2026-12-03T12:12:12Z'}).note,/03 Dec/);
     assert.equal(paymentView({...partial,depositPaise:3000}).group,'review');
     assert.equal(paymentView({...order,riderId:'r'}).group,'review');
     assert.equal(paymentView({...order,status:'Cancelled'}).group,'other');
