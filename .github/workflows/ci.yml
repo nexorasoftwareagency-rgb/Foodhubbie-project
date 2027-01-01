@@ -212,6 +212,11 @@ jobs:
       - name: Platform health decision table + push copy (compiled module)
         run: npm --prefix FIREBASE_SERVER_MIGRATION/functions run test:health
 
+      - name: Cashfree payment and usage release guards (offline)
+        run: |
+          node --test tests/cashfree-checkout.check.cjs tests/plan-usage-phase2.check.cjs
+          node tests/admin-plan-checkout.check.cjs
+
       - name: Test loyalty reservations and reversal
         run: |
           node tests/table-loyalty.check.cjs
