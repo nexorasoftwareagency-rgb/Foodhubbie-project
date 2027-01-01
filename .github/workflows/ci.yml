@@ -216,6 +216,7 @@ jobs:
         run: |
           node --test tests/cashfree-checkout.check.cjs tests/plan-usage-phase2.check.cjs
           node tests/admin-plan-checkout.check.cjs
+          node tools/verify-plan-usage-sandbox.cjs --offline
 
       - name: Test loyalty reservations and reversal
         run: |
