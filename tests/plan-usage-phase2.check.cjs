@@ -89,3 +89,21 @@ test('production release permits only Supreme non-monetary channel controls on t
    assert.equal(isolatedPlanDatabase(live),false);
  } finally {if(old===undefined) delete process.env.GCLOUD_PROJECT;else process.env.GCLOUD_PROJECT=old}
 });
+
+test('usage store never recreates a deleted ledger; a cold null ticket retries against the actual balance',async()=>{
+ const {postUsageReceipt}=require(lib+'usage-store.js');
+ const b=make({growthPaise:1000,whatsappPaise:2500});
+ const c=charge(b,'qr','order-safe','charge-safe',10000);
+ let seen;
+ const deleted={ref:()=>({get:async()=>({val:()=>structuredClone(b)}),transaction:async fn=>{
+  seen=fn(null);return {committed:true};
+ }})};
+ assert.equal((await postUsageReceipt(deleted,scope.bid,scope.oid,c,at+10)).status,'skipped');
+ assert.equal(seen,null);
+ const newer=make({growthPaise:400,whatsappPaise:2500});
+ const cold={ref:()=>({get:async()=>({val:()=>structuredClone(b)}),transaction:async fn=>{
+  assert.equal(fn(null),null);seen=fn(structuredClone(newer));return {committed:true};
+ }})};
+ assert.deepEqual(await postUsageReceipt(cold,scope.bid,scope.oid,c,at+10),{status:'recorded',amountPaise:100});
+ assert.equal(seen.planCredits.growthPaise,300);
+});

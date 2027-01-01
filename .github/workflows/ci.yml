@@ -212,6 +212,14 @@ jobs:
       - name: Platform health decision table + push copy (compiled module)
         run: npm --prefix FIREBASE_SERVER_MIGRATION/functions run test:health
 
+      - name: Cashfree payment and usage release guards (offline)
+        run: |
+          node --test tests/cashfree-checkout.check.cjs tests/plan-usage-phase2.check.cjs
+          node tests/admin-plan-checkout.check.cjs
+          node tools/verify-plan-usage-sandbox.cjs --offline
+          node --check tools/verify-plan-order-sandbox.cjs
+          node tools/prepare-plan-order-sandbox.cjs foodhubbie-payment-sandbox https://foodhubbie-payment-sandbox-default-rtdb.firebaseio.com
+
       - name: Test loyalty reservations and reversal
         run: |
           node tests/table-loyalty.check.cjs

@@ -582,25 +582,45 @@ assert.throws(()=>template.tableOrder([null],{},{}));
   assert.match(await line.innerText(),/PAUSED/);
   await p.route('https://test.invalid/**',route=>route.fulfill({contentType:'text/html',body:'<main></main>'}));
   await p.goto('https://test.invalid/?planPayment=fh_'+'a'.repeat(32));
-  const billing=read('Admin/js/features/plan-billing.js');
-  await p.addScriptTag({content:`
-    const planState=()=>({status:'active'}), purchaseQuote=()=>({amountPaise:100}),rupees=String;
-    const api=async path=>{ if(path!=='/confirm')throw Error('Unexpected endpoint'); return {status:window.result||'PENDING'}; };
-    ${billing.slice(billing.indexOf('export function renderPlanBilling')).replace('export ','')}
-    window.firebaseConfig={projectId:'foodhubbie-10'};
+  const billing=read('Admin/js/features/plan-billing.js').replace(/^import .*$/gm,'').replace('export function renderPlanBilling','function renderPlanBilling');
+  const errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.addScriptTag({content:`{
+    const planState=()=>({status:'active'}), purchaseQuote=()=>({amountPaise:30000});
+    const auth={currentUser:{getIdToken:async()=>'synthetic-token'}};
+    window.billingCalls=[];
+    const fetch=async (url,options)=>{
+      window.billingCalls.push({url,body:JSON.parse(options.body)});
+      const data=url.endsWith('/confirm') ? {status:window.result||'PENDING'} :
+        {plan:'starter',checkoutEnabled:false,quotes:[]};
+      return {ok:true,json:async()=>data};
+    };
+    ${billing}
+    window.firebaseConfig={projectId:'foodhubbie-payment-sandbox'};
     window.FOODHUBBIE_PLAN_BILLING_ENDPOINT='https://test.invalid/';
     window.drawPlan=()=>renderPlanBilling(document.querySelector('main'),{planAccess:{version:2,plan:'starter',ledgerEnabled:true}});
     drawPlan();
-  `});
-  await p.getByText(/Online payment activation is not available/).waitFor();
+  }`});
+  assert.deepEqual(errors,[]);
+  const notice=p.locator('[data-plan-checkout-notice]');
+  assert.match(await notice.innerText(),/Online payment activation is not available/);
+  assert.deepEqual(await p.evaluate(()=>window.billingCalls),[]);
   assert.equal(await p.locator('[data-plan-buy]:enabled').count(),0);
-  await p.evaluate(()=>{window.firebaseConfig.projectId='isolated-test';window.drawPlan();});
-  await p.getByText('Check payment',{exact:true}).waitFor();
+  // Production must ignore the configured URL and reconcile even with checkout paused.
+  await p.evaluate(()=>{window.firebaseConfig.projectId='foodhubbie-10';window.drawPlan();});
+  const retry=p.getByText('Check payment',{exact:true});
+  await retry.waitFor();
+  assert.match(await notice.innerText(),/currently unavailable/);
   assert.equal(await p.locator('[data-plan-buy]:enabled').count(),0);
   await p.evaluate(()=>window.result='PAID');
-  await p.getByText('Check payment',{exact:true}).click();
-  assert.match(await p.locator('[data-plan-status]').innerText(),/confirmed/);
+  await retry.click();
+  await p.locator('[data-plan-status]').filter({hasText:'confirmed'}).waitFor();
   assert.ok(!p.url().includes('planPayment'));
+  const endpoint='https://us-central1-foodhubbie-10.cloudfunctions.net/tenantPlanBilling';
+  const expected=[{url:endpoint+'/confirm',body:{orderId:'fh_'+'a'.repeat(32)}},{url:endpoint+'/status',body:{}}];
+  assert.deepEqual(await p.evaluate(()=>window.billingCalls),[...expected,...expected]);
+  assert.equal(await p.locator('[data-plan-buy]:enabled').count(),0);
+  assert.deepEqual(errors,[]);
   const bot=read('Admin/js/bot-status.js').replace(/^import .*$/gm,'');
   await p.addScriptTag({content:`{
     window.currentBusinessId='sample';window.currentOutlet='sample';window.handlers={};

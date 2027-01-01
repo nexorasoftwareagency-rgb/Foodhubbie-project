@@ -8,7 +8,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { createHash } from 'node:crypto';
 import { initializeAdmin, getDB, getAuth } from '../shared/firebase/admin';
 import { HttpError, readJsonBody } from '../shared/http/tenant';
-import { planUsagePilotEnabled } from '../shared/billing-v2/pilot';
+import { planUsageAllowed, productionDatabaseTarget, PRODUCTION_PLAN_PROJECT } from '../shared/billing-v2/pilot';
 import { snapshotOrigin, Origin } from '../shared/billing-v2/usage-ledger';
 import { itemFingerprint, strictPaise, verifiedGross, billDiscountSharePaise } from '../shared/billing-v2/order-evidence';
 import { makeOrderFinalizer } from '../shared/order-finalizer/factory';
@@ -26,12 +26,14 @@ export const tenantPlanUsage = onRequest({ region: 'us-central1', cors: true, ti
   res.set('Cache-Control','no-store');
   try {
     if (req.method !== 'POST') throw new HttpError(405,'Use POST');
+    const live = [process.env.GCLOUD_PROJECT, process.env.GOOGLE_CLOUD_PROJECT].includes(PRODUCTION_PLAN_PROJECT);
+    if (live && !productionDatabaseTarget()) throw new HttpError(503,'Production plan usage is not released.');
     await initializeAdmin();
     const db = getDB();
-    if (!(await planUsagePilotEnabled(db))) throw new HttpError(503,'Plan usage is not released on this project.');
     const body = await readJsonBody(req, 100000, 'Request too large');
     const { bid, oid, orderId } = body || {};
     if (!validId(bid) || !validId(oid) || !validId(orderId) || bid === 'foodhubbie-demo') throw new HttpError(422,'Invalid restaurant or order');
+    if (!(await planUsageAllowed(db, bid, oid))) throw new HttpError(503,'Plan usage is not released for this restaurant.');
     const outlet = db.ref(`businesses/${bid}/outlets/${oid}`);
     const billing = await get(db.ref(`walletBilling/${bid}/${oid}`));
     if (billing?.planAccess?.ledgerEnabled !== true || billing.planAccess.version !== 2) { res.json({ mode:'legacy' }); return; }
@@ -65,6 +67,8 @@ export const tenantPlanUsage = onRequest({ region: 'us-central1', cors: true, ti
         if (pub.phone === 'anonymous' && anonymous(who) && pub.anonUid === who.uid) {
           origin = snapshotOrigin(billing.planAccess,'app','app_checkout',who.uid,now); binding = { uid:who.uid, webviewToken:tokenId };
         } else {
+          // WhatsApp remains an independently released channel in the live pilot.
+          if (live) throw new HttpError(403,'WhatsApp ordering is temporarily unavailable.');
           const privateRef = db.ref(`billingWhatsAppIntents/${bid}/${oid}/${tokenId}`);
           const intent = await get(privateRef);
           if (!intent || !validPhone(intent.phone) || intent.phone !== data.phone || !Number.isSafeInteger(intent.issuedAt) ||
