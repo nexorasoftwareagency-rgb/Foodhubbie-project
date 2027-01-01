@@ -12,13 +12,15 @@ export async function postUsageReceipt(db: any, bid: string, oid: string, receip
   const seed = (await ref.get()).val();
   if (seed?.planAccess?.version !== 2 || seed.planAccess.ledgerEnabled !== true) return { status: 'skipped', reason: 'ledger_not_enabled' };
   let outcome: ReturnType<typeof applyUsageReceipt>;
-  // RTDB can supply null on the initial cold transaction ticket; only use
-  // the read seed on that first ticket. A subsequently deleted node aborts.
-  let first = true;
-  const result = await ref.transaction((current: any) => {
-    const row = current ?? (first ? seed : null);
-    first = false;
-    if (!row || row.planAccess?.ledgerEnabled !== true) {
+  // A cold RTDB transaction can initially observe null even when the server
+  // has a row. A null CAS permits a retry with the server's actual value, but
+  // never recreates a genuinely deleted account from the pre-read balance.
+  const result = await ref.transaction((row: any) => {
+    if (row == null) {
+      outcome = { status: 'skipped', reason: 'ledger_not_enabled' };
+      return null;
+    }
+    if (row.planAccess?.ledgerEnabled !== true) {
       outcome = { status: 'skipped', reason: 'ledger_not_enabled' }; return undefined;
     }
     outcome = applyUsageReceipt(row, { bid, oid }, receipt, at);
