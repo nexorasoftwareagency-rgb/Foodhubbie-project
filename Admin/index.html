@@ -194,7 +194,7 @@
 
     <link rel="stylesheet" href="mobile-overrides.css?v=5.4.30" fetchpriority="high">
     <link rel="stylesheet" href="staff-workspace.css?v=1">
-    <link rel="stylesheet" href="guided-setup.css?v=3">
+    <link rel="stylesheet" href="guided-setup.css?v=4">
     <link rel="stylesheet" href="kitchen-queue.css?v=1">
     <link rel="stylesheet" href="pos-checkout-mobile.css?v=1">
 
@@ -2685,10 +2685,8 @@
             </div>
 
                         <div class="glass-card p-20 grid-full" data-settings-section="receipt-dev">
-
-                            <div class="flex-row flex-gap-24">
-
-                                <div class="flex-2">
+                            <div id="receiptWorkspace">
+                                <div class="receiptExtras">
 
                                     <div class="settings-section-card">
 
@@ -2734,7 +2732,7 @@
 
                                             <div class="flex-1">
 
-                                                <label class="form-label-small">Developer Support (WhatsApp Number)</label>
+                                                <label class="form-label-small">Support WhatsApp (off receipt)</label>
 
                                                 <input type="text" id="settingDevPhone" class="form-input"
 
@@ -2750,9 +2748,10 @@
 
 
 
-                                <div class="flex-1 border-l-ghost p-24">
-
-                                    <h5 class="mb-12 text-muted-small text-upper ls-sm">Visibility Controls</h5>
+                                <div class="receiptControls">
+                                    <h5 class="section-card-heading">Receipt visibility</h5>
+                                    <p>Payment QR appears on open bills with money due. Feedback QR appears after payment. Test prints use placeholders.</p>
+                                    <p id="receiptHints" role="status" hidden></p>
 
 
 
@@ -2818,7 +2817,7 @@
 
                                             class="flex-row flex-center flex-gap-10 cursor-pointer text-muted-small border-t-ghost pt-8 mt-4">
 
-                                            <input type="checkbox" id="checkShowWifiInfo"> <span>Show WiFi Info</span>
+                                            <input type="checkbox" id="checkShowWifiInfo"> <span>Show Wi-Fi access note</span>
 
                                         </label>
 
@@ -2870,7 +2869,10 @@
 
 
 
-                                    <h5 class="mb-12 mt-24 text-muted-small text-upper ls-sm"><i data-lucide="image" class="icon-14"></i> WhatsApp Marketing Images</h5>
+                                </div>
+                                <div class="receiptMarketing">
+                                    <h5 class="section-card-heading">WhatsApp marketing images</h5>
+                                    <p>These images and the feedback bot options apply to WhatsApp messages only.</p>
 
                                     <div class="glass-card p-15 bg-ghost br-15 border-dashed">
 
@@ -2926,8 +2928,8 @@
 
                                 </div>
 
-                                <div class="flex-1" style="min-width:300px; position:sticky; top:60px; align-self:flex-start;">
-                                    <h5 class="mb-12 text-muted-small text-upper ls-sm"><i data-lucide="printer" class="icon-14"></i> Live Receipt Preview</h5>
+                                <div class="receiptSample">
+                                    <h5 class="section-card-heading">Live receipt preview</h5>
                                     <label style="display:grid;gap:6px;margin-bottom:10px">Sample transaction
 <select id="sampleReceiptState" style="padding:10px;width:100%;max-width:320px">
 <option value="unpaid">Unpaid bill</option><option value="cash">Paid · Cash</option>
@@ -2938,7 +2940,7 @@
 <option value="copy">Duplicate</option><option value="long">Long order · 32 items</option>
 </select></label>
 <button type="button" class="btn-secondary" id="btnTestReceipt" disabled>Print test receipt</button>
-<p id="receiptPrintStatus" role="status" class="text-muted-small">Sample only. No order or payment is created.</p>
+<p id="receiptPrintStatus" role="status" class="text-muted-small">Preview only · No order or payment is created.</p>
 <iframe id="receiptLiveFrame" title="Live Receipt Preview" style="width:100%;max-width:320px;height:640px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;"></iframe>
                                 </div>
 
@@ -8952,7 +8954,7 @@
 
     <script src="firebase-config.js?v=5.4.5" defer></script>
 
-    <script src="receipt-templates.js?v=5.4.10" defer></script>
+    <script src="receipt-templates.js?v=5.4.11" defer></script>
 
     <script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js" crossorigin="anonymous" defer></script>
     <script src="https://unpkg.com/qrcodejs@1.0.0/qrcode.min.js" crossorigin="anonymous" defer></script>

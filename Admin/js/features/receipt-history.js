@@ -10,11 +10,11 @@ const active = expected => {
 
 function identity(store,display) {
     const result={config:{}};
-    for (const key of ['entityName','storeName','address','gstin','fssai','tagline','poweredBy','reviewUrl']) {
+    for (const key of ['entityName','storeName','address','gstin','fssai','tagline','poweredBy','reviewUrl','instagram','facebook']) {
         if (typeof store[key]==='string') result[key]=store[key];
     }
-    for (const key of ['StoreName','Address','GSTIN','FSSAI','Tagline','PoweredBy','FeedbackQR']) {
-        result.config['show'+key] = display['checkShow'+key] ?? !['GSTIN','FSSAI'].includes(key);
+    for (const key of ['StoreName','Address','GSTIN','FSSAI','Tagline','PoweredBy','WifiInfo','Social','FeedbackQR']) {
+        result.config['show'+key] = display['checkShow'+key] ?? !['GSTIN','FSSAI','WifiInfo','Social'].includes(key);
     }
     result.config.showQR=false;
     return result;

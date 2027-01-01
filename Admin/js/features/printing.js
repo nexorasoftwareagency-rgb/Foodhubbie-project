@@ -233,6 +233,8 @@ export async function printOrderReceipt(rawOrder, isReprint = false) {
                 'checkShowTagline': 'showTagline',
                 'checkShowPoweredBy': 'showPoweredBy',
                 'checkShowQR': 'showQR',
+                'checkShowWifiInfo': 'showWifiInfo',
+                'checkShowSocial': 'showSocial',
                 'checkShowFeedbackQR': 'showFeedbackQR'
             };
 
@@ -419,7 +421,7 @@ async function receiptPdf(html,mm) {
         const body=doc.body;
         const width=body.offsetWidth;
         const height=body.scrollHeight;
-        const blocks=Array.from(body.querySelectorAll('tr,.summary-row,.qr-section,body > div:not(.summary)'),
+        const blocks=Array.from(body.querySelectorAll('tr,.paid-methods,.summary-row,.qr-section,body > div:not(.summary)'),
             el=>el.getBoundingClientRect());
         const pdf=new window.jspdf.jsPDF({unit:'mm',format:[mm,297],orientation:'p'});
         const pageHeight=Math.floor(289*width/mm);

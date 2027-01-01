@@ -22,9 +22,20 @@ window.ReceiptTemplates = {
                 width:100%; padding:4mm 3mm; overflow-wrap:anywhere }
             tr, .summary-row, .qr-section { break-inside:avoid }
             td:first-child { padding-right:3px !important }
-            td:last-child:not([colspan]) { white-space:nowrap }
+            td:last-child:not([colspan]) { overflow-wrap:anywhere }
+            table { table-layout:fixed }
+            th:last-child { width:31% !important }
+            th,td { overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+            .summary-row > span { min-width:0; max-width:100% }
+            .paid-methods { border-block:2px solid; padding:5px 0; margin:7px 0; break-inside:avoid }
+            .paid-methods .summary-row { font-weight:900;font-size:1.06rem;margin:2px 0 }
+            .qr-code { max-width:100%; height:auto; object-fit:contain }
+            .qr-sample { border:1px dashed; padding:10px 4px; margin:8px auto; font-weight:bold; break-inside:avoid }
+            ${small ? "th,td { font-size:11px }" : ""}
             .summary-row span:last-child { max-width:100% }
             .grand-total { font-size:1.1rem }
+            .summary-row > span:first-child { overflow-wrap:anywhere }
+            .paid-methods .summary-row > span:last-child { flex-shrink:0 }
             @media print { body { margin-left:0 } }
         </style>`;
     },
@@ -116,6 +127,13 @@ window.ReceiptTemplates = {
         const heading = terminal ? terminal.toUpperCase() : review ? 'CHECK PAYMENT RECORD' : paid ? 'PAYMENT RECEIPT · PAID' :
             !balance ? 'AWAITING CONFIRMATION' : received ? 'PARTIALLY PAID' : 'CUSTOMER BILL · UNPAID';
         const row = (key,value)=>`<div class="summary-row"><span>${this.escapeHtml(key)}</span><span>${this.escapeHtml(value)}</span></div>`;
+        const tender = (method,amount) => {
+            const key=String(method || '').trim();
+            const label=/^cash$/i.test(key)?'Cash':/^upi$/i.test(key)?'Online (UPI)':/^online$/i.test(key)?'Online':key || 'Received';
+            return row(label,money(amount));
+        };
+        const tenders=entries.length ? entries.filter(e=>paise(e.amount)>0).map(e=>tender(e.method,paise(e.amount))).join('') :
+            paid && due ? tender(order.paymentMethod,due) : '';
         const paidTime = paid && order.paidAt ? new Date(order.paidAt) : null;
         const subtotalNet = r2(Number(order.subtotal != null ? order.subtotal : itemTotal) - discount);
 
@@ -266,14 +284,13 @@ window.ReceiptTemplates = {
                     
                 ${row('Bill total',money(total))}
                 ${!terminal && !review ? `
-                    ${reward ? row('Loyalty redeemed',money(reward)) : ''}
-                    ${entries.length ? entries.filter(e=>paise(e.amount)>0).map(e=>row(e.method || 'Received',money(paise(e.amount)))).join('') :
-                        paid && due ? row(order.paymentMethod || 'Received',money(due)) : ''}
+                    ${reward && (!paid || due) ? row('Loyalty redeemed',money(reward)) : ''}
+                    ${paid ? '<div class="paid-methods">'+(tenders || row(reward?'Paid with loyalty':'No payment required',money(reward)))+'</div>' : tenders}
                     ${paid && Number.isSafeInteger(order.collection?.cashReceivedPaise) ?
                         row('Cash tendered',money(order.collection.cashReceivedPaise)) + row('Change',money(order.collection.changePaise)) : ''}
                     ${paid && order.collection?.upiManual ? row('UPI check','Manual') : ''}
                     ${paidTime && Number.isFinite(+paidTime) ? row('Paid',paidTime.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'short',timeStyle:'short'})) : ''}
-                    <div class="summary-row grand-total bold"><span>${paid ? 'BALANCE DUE' : 'AMOUNT TO PAY'}</span><span>${money(balance)}</span></div>
+                    ${!paid && balance>0 ? '<div class="summary-row grand-total bold"><span>AMOUNT TO PAY</span><span>'+money(balance)+'</span></div>' : ''}
                 ` : '<div class="center bold">Do not collect against this copy</div>'}
                 </div>
 
@@ -285,6 +302,8 @@ window.ReceiptTemplates = {
 
 
 
+                ${order.testPrint && collect && store.config?.showQR && store.paymentQR ? '<div class="center qr-sample">Payment QR · Sample only</div>' : ''}
+                ${order.testPrint && paid && !terminal && !review && store.config?.showFeedbackQR ? '<div class="center qr-sample">Feedback QR · Sample only</div>' : ''}
                 <!-- PAYMENT QR SECTION -->
                 ${(collect && !order.testPrint && store.config && store.config.showQR !== false && store.paymentQR) ? `
                 <div class="qr-section center" style="border-style: dashed; margin-top: 15px;">
@@ -302,6 +321,9 @@ window.ReceiptTemplates = {
                 </div>` : ''}
 
                 <div class="footer center">
+                    ${store.config?.showWifiInfo ? '<div>Guest Wi-Fi · Ask staff for access</div>' : ''}
+                    ${store.config?.showSocial && store.instagram ? '<div>Instagram: '+this.escapeHtml(store.instagram)+'</div>' : ''}
+                    ${store.config?.showSocial && store.facebook ? '<div>Facebook: '+this.escapeHtml(store.facebook)+'</div>' : ''}
                     ${order.claimBy ? `<div class="bold" style="font-size:0.7rem; margin-top:6px;">By ${this.escapeHtml(order.claimBy)}</div>` : ''}
                     ${(!store.config || store.config.showTagline !== false) ? `<div class="bold">${this.escapeHtml(store.tagline || 'Thank You! Visit Again')}</div>` : ''}
                     ${(!store.config || store.config.showPoweredBy !== false) ? `

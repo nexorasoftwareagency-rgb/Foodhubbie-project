@@ -409,11 +409,11 @@ export async function loadStoreSettings() {
             'checkShowStoreName', 'checkShowAddress', 'checkShowGSTIN', 'checkShowFSSAI', 'checkShowTagline',
             'checkShowPoweredBy', 'checkShowQR', 'checkShowWifiInfo', 'checkShowSocial', 'checkShowFeedbackQR'
         ];
-        checks.forEach(id => setChecked(id, vi[id] !== false));
+        checks.forEach(id => setChecked(id, vi[id] ?? !['checkShowGSTIN','checkShowFSSAI','checkShowWifiInfo','checkShowSocial'].includes(id)));
 
         // 6. Payment QR
+        setVal('settingQRUrl', s.paymentQR || '');
         if (s.paymentQR) {
-            setVal('settingQRUrl', s.paymentQR);
             const qrEl = document.getElementById('qrPreview');
             if (qrEl) qrEl.src = s.paymentQR;
         }
@@ -424,6 +424,7 @@ export async function loadStoreSettings() {
         if (window.updateOutletStatusIndicator) window.updateOutletStatusIndicator(s.shopStatus || 'AUTO');
         
         markSettingsDirty(false);
+        renderReceiptLivePreview();
         console.log("[Settings] All data populated.");
     } catch (e) {
         console.error("[Settings] Load Error:", e);
@@ -734,6 +735,7 @@ function previewSettingsImage(inputId, previewId, hiddenId) {
             if (!url) throw new Error('Upload returned no URL');
             if (previewEl) previewEl.src = url;
             if (hiddenEl) hiddenEl.value = url;
+            if (hiddenId==='settingQRUrl') renderReceiptLivePreview();
         })
         .catch((e) => {
             console.error('[Settings] Image upload failed:', e);
@@ -871,7 +873,7 @@ document.addEventListener('click', async (e) => {
 // Mark settings as dirty on ANY input change within the settings container
 document.addEventListener('input', (e) => {
     const settingsTab = document.getElementById('tab-settings');
-    if (e.target.closest('#programSettings, #branchFields')) return;
+    if (e.target.closest('#programSettings, #branchFields, #sampleReceiptState, #receiptLiveFramePaper')) return;
     if (settingsTab && settingsTab.contains(e.target)) {
         if (!state.settingsDirty) {
             console.log("[Settings] State is now DIRTY");
@@ -889,10 +891,11 @@ document.querySelectorAll('[data-settings-section]').forEach(el => {
 const _receiptLiveFields = {
     settingEntityName: 'entityName', settingStoreName: 'storeName', settingStoreAddress: 'address',
     settingGSTIN: 'gstin', settingFSSAI: 'fssai', settingTagline: 'tagline',
-    settingPoweredBy: 'poweredBy', settingQRUrl: 'paymentQR'
+    settingPoweredBy: 'poweredBy', settingQRUrl: 'paymentQR',
+    settingInstagram: 'instagram', settingFacebook: 'facebook'
 };
 const _receiptLiveChecks = ['checkShowStoreName', 'checkShowAddress', 'checkShowGSTIN', 'checkShowFSSAI',
-    'checkShowTagline', 'checkShowPoweredBy', 'checkShowQR', 'checkShowFeedbackQR'];
+    'checkShowTagline', 'checkShowPoweredBy', 'checkShowQR', 'checkShowWifiInfo', 'checkShowSocial', 'checkShowFeedbackQR'];
 const _receiptLiveSample = {
     orderId: '240101-88', time: '12:30', date: new Date().toLocaleDateString('en-GB'),
     paymentMethod: 'Cash', type: 'Dine-In', tableNo: '07',
@@ -943,6 +946,17 @@ function renderReceiptLivePreview() {
         const store = { config: {} };
         for (const [id, key] of Object.entries(_receiptLiveFields)) store[key] = val(id);
         _receiptLiveChecks.forEach(id => { store.config[id.replace('checkShow', 'show')] = isChecked(id); });
+        const sample=receiptSample();
+        const hint=document.getElementById('receiptHints');
+        if(hint){
+            const missing=[];
+            for(const [flag,key,name] of [['showGSTIN','gstin','GSTIN'],['showFSSAI','fssai','FSSAI'],['showAddress','address','address'],['showQR','paymentQR','payment QR']]){
+                if(store.config[flag] && !store[key]?.trim())missing.push(name);
+            }
+            if(store.config.showSocial && !store.instagram?.trim() && !store.facebook?.trim())missing.push('social handles');
+            hint.textContent=missing.length?'Enabled but missing details · '+missing.join(', '):'';
+            hint.hidden=!missing.length;
+        }
         frame.onload = () => {
             if (!frame.contentDocument?.body?.textContent.trim()) return;
             const label = frame.contentDocument.createElement('div');
@@ -951,10 +965,17 @@ function renderReceiptLivePreview() {
             label.style.cssText = 'text-align:center;font:bold 12px monospace;border-bottom:1px dashed;padding:6px';
             frame.contentDocument.body.prepend(label);
             if (testReceipt) testReceipt.disabled = false;
-            try { frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 4) + 'px'; } catch (e) { }
+            const fit=()=>{
+                const body=frame.contentDocument?.body;
+                if(body && frame.offsetWidth) frame.style.height=Math.ceil(body.getBoundingClientRect().height+4)+'px';
+            };
+            frame._receiptObserver?.disconnect();
+            fit();
+            frame._receiptObserver=new ResizeObserver(fit);
+            frame._receiptObserver.observe(frame.contentDocument.body);
         };
         window.ReceiptTemplates.mountPaperPicker?.(frame, renderReceiptLivePreview);
-        frame.srcdoc = window.ReceiptTemplates.generateThermalReceipt(receiptSample(), store, false);
+        frame.srcdoc = window.ReceiptTemplates.generateThermalReceipt(sample, store, false);
     }, 150);
 }
 document.addEventListener('input', (e) => {

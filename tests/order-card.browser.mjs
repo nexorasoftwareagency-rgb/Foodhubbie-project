@@ -7,6 +7,55 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const read=p=>readFileSync('Admin/'+p,'utf8');
+    const html=read('index.html'),settings=read('js/features/settings.js');
+    const start=html.lastIndexOf('<div',html.indexOf('data-settings-section="receipt-dev"'));
+    const block=html.slice(start,html.indexOf('<!-- Store Coordinates -->',start));
+    const page=await browser.newPage({viewport:{width:1125,height:597}});
+    await page.setContent('<div id="tab-settings"><div class="panel"><div class="panel-header"><h3>Delivery &amp; Store Settings</h3><span id="fhDirty" hidden>Unsaved changes</span><button>Save Settings</button></div>'+block+'</div></div>');
+    await page.addStyleTag({content:read('guided-setup.css')+' .form-input{width:100%} .hidden{display:none} #tab-settings{width:min(940px,calc(100vw - 290px))} @media(max-width:600px){#tab-settings{width:100%}}'});
+    await page.addScriptTag({content:read('receipt-templates.js')});
+    await page.addScriptTag({content:`
+      const state={settingsDirty:false},markSettingsDirty=v=>{state.settingsDirty=v;document.getElementById('fhDirty').hidden=!v};
+      const fields={settingStoreName:'Test Outlet',settingStoreAddress:'Test Street',settingGSTIN:'GST-TEST',settingFSSAI:'FSSAI-TEST',settingTagline:'Come again',settingInstagram:'test_handle'};
+      const val=id=>fields[id]||document.getElementById(id)?.value||'',isChecked=id=>document.getElementById(id).checked;
+      document.querySelector('#settingPoweredBy').value='Powered by Sample';
+      document.querySelector('#settingQRUrl').value='private-payment-link';
+      document.querySelectorAll('[id^=checkShow]').forEach(x=>x.checked=true);
+      ${settings.slice(settings.indexOf('// Mark settings as dirty'),settings.indexOf('// Set initial sub-tab state'))}
+      ${settings.slice(settings.indexOf('const _receiptLiveFields'),settings.indexOf("renderReceiptLivePreview();\n});",settings.indexOf("document.addEventListener('change'",settings.indexOf('const _receiptLiveFields')))+31)}
+      renderReceiptLivePreview();
+    `});
+    const frame=page.frameLocator('#receiptLiveFrame');
+    const expectText=async (s,present=true)=>frame.getByText(s,{exact:false}).first().waitFor({state:present?'visible':'detached',timeout:3500});
+    await expectText('Payment QR · Sample only');
+    await page.selectOption('#sampleReceiptState','split');
+    await expectText('Online (UPI)');
+    await expectText('Feedback QR · Sample only');
+    assert.equal(await page.locator('#fhDirty').isVisible(),false);
+    const toggle=async (key,label)=>{
+      const box=page.locator('#checkShow'+key);
+      await expectText(label);
+      await box.uncheck({timeout:2500});
+      await expectText(label,false);
+      await box.check({timeout:2500});
+      await expectText(label);
+    };
+    for(const pair of Object.entries({StoreName:'Test Outlet',Address:'Test Street',GSTIN:'GST-TEST',FSSAI:'FSSAI-TEST',Tagline:'Come again',PoweredBy:'Powered by Sample',WifiInfo:'Guest Wi-Fi',Social:'test_handle',FeedbackQR:'Feedback QR · Sample only'}))await toggle(...pair);
+    assert.equal(await page.locator('#fhDirty').isVisible(),true);
+    assert.equal(await page.locator('.panel-header').evaluate(el=>getComputedStyle(el).position),'static');
+    assert.equal(await frame.locator('img').count(),0);
+    await page.selectOption('#sampleReceiptState','unpaid');
+    await expectText('AMOUNT TO PAY');
+    await toggle('QR','Payment QR · Sample only');
+    for(const width of [1366,1125,390,320]){
+      await page.setViewportSize({width,height:597});
+      assert.ok(await page.locator('#receiptWorkspace').evaluate(el=>el.scrollWidth<=el.clientWidth+1),String(width));
+      assert.ok(await frame.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),String(width));
+    }
+    await page.close();
+  }
+  {
     const src=name=>readFileSync('Admin/js/features/'+name+'.js','utf8').replace(/^import .*$/gm,'').replaceAll('export ','');
     const {paymentView}=Function(src('instalments')+'\n'+src('payments')+';return {paymentView}')();
     const {reconcile}=Function(src('closing')+';return {reconcile}')();
@@ -401,7 +450,8 @@ assert.match(unpaid,/UNPAID/);
 assert.doesNotMatch(unpaid,/Cash|SCAN TO GIVE FEEDBACK/);
 assert.match(unpaid,/SCAN TO PAY/);
 const paid={paymentStatus:'Paid',paymentEntries:[{method:'Cash',amount:100},{method:'UPI',amount:110}]};
-assert.match(render(paid),/PAID[\s\S]*Cash[\s\S]*₹100.00[\s\S]*UPI[\s\S]*₹110.00[\s\S]*BALANCE DUE[\s\S]*₹0.00/);
+assert.match(render(paid),/class="paid-methods"[\s\S]*Cash[\s\S]*₹100.00[\s\S]*Online \(UPI\)[\s\S]*₹110.00/);
+assert.doesNotMatch(render(paid),/BALANCE DUE|AMOUNT TO PAY/);
 assert.doesNotMatch(render(paid),/SCAN TO PAY|AMOUNT TO PAY/);
 assert.match(render({totalDue:160,loyaltyTender:{amountPaise:5000}}),/AMOUNT TO PAY[\s\S]*₹160.00/);
 assert.match(render({paymentStatus:'Partial',paymentEntries:[{method:'Cash',amount:100}]}),/AMOUNT TO PAY[\s\S]*₹110.00/);
