@@ -13,12 +13,30 @@ Account pricing and gateway fee estimates are not authoritative transaction amou
 
 ## Current branch and scope
 
-This branch starts at current production main and ports the tested Cashfree receipt engine, checkout API and regression tests. The full Restaurant Admin billing view obtains an authenticated server checkout status (disabled by default), accepts only server-quoted payments from the exact environment, and reconciles a returned order even when new checkout is paused. All provider calls remain sandbox-only; no production checkout or usage processing is released. The ordinary production workflow must continue to omit the pilot functions.
+This branch starts at current production main and ports the tested Cashfree receipt engine, checkout API and regression tests. The full Restaurant Admin billing view obtains an authenticated server checkout status (disabled by default), accepts only server-quoted payments from the exact environment, and reconciles a returned order even when new checkout is paused. The separate production bundle can call the live provider. Ordinary builds do not release live checkout. The production bundle excludes WhatsApp purchases and the outbound notification sender. The ordinary production workflow must continue to omit the pilot functions.
 
-## Release gates (all required before real checkout)
+## Controlled rollout
+
+The production staging tool prepares three functions without changing Google Cloud. Run it after building Functions with the exact arguments below.
+
+```sh
+node tools/prepare-plan-production-pilot.cjs foodhubbie-10 https://foodhubbie-10-default-rtdb.firebaseio.com prepare-disabled-pilot
+```
+
+Inspect the generated manifest. The package contains live-mode configuration. It does **not** reset existing flags. Before first deployment confirm both production flags are absent or false. Verify the live merchant credentials and database binding privately. The presence of enabled secret versions only confirms storage. Do not print values or include them in logs.
+
+For the initial pilot, only an explicitly enrolled outlet with a version 2 ledger and integrated ordering clients should be eligible. Check the outlet's public `planBillingPilot` marker, protected ledger, client rules, receipt processing and operator monitoring before opening checkout. Server authorization requires all three paths under `config/planBilling` to be boolean true for new purchases.
+
+- `productionUsageEnabled`
+- `productionEnrolled/{bid}/{oid}`
+- `productionCheckoutEnabled`
+
+To pause new purchases set only `productionCheckoutEnabled` to false. Keep the deployed functions, credential bindings, enrollment and usage processing in place for accepted orders and outstanding payment reconciliation. Check the Admin payment return and signed webhook again before reopening. Do not remove enrollment with pending evidence. WhatsApp requires a separate release after approved notice delivery has been verified.
+
+## Verification checklist by phase
 
 1. Reconcile the controlled sandbox ₹1,300 payment: one applied receipt, ₹300 subscription, ₹1,000 growth credit, no WhatsApp credit, signed success webhook and no browser confirm request. Existing receipts stay unmodified. Keep new sandbox checkout paused when idle.
-2. Test order-provenance tickets and the 1%/2.5% authoritative usage ledger in an isolated full stack, including duplicate order finalization, partial payments/refunds, rounding, overdraft warnings, WhatsApp exhaustion/pause and approved notice delivery. Validate legacy/demo and new-signup migration behavior without broad rewrites. The existing production `ledgerEnabled` and usage hard stop are intentional until then; do not enroll outlets without the deployed evidence routes.
+2. Test order-provenance tickets and the 1%/2.5% authoritative usage ledger in an isolated full stack, including duplicate order finalization, partial payments/refunds, rounding, overdraft warnings, WhatsApp exhaustion/pause and approved notice delivery. Validate legacy/demo and new-signup migration behavior without broad rewrites. Do not enroll outlets without the deployed evidence routes.
 3. Exercise the complete Restaurant Admin checkout flow against sandbox, including auth, provider failure, exact quoted amount, payment return while checkout paused, retry of existing pending purchases, history and cross-tenant denial.
 4. Verify Cashfree live merchant underwriting and settlement hold status, actual commercial rates, branded checkout, production domain allowlist, refunds/disputes and the owner-approved live-payment run. Create live secrets directly in Secret Manager, never in Git, chat or client code. The test credentials must not be used for real charges.
 5. Review explicit production-mode configuration pinned to project `foodhubbie-10`, its exact database, production API origin and canonical Restaurant Admin return URL; separate production and sandbox receipts and verify captured INR amount. Deploy hardened provider and usage functions only with new checkout disabled, verify health and rollback, then enable a deliberately limited tenant cohort with owner approval. Keep confirmation/webhooks available while new checkout is paused. Do not enable merely by changing RTDB flags.
