@@ -12,6 +12,7 @@ const inbox = new Map();
 
 export function dismissOrderCard(key) {
     const first = inbox.keys().next().value;
+    if (key != null && !inbox.has(key)) return;
     if (key == null) inbox.clear();
     else inbox.delete(key);
     if (key == null || key === first) renderNextOrder();
@@ -24,16 +25,33 @@ function updateQueue() {
 }
 
 export function showOrderCard(order, key) {
-    inbox.set(key, order);
+    // Keep actionable new tickets ahead of informational updates.
+    const notices = [...inbox].filter(([, entry]) => entry.notice);
+    inbox.set(key, { order });
+    for (const [id, entry] of notices) {
+        inbox.delete(id);
+        inbox.set(id, entry);
+    }
+    if (inbox.size === notices.length + 1) renderNextOrder();
+    else updateQueue();
+}
+
+// '#' cannot occur in Firebase order keys.
+export function showAttentionCard(key, notice) {
+    inbox.set(key, { notice });
     if (inbox.size === 1) renderNextOrder();
     else updateQueue();
+}
+
+export function clearAttentionCards() {
+    for (const key of inbox.keys()) if (key.startsWith('#')) dismissOrderCard(key);
 }
 
 function renderNextOrder() {
 
     document.getElementById('fh-order-card')?.remove();
     if (!inbox.size) return;
-    const [key, order] = inbox.entries().next().value;
+    const [key, { order = {}, notice }] = inbox.entries().next().value;
     const list = Object.values(order.cart || order.items || {}).filter(Boolean);
     const qty = item => Number(item.qty || item.quantity) || 1;
     const units = list.reduce((sum, item) => sum + qty(item), 0);
@@ -42,7 +60,7 @@ function renderNextOrder() {
     const price = Number(order.total || 0).toLocaleString('en-IN', {style:'currency', currency:'INR'});
     const card = document.createElement('aside');
     card.id = 'fh-order-card';
-    card.setAttribute('aria-label', 'Incoming orders');
+    card.setAttribute('aria-label', notice?.title || 'Incoming orders');
     card.innerHTML = `
         <style>
         #fh-order-card{position:fixed;right:14px;top:max(72px,env(safe-area-inset-top));z-index:9990;
@@ -62,6 +80,10 @@ function renderNextOrder() {
         </style>
         <div role="status" aria-atomic="true">
           <div class="row-fh"><b>New order</b><small></small><button type="button" aria-label="Acknowledge notification">×</button></div>
+          ${notice ? `<strong>${escapeHtml(notice.subject)}</strong>
+          <div class="info-fh">${escapeHtml(notice.detail)}</div>
+        </div>
+        <div class="row-fh"><button type="button" data-action="switchTab" data-tab="${notice.tab}">${notice.action}</button></div>` : `
           <div class="row-fh"><span>#${escapeHtml(formatOrderId(order.orderId || key))}</span><strong>${price}</strong></div>
           <div class="row-fh"><span>${escapeHtml(mode)} · ${escapeHtml(order.customerName || 'Walk-in guest')}</span></div>
           <div class="info-fh">${units ? units + (units === 1 ? ' item' : ' items') + ' · ' : ''}${escapeHtml(summary || order.item || 'See order details')}${list.length > 2 ? ' …' : ''}</div>
@@ -69,12 +91,13 @@ function renderNextOrder() {
         <div class="row-fh">
           <button type="button" data-action="openOrderDrawer">View order</button>
           <button type="button" data-action="printReceiptById">Print</button>
-        </div>`;
-    card.querySelectorAll('[data-action]').forEach(button => { button.dataset.id = key; });
+        </div>`}`;
+    if (notice) card.querySelector('b').textContent = notice.title;
+    else card.querySelectorAll('[data-action]').forEach(button => { button.dataset.id = key; });
     card.onclick = event => {
         if (!event.target.closest('button')) return;
         // Acknowledging only silences this ticket. Order status is unchanged.
-        if (typeof state !== 'undefined' && state.unacknowledgedOrders?.delete(key)) {
+        if (!notice && typeof state !== 'undefined' && state.unacknowledgedOrders?.delete(key)) {
             syncAppBadge();
             if (!state.unacknowledgedOrders.size) stopContinuousSound();
         }

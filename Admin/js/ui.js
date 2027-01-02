@@ -1,3 +1,4 @@
+import { syncAttention } from './features/dashboard-attention.js';
 import { planState, planAlerts } from '../../shared/plan-access.js';
 import { MIN_TOPUP } from '../../shared/cost-math.js';
 import { haptic } from './utils.js';
@@ -468,6 +469,7 @@ export const switchTab = async (tabId, skipHistory = false) => {
     const previousTab = state.currentActiveTab;
     if (state.currentActiveTab === 'staff-management') window.dispatchEvent(new Event('fh-staff-exit'));
     state.currentActiveTab = tabId;
+    syncAttention();
     const titleEl = document.getElementById('currentTabTitle');
     if (titleEl) titleEl.textContent = TAB_DEFS.find(([id]) => id === tabId)?.[1] || tabId;
     window.__adminLogger?.nav('TAB', `Switching: ${previousTab || '(none)'} → ${tabId}`);
@@ -712,6 +714,7 @@ export function showLockedScreen() {
 // Called once the outlet is known to be locked: show a slim persistent banner and make sure
 // we are not sitting on an operations tab.
 export function enterSetupMode() {
+    syncAttention(true);
     document.body.classList.add('setup-mode');
     if (!document.getElementById('locked-banner')) {
         const b = document.createElement('div');

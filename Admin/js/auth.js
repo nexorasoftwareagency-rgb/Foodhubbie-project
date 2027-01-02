@@ -1,3 +1,4 @@
+import { syncAttention } from './features/dashboard-attention.js';
 import { auth, db, Outlet, EmailAuthProvider, ref, get, onValue, onAuthStateChanged, signInWithEmailAndPassword, signOut, reauthenticateWithCredential, serverTimestamp, set, push, billingRef, BUSINESS_BY_OUTLET } from './firebase.js';
 import { state } from './state.js';
 import { showToast, logAudit, clearCounterStaffSession } from './utils.js';
@@ -125,6 +126,7 @@ export function initAuth() {
         console.log("[Auth] State change detected:", user ? `Logged in as ${user.email}` : "Logged out");
         if (!user) {
             state.adminData = null;
+            syncAttention();
             const overlay = document.getElementById("authOverlay");
             const layout = document.querySelector(".layout");
             const loginBtn = document.getElementById("loginBtn");

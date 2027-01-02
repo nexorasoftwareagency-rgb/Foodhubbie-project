@@ -1,3 +1,4 @@
+import { syncAttention, orderAttention } from './dashboard-attention.js';
 import { kitchenQueue } from '../kitchen-queue.js';
 /**
  * FoodHubbie ERP | ORDERS FEATURE
@@ -50,6 +51,7 @@ let _ordersChildUnsub = null;
 let _ordersChangedUnsub = null;
 
 export function initRealtimeListeners() {
+    syncAttention();
     if (_ordersUnsub) { _ordersUnsub(); _ordersUnsub = null; }
     if (_ordersChildUnsub) { _ordersChildUnsub(); _ordersChildUnsub = null; }
     if (_ordersChangedUnsub) { _ordersChangedUnsub(); _ordersChangedUnsub = null; }
@@ -106,6 +108,7 @@ export function initRealtimeListeners() {
                     stopContinuousSound();
                 }
             }
+            if (!firstLoad) orderAttention(snap.key, order, prevStatus);
             // Notify only on a real transition INTO Delivered (not edits to an existing Delivered order)
             if (order.status === "Delivered" && prevStatus !== "Delivered") {
                 addNotification(`Order Delivered (#${formatOrderId(order.orderId || snap.key)})`, `Customer: ${order.customerName || 'Walk-in'} • ₹${order.total}`, 'delivered', state.currentOutlet, snap.key);
@@ -167,6 +170,7 @@ function buildOrdersQuery(ordersRef, fromDate, toDate, limit) {
 }
 
 export function cleanupOrders() {
+    syncAttention(true);
     console.log("[Orders] Detaching listeners...");
     if (_ordersUnsub) { _ordersUnsub(); _ordersUnsub = null; }
     if (_ordersChildUnsub) { _ordersChildUnsub(); _ordersChildUnsub = null; }
