@@ -37,6 +37,10 @@ try {
         _initPosKeyboardShortcuts();
         document.getElementById('walkinDishSearch').oninput=applyWalkinFilters;
     `});
+    const submit=page.locator('#walkinSubmitBtn');
+    assert.ok(await submit.isDisabled());
+    assert.equal((await submit.textContent()).trim(),'Record Sale');
+    assert.equal(await submit.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(233, 238, 243)');
     const search=page.locator('#walkinDishSearch'), combo=page.locator('.pos-combo-tile');
     await search.fill(' tea ',{timeout:4000});
     assert.equal(await combo.count(),0);

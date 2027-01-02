@@ -1830,7 +1830,7 @@ async function collectWalkinSale() {
             btn.removeAttribute('aria-busy');
             // Respect the empty-cart rule from renderWalkinCart.
             btn.disabled = Object.keys(state.walkinCart).length === 0;
-            btn.innerHTML = '\u2705 Record Sale';
+            btn.textContent = 'Record Sale';
             logger.info('POS', 'Submit button re-enabled');
         }
     }
