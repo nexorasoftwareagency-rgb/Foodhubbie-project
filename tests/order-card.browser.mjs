@@ -65,15 +65,20 @@ try {
       const tile=grid.querySelector('.pos-dish-btn-v4');
       for(let i=0;i<32;i++) grid.append(tile.cloneNode(true));
     });
-    for(const width of [320,390,768,1025,1125,1280]){
+    for(const width of [320,390,768,1025,1125,1280,1366]){
       await page.setViewportSize({width,height:width===1125?597:680});
       const fit=await page.evaluate(()=>{
         const box=id=>document.getElementById(id).getBoundingClientRect();
         const grid=document.getElementById('walkinDishGrid');
         const name=box('walkinCustName'),phone=box('walkinCustPhone'),table=box('walkinTableNo'),button=box('btnAssignNextTable');
-        return {widths:[name.width,phone.width,table.width],separate:table.right<=button.left && table.top>=phone.bottom-1,
+        const bill=document.querySelector('.pos-bill');
+        const code=box('walkinCouponCode'),apply=box('walkinCouponApplyBtn'),discount=box('walkinDiscount');
+        return {billFits:bill.scrollWidth<=bill.clientWidth+1 && code.width>=80 && code.right<=apply.left+1 &&
+          apply.height>=44 && discount.width>=80 && discount.bottom<=box('walkinTotal').top+1,
+          widths:[name.width,phone.width,table.width],separate:table.right<=button.left && table.top>=phone.bottom-1,
           menu:grid.clientHeight,content:grid.scrollHeight};
       });
+      assert.ok(fit.billFits,'Bill layout at '+width+JSON.stringify(fit));
       assert.ok(fit.widths.every(w=>w>=90)&&fit.separate,'Customer fields at '+width+JSON.stringify(fit));
       if(width>=1025)assert.ok(fit.menu>680 && fit.content<=fit.menu+1,'Clipped menu at '+width+JSON.stringify(fit));
       assert.ok(await combo.evaluate(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth+1),'Combo overflow at '+width);

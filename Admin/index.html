@@ -196,7 +196,7 @@
     <link rel="stylesheet" href="staff-workspace.css?v=1">
     <link rel="stylesheet" href="guided-setup.css?v=4">
     <link rel="stylesheet" href="kitchen-queue.css?v=1">
-    <link rel="stylesheet" href="pos-checkout-mobile.css?v=4">
+    <link rel="stylesheet" href="pos-checkout-mobile.css?v=5">
 
     <link rel="stylesheet" href="chat.css?v=5.3.36" fetchpriority="high">
 
@@ -4741,7 +4741,7 @@
 
                             <!-- Totals -->
 
-                            <div class="divider-top mb-14">
+                            <section class="pos-bill mb-14" aria-label="Bill summary">
 
                                 <div class="flex-between mb-8">
 
@@ -4753,7 +4753,7 @@
 
                                 <div id="walkinDiscountRow" class="flex-between mb-8 hidden">
 
-                                    <span class="text-danger font-800">Discount Allotted</span>
+                                    <span class="text-danger font-800">Discount applied</span>
 
                                     <span id="walkinDiscountVal" class="text-danger font-800">-₹0</span>
 
@@ -4769,11 +4769,12 @@
 
                                 </div>
 
-                                <div class="flex-row flex-center flex-gap-8 mb-8">
+                                <div class="pos-bill-line">
+                                    <label for="walkinCouponCode">Coupon code</label>
 
                                     <button type="button" id="walkinOffersBtn" class="btn-walkin-offers" data-action="toggleWalkinOffersPanel" aria-expanded="false" aria-controls="walkinOffersPanel" title="See every currently-active discount and coupon">
 
-                                        🏷️ Active offers
+                                        Active offers
 
                                     </button>
 
@@ -4781,9 +4782,9 @@
 
                                 <div id="walkinOffersPanel" class="walkin-offers-panel hidden"></div>
 
-                                <div class="flex-row flex-center flex-gap-8 mb-8 walkin-coupon-row">
+                                <div class="walkin-coupon-row">
 
-                                    <input type="text" id="walkinCouponCode" placeholder="Coupon code (optional)"
+                                    <input type="text" id="walkinCouponCode" placeholder="Enter code" autocomplete="off" aria-describedby="walkinCouponHint"
 
                                         class="form-input mb-0 flex-1 walkin-coupon-input" title="Apply auto-discount or coupon">
 
@@ -4797,33 +4798,16 @@
 
                                 </div>
 
-                                <div id="walkinCouponHint" class="text-muted-small fs-11 mb-8 hidden walkin-coupon-hint"></div>
+                                <div id="walkinCouponHint" role="status" class="text-muted-small fs-11 mb-8 hidden walkin-coupon-hint"></div>
 
-                                <div class="flex-between flex-center mb-8">
-
-                                    <span class="text-muted-small font-800">Discount</span>
-
-                                    <div class="flex-row flex-center flex-gap-10">
-
-                                        <div class="discount-presets" id="discountPresets">
-                                            <!-- Populated dynamically by _renderDiscountPresets() -->
-                                        </div>
-
-                                        <div class="flex-row flex-center">
-
-                                            <i data-lucide="help-circle" class="icon-14" title="Enter custom discount amount"></i>
-
-                                            <input type="number" id="walkinDiscount" value="0" min="0"
-
-                                                class="form-input mb-0 input-discount" title="Discount Amount">
-
-                                        </div>
-
-                                    </div>
-
+                                <div class="discount-presets" id="discountPresets"></div>
+                                <div class="pos-bill-line">
+                                    <label for="walkinDiscount">Manual discount (₹)</label>
+                                    <input type="number" id="walkinDiscount" value="0" min="0" inputmode="decimal"
+                                        class="form-input mb-0 input-discount" title="Discount amount in rupees">
                                 </div>
 
-                                <div class="flex-between mt-20 checkout-total">
+                                <div class="flex-between checkout-total">
 
                                     <span>Total</span>
 
@@ -4831,9 +4815,7 @@
 
                                 </div>
 
-                            </div>
-
-
+                            </section>
 
                             <!-- Customer Info -->
                             <section class="pos-guest mb-14" aria-labelledby="posGuestTitle">

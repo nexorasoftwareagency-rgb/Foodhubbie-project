@@ -41,7 +41,7 @@
     #tab-walkin .walkin-picker .panel-header { flex-wrap:wrap; gap:8px; }
     #tab-walkin #walkinDishSearch { min-width:130px; }
 }
-#tab-walkin .pos-guest {
+#tab-walkin .pos-bill, #tab-walkin .pos-guest {
     background:#f8fafc;
     border:1px solid #dce3ec;
     border-radius:14px;
@@ -49,6 +49,48 @@
     color:#233548;
     container-type:inline-size;
 }
+#tab-walkin .pos-bill {
+    font-variant-numeric:tabular-nums;
+    overflow-wrap:anywhere;
+}
+#tab-walkin .pos-bill .text-muted-small { font-size:13px; }
+#tab-walkin .pos-bill-line {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:6px;
+    font-size:13px;
+    font-weight:600;
+}
+#tab-walkin .pos-bill button { min-height:44px; border-radius:9px; padding:6px 10px; }
+#tab-walkin #walkinOffersBtn { background:transparent; border:0; color:#155880; padding-inline:6px; font-size:13px; }
+#tab-walkin #walkinOffersBtn::after { content:" ▾"; }
+#tab-walkin #walkinOffersBtn[aria-expanded=true]::after { content:" ▴"; }
+#tab-walkin #walkinOffersBtn:is(:hover,[aria-expanded=true]) { background:#e2effa; }
+#tab-walkin .pos-bill .walkin-coupon-row {
+    display:flex;
+    gap:6px;
+    flex-wrap:wrap;
+    margin-bottom:9px;
+}
+#tab-walkin .pos-bill #walkinCouponCode { flex:1 1 90px; width:0 !important; margin:0; }
+#tab-walkin #walkinCouponCode::placeholder { text-transform:none; letter-spacing:normal; }
+#tab-walkin #walkinCouponApplyBtn { background:#214c70; color:white; min-width:64px; }
+#tab-walkin #walkinCouponApplyBtn:hover { background:#14334e; }
+#tab-walkin .pos-bill #walkinDiscount { width:36% !important; min-width:82px; text-align:right; margin:0; }
+#tab-walkin .pos-bill #discountPresets { flex-wrap:wrap; }
+#tab-walkin .pos-bill #discountPresets:not(:empty) { margin-bottom:8px; }
+#tab-walkin .pos-bill .checkout-total {
+    border-top:1px solid #cdd7e2;
+    padding-top:10px;
+    margin-top:10px;
+    gap:8px;
+    font-size:18px;
+    font-weight:800;
+    color:#142b42;
+}
+#tab-walkin .pos-bill #walkinTotal { font-size:21px; text-align:right; }
 #tab-walkin .pos-guest h4 {
     display:flex;
     flex-wrap:wrap;
@@ -73,7 +115,7 @@
     color:#37495e;
     line-height:1.5;
 }
-#tab-walkin .pos-guest .form-input {
+#tab-walkin .pos-bill .form-input, #tab-walkin .pos-guest .form-input {
     display:block;
     width:100% !important;
     min-width:0;
@@ -89,7 +131,7 @@
     font-size:14px;
     font-weight:400;
 }
-#tab-walkin .pos-guest :is(input,textarea,button,summary):focus-visible {
+#tab-walkin .pos-bill :focus-visible, #tab-walkin .pos-guest :is(input,textarea,button,summary):focus-visible {
     outline:2px solid #17588e;
     outline-offset:1px;
 }
@@ -121,7 +163,7 @@
     #tab-walkin #btnAssignNextTable { padding:0 5px; }
 }
 @media (max-width:1024px) {
-    #tab-walkin .pos-guest .form-input { font-size:16px; }
+    #tab-walkin .pos-bill .form-input, #tab-walkin .pos-guest .form-input { font-size:16px; }
 }
 #tab-walkin #walkinSubmitBtn {
     display:flex !important;
