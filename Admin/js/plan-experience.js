@@ -2,6 +2,7 @@
 // UI only: checkout authorization, public order acceptance and usage accounting
 // remain enforced by the existing server and database rules.
 const features = {
+    'promotions': ['Promotional campaigns','Reach returning customers with targeted WhatsApp campaigns.', ['Compose and schedule promotional messages','Share restaurant offers and menus with customers','Monitor campaign delivery; separate messaging credits and connection requirements still apply']],
     'tables': ['Table and QR ordering','Let guests order at the table without waiting for staff.', ['Publish unique QR codes for each table','Receive table orders and customer requests in one place','Track live table sessions and service progress']],
     'customer-app': ['Customer App','Give returning guests a direct way to order from your restaurant.', ['Share your own online menu and ordering link','Accept takeaway and delivery orders directly','Build a repeat customer base']],
     'riders': ['Rider management','Organize your own delivery team from the dashboard.', ['Assign delivery orders to riders','Manage rider profiles and availability','Track deliveries in one place']],
@@ -26,6 +27,10 @@ export function gateFeature(tab, access, policy) {
     if (key === 'chat') return policy.whatsapp ? null : { key, feature:features[key], whatsapp:true };
     if (!growth || (channel && !policy[channel])) return {key, feature:features[key]};
     return null;
+}
+// Keep the upgrade destination discoverable even when the underlying loyalty feature is off.
+export function loyaltyNavVisible(access, policy, enabled) {
+    return enabled === true || !!gateFeature('loyalty', access, policy);
 }
 const css = [
 '.fh-plan-locked > :not([data-plan-gate]){display:none!important}',
