@@ -66,7 +66,9 @@ async function rest(method, path_, token, body) {
     const cartPanel = await page.locator('#walkinCartItems').innerText().catch(() => '');
     const fullPanel = await page.locator('#walkinCart, aside, .cart-panel').first().innerText().catch(() => '');
 
-    const hasDiscountRow = /Discount Allotted|-₹/.test(fullPanel) && /Discount Allotted/.test(fullPanel);
+    const discountRow = page.locator('#walkinDiscountRow');
+    await discountRow.waitFor({ state: 'attached' });
+    const hasDiscountRow = await discountRow.isVisible();
     const has87 = cartPanel.includes('87');
     const has95 = cartPanel.includes('95');
     console.log('cart 87:', has87, '95:', has95);
@@ -80,7 +82,7 @@ async function rest(method, path_, token, body) {
     await page.screenshot({ path: path.join(SHOTS, 'live-pos-no-stack.png'), fullPage: true });
     console.log('shot: live-pos-no-stack.png');
 
-    // PASS = no Discount Allotted row on combo-only cart
+    // PASS = no visible discount row on combo-only cart
     if (hasDiscountRow) {
       console.log('FAIL: discount still stacking on combo-only cart');
       process.exitCode = 1;
