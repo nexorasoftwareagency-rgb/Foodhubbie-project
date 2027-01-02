@@ -54,3 +54,53 @@ a.fx-card:hover{transform:translateY(-2px);border-color:var(--accent)}
 .fx-page .btn.ghost:hover{color:#fff}
 @media(max-width:980px){.nav-toggle{min-width:44px;min-height:44px}}
 @media(max-width:430px){.hero .devices .badge{max-width:calc(100% - 24px);white-space:normal;line-height:1.35;overflow-wrap:anywhere}}
+
+/* Marketing directory and walkthrough use the same orange buttons as the homepage. */
+:is(.tour-page,.directory-page) main section{margin:0}
+:is(.tour-page,.directory-page) .fx-hero{background:linear-gradient(120deg,#fff6ee,#fffdf9);padding:24px 0 clamp(32px,4.5vw,64px)}
+:is(.tour-page,.directory-page) .fx-hero-grid{grid-template-columns:1fr 1fr;gap:clamp(28px,5vw,70px)}
+:is(.tour-page,.directory-page) .fx-hero h1{color:var(--ink);font-size:clamp(2.15rem,4.4vw,4rem);line-height:1.06;letter-spacing:-.035em;max-width:18ch}
+:is(.tour-page,.directory-page) .fx-section{padding-block:clamp(32px,4vw,58px)}
+:is(.tour-page,.directory-page) .fx-section:nth-of-type(even){background:white}
+:is(.tour-page,.directory-page) .fx-section:nth-of-type(odd){background:var(--surface)}
+:is(.tour-page,.directory-page) .fx-section h2{color:var(--ink);font-size:clamp(1.7rem,3vw,2.6rem)}
+:is(.tour-page,.directory-page) .fx-actions .btn{--accent:#E84908;justify-content:center}
+:is(.tour-page,.directory-page) .fx-actions .btn.ghost:not(:hover){color:var(--accent)}
+.directory-page .fx-panel{background:white;color:var(--ink);border:1px solid #f1dccc;box-shadow:0 14px 40px #45210a0c}
+.directory-page .fx-panel a{color:var(--ink);border-color:#f2e6dd}
+.directory-page .fx-panel a:is(:hover,:focus-visible){background:#fff4ec}
+.directory-page .fx-panel :is(strong,.fx-panel-label),.directory-page .fx-card span,.tour-more{color:#a3370c}
+.directory-page .fx-panel a b{color:var(--accent)}
+.directory-page .fx-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.directory-page #customers .fx-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.directory-page .fx-card span{padding-top:18px}
+.tour-video{min-width:0}
+.tour-video video{width:100%;background:#212529;aspect-ratio:16/9;display:block;object-fit:contain;border-radius:16px;box-shadow:0 12px 30px #4420091a}
+.tour-video figcaption{margin-top:14px;color:var(--muted);font-size:14px;text-align:center}
+.tour-links{display:flex;gap:10px;flex-wrap:wrap;margin-top:32px}
+.tour-links a{display:flex;justify-content:center;align-items:center;min-height:44px;text-decoration:none;color:var(--ink);background:white;font-weight:600;font-size:15px;border:1px solid #edcfbd;padding:8px 20px;border-radius:999px}
+.tour-links a:is(:hover,:focus-visible){border-color:var(--accent);color:#a3370c}
+.tour-steps{list-style:none;counter-reset:step;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tour-steps li{counter-increment:step}
+.tour-steps li:before{content:counter(step);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#ffede0;color:#a3370c;font-weight:800;margin-bottom:12px}
+.tour-more{display:inline-flex;gap:8px;align-items:center;min-height:44px;font-size:15px;font-weight:700;text-decoration:none;margin-top:12px}
+.tour-more:hover{text-decoration:underline}
+@media(max-width:960px){
+ .directory-page .fx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ :is(.tour-page,.directory-page) .fx-hero-grid{grid-template-columns:minmax(0,1fr)}
+ .tour-links{display:grid;grid-template-columns:1fr 1fr;margin-top:20px}
+ .tour-links a{padding:8px 5px;font-size:14px}
+ .tour-steps,.directory-page #customers .fx-grid{grid-template-columns:1fr}
+ .tour-steps .fx-card{display:grid;grid-template-columns:34px 1fr;column-gap:12px;padding:16px}
+ .tour-steps li:before{grid-row:span 2}
+ :is(.tour-page,.directory-page) .fx-crumb{margin-bottom:18px}
+}
+@media(max-width:530px){
+ .directory-page .fx-grid{grid-template-columns:1fr}
+ .directory-page .fx-card span{padding-top:9px}
+ :is(.tour-page,.directory-page) .fx-actions .btn{padding:11px 12px;font-size:14px;flex:1 1 auto}
+ .directory-page .fx-panel{padding:12px}
+ .directory-page .fx-panel a{min-height:48px;gap:4px}
+}

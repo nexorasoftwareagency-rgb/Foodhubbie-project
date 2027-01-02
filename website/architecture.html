@@ -16,49 +16,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="shared.css?v=5">
+<link rel="stylesheet" href="shared.css?v=7">
   <script src="shared/nav.js?v=5" defer></script>
-<style>
-  /* shared.css: vars, reset, nav, hero base, bottom-nav, footer base */
-  .hero{padding:72px 0 48px;background:radial-gradient(ellipse 1200px 500px at 50% -15%,#fff0e6,transparent 70%)}
-  h1{font-size:clamp(28px,5vw,42px)}
-
-  .flow-section{padding:56px 0 0}
-  .flow-section .head{display:flex;align-items:center;gap:16px;margin-bottom:8px}
-  .flow-section .head .badge{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
-  .flow-section h2{font-size:24px;font-weight:800;letter-spacing:-.02em}
-  .flow-section .desc{color:var(--muted);font-size:15px;max-width:640px;margin-bottom:28px}
-
-  .flow{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow)}
-  .stepbox{flex:1;min-width:120px;max-width:180px;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:16px 14px;text-align:center;position:relative}
-  .stepbox .step-num{width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
-  .stepbox .step-icon{font-size:26px;margin-bottom:8px;display:block}
-  .stepbox b{font-size:13.5px;font-weight:700;display:block;margin-bottom:4px}
-  .stepbox small{font-size:12px;color:var(--muted);line-height:1.5;display:block}
-  .flow-arrow{display:flex;align-items:center;color:var(--brand);font-size:22px;font-weight:800;padding:0 2px;align-self:center}
-  @media(max-width:720px){
-    .flow{flex-direction:column;align-items:stretch}
-    .stepbox{max-width:none}
-    .flow-arrow{transform:rotate(90deg);align-self:center;padding:4px 0}
-  }
-
-  .who{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;padding:48px 0 24px}
-  @media(max-width:900px){.who{grid-template-columns:repeat(2,1fr)}}
-  @media(max-width:520px){.who{grid-template-columns:1fr}}
-  .who-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:28px;text-align:center;box-shadow:var(--shadow)}
-  .who-card .icon{font-size:34px;margin-bottom:10px}
-  .who-card h3{font-size:16px;font-weight:700;margin-bottom:6px}
-  .who-card p{color:var(--muted);font-size:13px;line-height:1.6}
-
-  footer{margin-top:72px}
-  footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
-</style>
+<link rel="stylesheet" href="/shared/features.css?v=2">
 <script type="module" src="shared/ga4.js"></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://foodhubbie.in/"},{"@type":"ListItem","position":2,"name":"How It Works","item":"https://foodhubbie.in/architecture"}]}
 </script>
 </head>
-<body>
+<body class="fx-page tour-page">
+<a class="skip-link" href="#main-content">Skip to main content</a>
 
 <header>
   <div class="wrap">
@@ -99,117 +66,78 @@
     </nav>
   </div>
 </header>
-
-<section class="hero">
+<main id="main-content" tabindex="-1">
+<section class="fx-hero">
   <div class="wrap">
-    <a href="/" style="color:var(--muted);text-decoration:none;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px;margin-bottom:32px">← Back to Home</a>
-    <div class="kicker">How It Works</div>
-    <nav aria-label="Breadcrumb" style="font-size:13px;color:var(--muted);margin-bottom:14px"><a href="/" style="color:var(--muted);text-decoration:none">Home</a>&nbsp;/&nbsp;<span style="color:var(--brand);font-weight:600">How It Works</span></nav>
-    <h1>How FoodHubbie Works: From QR Scan to Bill</h1>
-    <p class="sub">Here's what actually happens when a customer scans a QR code, dines in, or orders delivery — and how your team and riders use FoodHubbie every day.</p>
+    <nav aria-label="Breadcrumb" class="fx-crumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">How It Works</span></nav>
+    <div class="fx-hero-grid">
+      <div>
+        <div class="kicker">How it works</div>
+        <h1>How FoodHubbie Works: From QR Scan to Bill</h1>
+        <p>Follow a table order from the guest’s phone to the kitchen, then see how staff review and settle the bill.</p>
+        <div class="fx-actions"><a class="btn" href="https://app.foodhubbie.in/demo">Try live demo</a><a class="btn ghost" href="/features">Explore features</a></div>
+      </div>
+      <figure class="tour-video">
+        <video controls playsinline preload="none" poster="/assets/demo/demo-poster.webp" aria-label="FoodHubbie kitchen and table billing walkthrough" aria-describedby="tour-caption"><source src="/assets/demo/demo-walkthrough-32s.mp4" type="video/mp4"></video>
+        <figcaption id="tour-caption">32 seconds · Kitchen confirmation, table billing and reports</figcaption>
+      </figure>
+    </div>
+    <nav class="tour-links" aria-label="Jump to a walkthrough"><a href="#dine-in">Table QR</a><a href="#counter">Counter POS</a><a href="#delivery">Delivery</a><a href="#operations">Daily reports</a></nav>
   </div>
 </section>
-
-<div class="wrap">
-
-  <div class="who">
-    <div class="who-card"><div class="icon">🙂</div><h3>Customers</h3><p>Scan the table QR to browse, order and track in a browser. Use the Customer App for a separate direct-order path where enabled.</p></div>
-    <div class="who-card"><div class="icon">👨‍🍳</div><h3>Kitchen</h3><p>Orders appear on the kitchen screen instantly. Cook, mark ready, done.</p></div>
-    <div class="who-card"><div class="icon">🛵</div><h3>Riders</h3><p>Go online, receive or accept a delivery, and update the trip through handover. The restaurant manages rider settlement.</p></div>
-    <div class="who-card"><div class="icon">🧑‍💼</div><h3>Owner / Staff</h3><p>One restaurant dashboard for orders, tables and operations; each staff member sees the tools their role allows.</p></div>
+<section class="fx-section" id="dine-in" aria-labelledby="dine-in-title">
+  <div class="wrap">
+    <div class="kicker">01 · Table QR</div>
+    <h2 id="dine-in-title">From scan to settlement</h2>
+    <ol class="fx-grid tour-steps">
+      <li class="fx-card"><h3>Scan the table code</h3><p>Guests browse the menu, choose dishes and send their order from a phone.</p></li>
+      <li class="fx-card"><h3>Prepare and serve</h3><p>The kitchen confirms the ticket and marks it ready. Staff take the food to the table and mark it served.</p></li>
+      <li class="fx-card"><h3>Settle the bill</h3><p>Guests request the bill. The cashier reviews the items and records payment. The table becomes free once all bills are settled.</p></li>
+    </ol>
+    <a class="tour-more" href="/table-management">Explore tables <span aria-hidden="true">→</span></a>
   </div>
-
-  <!-- CUSTOMER FLOW -->
-  <section class="flow-section">
-    <div class="head">
-      <div class="badge" style="background:#fff7ed">📱</div>
-      <h2>Customer Ordering — Delivery</h2>
-    </div>
-    <p class="desc">Someone hungry finds your restaurant and orders from their phone. Here's the journey.</p>
-    <div class="flow">
-      <div class="stepbox"><span class="step-num">1</span><span class="step-icon">🍕</span><b>Opens the menu</b><small>via website link or scanned QR code</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">2</span><span class="step-icon">🛒</span><b>Builds the order</b><small>picks items, toppings, add-ons, size</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">3</span><span class="step-icon">💳</span><b>Checks out</b><small>applies an eligible coupon and reviews totals</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">4</span><span class="step-icon">👨‍🍳</span><b>Kitchen prepares</b><small>order appears on the kitchen screen</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">5</span><span class="step-icon">🛵</span><b>Rider delivers</b><small>customer tracks the rider live on a map</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">6</span><span class="step-icon">✅</span><b>Food arrives</b><small>OTP confirms delivery — done!</small></div>
-    </div>
-  </section>
-
-  <!-- DINE-IN FLOW -->
-  <section class="flow-section">
-    <div class="head">
-      <div class="badge" style="background:#fef2f2">🪑</div>
-      <h2>Dine-In — QR Ordering at the Table</h2>
-    </div>
-    <p class="desc">Customers sit down, scan the code on their table, and order without waiting for a waiter.</p>
-    <div class="flow">
-      <div class="stepbox"><span class="step-num">1</span><span class="step-icon">🪑</span><b>Sits &amp; scans</b><small>every table has its own QR code</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">2</span><span class="step-icon">📋</span><b>Orders from seat</b><small>browses menu, adds to cart</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">3</span><span class="step-icon">👨‍🍳</span><b>Kitchen cooks</b><small>order lands on the kitchen display</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">4</span><span class="step-icon">🍽️</span><b>Served at table</b><small>staff marks order as delivered</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">5</span><span class="step-icon">🧾</span><b>Requests the bill</b><small>one tap from the phone — no shouting</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">6</span><span class="step-icon">👋</span><b>Pays &amp; leaves</b><small>even group splits stay independent</small></div>
-    </div>
-  </section>
-
-  <!-- RIDER FLOW -->
-  <section class="flow-section">
-    <div class="head">
-      <div class="badge" style="background:#eff6ff">🛵</div>
-      <h2>Rider's Day — Delivery App</h2>
-    </div>
-    <p class="desc">What your delivery partner sees from accepting a trip to logging the handover. Rider settlement is separate.</p>
-    <div class="flow">
-      <div class="stepbox"><span class="step-num">1</span><span class="step-icon">🟢</span><b>Goes online</b><small>one tap — ready for deliveries</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">2</span><span class="step-icon">📨</span><b>Gets assigned</b><small>nearest free rider gets the order</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">3</span><span class="step-icon">🏪</span><b>Picks up</b><small>arrives at restaurant, collects food</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">4</span><span class="step-icon">📍</span><b>Delivers</b><small>customer shares OTP — handoff confirmed</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">5</span><span class="step-icon">💰</span><b>Earns</b><small>delivery fee lands in the wallet</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">6</span><span class="step-icon">📊</span><b>Tracks earnings</b><small>today's total, history, settlements</small></div>
-    </div>
-  </section>
-
-  <!-- ADMIN FLOW -->
-  <section class="flow-section">
-    <div class="head">
-      <div class="badge" style="background:#f5f3ff">🖥️</div>
-      <h2>Owner / Staff — Admin Dashboard</h2>
-      <p><a href="/staff-access">See default staff roles and access</a> · <a href="/customer-app">Explore the Customer App</a></p>
-    </div>
-    <p class="desc">Everything happening across the restaurant, live in one place — on desktop or phone.</p>
-    <div class="flow">
-      <div class="stepbox"><span class="step-num">1</span><span class="step-icon">📊</span><b>Live dashboard</b><small>orders, revenue, riders — updated live</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">2</span><span class="step-icon">🍕</span><b>Runs the kitchen</b><small>kitchen display, order statuses, tables</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">3</span><span class="step-icon">🧑‍💼</span><b>Manages the menu</b><small>items, categories, prices, inventory</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">4</span><span class="step-icon">📣</span><b>Sends promotions</b><small>discounts, coupons, WhatsApp campaigns</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">5</span><span class="step-icon">🔍</span><b>Tracks everything</b><small>customers, feedback, rider performance</small></div>
-      <div class="flow-arrow">→</div>
-      <div class="stepbox"><span class="step-num">6</span><span class="step-icon">📈</span><b>Grows with data</b><small>top items, lost sales, sales reports</small></div>
-    </div>
-  </section>
-
-</div>
-
+</section>
+<section class="fx-section" id="counter" aria-labelledby="counter-title">
+  <div class="wrap">
+    <div class="kicker">02 · Counter POS</div>
+    <h2 id="counter-title">Pay now or leave a table open</h2>
+    <ol class="fx-grid tour-steps">
+      <li class="fx-card"><h3>Build the cart</h3><p>Choose dishes, sizes and extras at the counter. Review quantities and the total.</p></li>
+      <li class="fx-card"><h3>Choose when to collect</h3><p>Use Record Sale for immediate payment. With Tables enabled, use Send to Table for an unpaid kitchen ticket.</p></li>
+      <li class="fx-card"><h3>Finish service</h3><p>For a table order, add more items to the open bill as needed. Collect the combined payment in Tables.</p></li>
+    </ol>
+    <a class="tour-more" href="/pos-billing">Explore POS billing <span aria-hidden="true">→</span></a>
+  </div>
+</section>
+<section class="fx-section" id="delivery" aria-labelledby="delivery-title">
+  <div class="wrap">
+    <div class="kicker">03 · Delivery</div>
+    <h2 id="delivery-title">From online order to doorstep</h2>
+    <ol class="fx-grid tour-steps">
+      <li class="fx-card"><h3>Take a direct order</h3><p>Guests open your ordering link, pick dishes and enter their delivery details.</p></li>
+      <li class="fx-card"><h3>Prepare and dispatch</h3><p>Your team confirms the order, prepares the food and assigns a rider for pickup.</p></li>
+      <li class="fx-card"><h3>Complete the handover</h3><p>The rider confirms delivery with the customer’s code. Staff can review cash collected and rider settlements separately.</p></li>
+    </ol>
+    <a class="tour-more" href="/riders">Explore rider dispatch <span aria-hidden="true">→</span></a>
+  </div>
+</section>
+<section class="fx-section" id="operations" aria-labelledby="operations-title">
+  <div class="wrap">
+    <div class="kicker">04 · Daily reports</div>
+    <h2 id="operations-title">Review the shift</h2>
+    <ol class="fx-grid tour-steps">
+      <li class="fx-card"><h3>Check open orders</h3><p>Look for tickets still in the kitchen and tables waiting for payment.</p></li>
+      <li class="fx-card"><h3>Review collections</h3><p>Compare cash and digital payments with recorded sales. Check any differences before closing the shift.</p></li>
+      <li class="fx-card"><h3>Share a report</h3><p>Choose the outlet and date range, then export a sales report for your records.</p></li>
+    </ol>
+    <a class="tour-more" href="/restaurant-analytics">Explore reports <span aria-hidden="true">→</span></a>
+  </div>
+</section>
+<section class="fx-section"><div class="wrap"><div class="fx-band">
+  <div><h2>See how it fits your restaurant</h2><p>Compare plans or ask for a walkthrough with your team.</p></div>
+  <div class="fx-actions"><a class="btn" href="/pricing">See pricing</a><a class="btn ghost" href="/book">Book a demo</a></div>
+</div></div></section>
+</main>
 <nav class="bottom-nav" aria-label="Quick access to live apps">
   <div class="wrap">
     <a href="https://app.foodhubbie.in" target="_blank" rel="noopener">
