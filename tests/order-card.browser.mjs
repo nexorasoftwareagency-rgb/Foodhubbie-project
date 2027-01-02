@@ -7,6 +7,62 @@ const card = source.slice(source.indexOf('export function freshPlacedOrder'), so
 const browser = await chromium.launch();
 try {
   {
+    const readPos=file=>readFileSync('Admin/'+file,'utf8');
+    const src=readPos('js/features/pos.js').replaceAll('export ','');
+    const section=(a,b)=>src.slice(src.indexOf(a),b?src.indexOf(b,src.indexOf(a)):undefined);
+    const picker=section('function renderWalkinCategoryTabs()', 'async function openPOSSelectionModal')+
+        section('function _comboTilesHtml(', 'function addComboToWalkinCart(')+
+        section('function selectWalkinPayment(', 'let collectingSale')+
+        section('let _keyboardShortcutsActive');
+    const html=readPos('index.html');
+    const page=await browser.newPage({viewport:{width:320,height:680}});
+    await page.route('**/*',route=>route.abort());
+    await page.setContent('<main>'+html.slice(html.indexOf('<div id="tab-walkin"'),html.indexOf('<!-- PROMOTIONS TAB',html.indexOf('<div id="tab-walkin"'))).replace('tab-content hidden','tab-content')+'</main>');
+    await page.addStyleTag({content:readPos('style.css')+readPos('mobile-overrides.css')+readPos('pos-checkout-mobile.css')});
+    await page.addScriptTag({content:`
+        const state={activeWalkinCategory:'All',categories:[{name:'Drinks'}],walkinCart:{p:{qty:1}},
+          allWalkinDishes:[{id:'p',name:'Pizza',category:'Food',price:100},{id:'t',name:'Tea',category:'Drinks',price:20}],
+          combos:[{id:'meal',name:'Lunch deal',discountType:'percentage',discountValue:10,items:[{dishId:'p',qty:2}]}]};
+        let _lastWalkinSearch='';
+        const dishPrice=d=>d.price,hasSizeVariants=()=>false,escapeHtml=x=>x,comboPriceTotal=()=>180;
+        window.sales=0;
+        function submitWalkinSale(){window.sales++}
+        ${picker}
+        document.addEventListener('click',e=>{
+          const tab=e.target.closest('[role="tab"]');
+          if(tab)filterWalkinByCategory(tab.dataset.val,tab);
+        });
+        renderWalkinCategoryTabs();
+        applyWalkinFilters();
+        _initPosKeyboardShortcuts();
+        document.getElementById('walkinDishSearch').oninput=applyWalkinFilters;
+    `});
+    const search=page.locator('#walkinDishSearch'), combo=page.locator('.pos-combo-tile');
+    await search.fill(' tea ',{timeout:4000});
+    assert.equal(await combo.count(),0);
+    assert.equal(await page.locator('#walkinMatches').textContent(),'1 match');
+    await search.fill('pizza');
+    assert.equal(await combo.count(),1);
+    await page.locator('#tab-walkin-All').press('ArrowRight');
+    assert.equal(await page.locator('#walkinDishGrid').getAttribute('aria-labelledby'),'tab-walkin-Combos');
+    await page.locator('#tab-walkin-Combos').press('Enter');
+    assert.equal(await page.evaluate(()=>window.sales),0);
+    await search.fill('Tea');
+    await page.getByText('Search all categories',{exact:true}).click({timeout:4000});
+    assert.equal(await search.inputValue(),'Tea');
+    assert.equal(await page.locator('.pos-dish-btn-v4').count(),1);
+    await search.fill('unmatched');
+    await page.getByText('Show all items',{exact:true}).click({timeout:4000});
+    assert.equal(await search.inputValue(),'');
+    await page.evaluate(()=>selectWalkinPayment('UPI'));
+    assert.equal(await page.locator('.walkin-pay-btn[aria-pressed="true"]').getAttribute('data-method'),'UPI');
+    for(const width of [320,390,768,1280]){
+      await page.setViewportSize({width,height:680});
+      assert.ok(await combo.evaluate(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth+1),'Combo overflow at '+width);
+    }
+    await page.close();
+  }
+  {
     const read12=file=>readFileSync(file,'utf8');
     const archive12=read12('Admin/js/features/receipt-history.js').replace(/^import .*$/gm,'').replaceAll('export ','');
     const amounts=Function(archive12+';return receiptAmounts')();

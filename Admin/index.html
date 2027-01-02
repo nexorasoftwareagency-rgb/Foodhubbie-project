@@ -196,7 +196,7 @@
     <link rel="stylesheet" href="staff-workspace.css?v=1">
     <link rel="stylesheet" href="guided-setup.css?v=4">
     <link rel="stylesheet" href="kitchen-queue.css?v=1">
-    <link rel="stylesheet" href="pos-checkout-mobile.css?v=1">
+    <link rel="stylesheet" href="pos-checkout-mobile.css?v=2">
 
     <link rel="stylesheet" href="chat.css?v=5.3.36" fetchpriority="high">
 
@@ -4668,13 +4668,13 @@
 
                                 <div class="flex-row flex-center flex-gap-10">
 
-                                    <h3 class="panel-title">Select Items</h3>
+                                    <h3 class="panel-title" id="walkinMatches" aria-live="polite">Select items</h3>
 
                                 </div>
 
-                                <input type="text" id="walkinDishSearch" placeholder="Search dishes..."
+                                <input type="search" id="walkinDishSearch" autocomplete="off" enterkeyhint="search" placeholder="Dishes or combos"
 
-                                    class="search-input-group flex-1" aria-label="Search POS dishes">
+                                    class="search-input-group flex-1" aria-label="Search POS dishes and combos">
 
                             </div>
 
@@ -4713,6 +4713,7 @@
                             <div class="flex-between flex-center mb-14">
 
                                 <h3 class="panel-title mb-0">Order Summary</h3>
+                                <button type="button" id="walkinBackToMenu" class="btn-secondary">+ Add items</button>
 
                                 <div class="flex-row flex-gap-6">
 
@@ -4887,11 +4888,11 @@
 
                                     <button class="walkin-pay-btn active" data-action="selectWalkinPayment"
 
-                                        data-method="Cash" title="Pay by Cash">Cash</button>
+                                        data-method="Cash" aria-pressed="true" title="Pay by Cash">Cash</button>
 
-                                    <button class="walkin-pay-btn" data-action="selectWalkinPayment" data-method="UPI"
+                                    <button class="walkin-pay-btn" data-action="selectWalkinPayment" data-method="UPI" aria-pressed="false"
 
-                                        title="Pay by UPI / Scanner">UPI</button>
+                                        title="Pay by UPI / Scanner">Online (UPI)</button>
 
                                 </div>
 
@@ -4901,7 +4902,7 @@
 
                             <!-- Submit -->
 
-                            <button id="walkinSubmitBtn" data-action="submitWalkinSale"
+                            <button id="walkinSubmitBtn" disabled data-action="submitWalkinSale"
 
                                 class="btn-primary w-full btn-checkout">
 

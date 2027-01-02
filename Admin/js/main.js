@@ -751,9 +751,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const el = e.target;
         if (!el.id) return;
         const val = el.value;
-        if (el.id === 'walkinDishSearch') {
-            (await useMod('pos')).applyWalkinFilters();
-        } else if (el.id === 'orderSearch') {
+        // POS owns its debounced search listener in loadWalkinMenu.
+        if (el.id === 'orderSearch') {
             _debouncedFilterOrders(val);
         } else if (el.id === 'customerSearch') {
             (await useMod('customers')).filterCustomers(val);

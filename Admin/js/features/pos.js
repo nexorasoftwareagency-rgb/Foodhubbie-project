@@ -225,8 +225,25 @@ export async function loadWalkinMenu() {
         // Load tables for assign-table validation
         try { await _loadTablesForWalkin(); } catch (e) { logger.warn('POS', 'Tables load failed', e); }
 
+        if (!['All','Combos'].includes(state.activeWalkinCategory) &&
+            !state.categories.some(c=>c.name===state.activeWalkinCategory)) state.activeWalkinCategory='All';
         renderWalkinCategoryTabs();
         applyWalkinFilters();
+        const back=document.getElementById('walkinBackToMenu');
+        const cart=document.querySelector('#tab-walkin .walkin-cart');
+        const summary=document.getElementById('mobileCartSummary');
+        if (cart && summary && !summary.dataset.observed && 'IntersectionObserver' in window) {
+            summary.dataset.observed='true';
+            new IntersectionObserver(([entry])=>{
+                summary.classList.toggle('pos-cart-visible',entry.isIntersecting);
+            },{rootMargin:'0px 0px -140px 0px'}).observe(cart);
+        }
+        if(back) back.onclick=()=>{
+            const search=document.getElementById('walkinDishSearch');
+            search?.scrollIntoView({block:'center'});
+            search?.focus({preventScroll:true});
+            search?.select();
+        };
 
         // Debounced + guarded dish search: typing collapses to one grid
         // re-render after the user pauses. Category-tab clicks still call
@@ -292,7 +309,7 @@ export function renderWalkinCategoryTabs() {
                  data-action="filterWalkinByCategory" 
                  data-val="${escapeHtml(cat.name)}" 
                  aria-controls="walkinDishGrid"
-                 id="${tabId}">${escapeHtml(cat.name)}</div>
+                 id="${escapeHtml(tabId)}">${escapeHtml(cat.name)}</div>
         `;
     });
 
@@ -309,7 +326,7 @@ export function renderWalkinCategoryTabs() {
 export function filterWalkinByCategory(category, el) {
     state.activeWalkinCategory = category;
     if (el) {
-        document.querySelectorAll('.category-tab').forEach(t => {
+        document.querySelectorAll('#walkinCategoryTabs .category-tab').forEach(t => {
             t.classList.remove('active');
             t.setAttribute('aria-selected', 'false');
             t.setAttribute('tabindex', '-1');
@@ -317,6 +334,7 @@ export function filterWalkinByCategory(category, el) {
         el.classList.add('active');
         el.setAttribute('aria-selected', 'true');
         el.setAttribute('tabindex', '0');
+        el.scrollIntoView({block:'nearest',inline:'nearest'});
     }
     applyWalkinFilters();
 }
@@ -328,7 +346,8 @@ export function filterWalkinByCategory(category, el) {
  * is active, combos are hidden (they only show under "All" or "Combos").
  */
 export function applyWalkinFilters() {
-    const search = document.getElementById("walkinDishSearch")?.value.toLowerCase() || "";
+    _lastWalkinSearch = document.getElementById("walkinDishSearch")?.value || "";
+    const search = _lastWalkinSearch.trim().toLowerCase();
 
     // Combos are a pseudo-category: when active, show no dishes.
     // When a specific dish category is active, combos are hidden by the
@@ -397,7 +416,14 @@ export function renderWalkinDishGrid(dishes) {
     // Combos are a pseudo-category: only show them under "All" or "Combos".
     // Selecting any dish category hides combos; selecting "Combos" hides dishes.
     const showCombos = state.activeWalkinCategory === 'All' || state.activeWalkinCategory === 'Combos';
-    const comboTiles = showCombos ? _comboTilesHtml() : '';
+    const search=document.getElementById('walkinDishSearch');
+    const term=search?.value.trim().toLowerCase() || '';
+    const comboTiles = showCombos ? _comboTilesHtml(term) : '';
+    const active=document.querySelector('#walkinCategoryTabs [aria-selected="true"]');
+    if(active) grid.setAttribute('aria-labelledby',active.id);
+    const count=dishes.length+(comboTiles.match(/class="pos-combo-tile"/g)||[]).length;
+    const results=document.getElementById('walkinMatches');
+    if(results) results.textContent=term ? count+' '+(count===1?'match':'matches') : 'Select items';
 
     const hasDishes = dishes.length > 0;
     const hasCombos = !!comboTiles;
@@ -406,7 +432,20 @@ export function renderWalkinDishGrid(dishes) {
         const emptyMsg = state.activeWalkinCategory === 'Combos'
             ? 'No combos available.'
             : 'No items found matching filters.';
-        grid.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">${term?'No matches in this selection.':emptyMsg}</div>`;
+        if(term || state.activeWalkinCategory!=='All'){
+            const reset=document.createElement('button');
+            reset.type='button';
+            reset.className='btn-secondary';
+            reset.textContent=term && state.activeWalkinCategory!=='All'?'Search all categories':'Show all items';
+            reset.style.cssText='display:block;margin:12px auto;min-height:44px';
+            reset.onclick=()=>{
+                if(search && state.activeWalkinCategory==='All') search.value=_lastWalkinSearch='';
+                filterWalkinByCategory('All',document.getElementById('tab-walkin-All'));
+                search?.focus();
+            };
+            grid.firstElementChild.append(reset);
+        }
         return;
     }
 
@@ -805,7 +844,9 @@ export function endShift() {
     ui.showToast('Shift ended. Re-open the POS tab to sign in again.', 'success');
 }
 
+let cartRevision=0;
 export async function renderWalkinCart() {
+    const revision=++cartRevision;
     const list = document.getElementById("walkinCartItems");
     if (!list) return;
 
@@ -814,7 +855,10 @@ export async function renderWalkinCart() {
     _renderDiscountPresets().catch(() => {});
 
     const items = Object.entries(state.walkinCart);
+    const submitBtn = document.getElementById('walkinSubmitBtn');
+    if (submitBtn && !submitBtn.hasAttribute('aria-busy')) submitBtn.disabled = items.length === 0;
     if (items.length === 0) {
+        document.getElementById('walkinDiscountRow')?.classList.add('hidden');
         list.innerHTML = `
             <div class="empty-cart" role="status" aria-live="polite">
                 <div class="empty-cart-title">Your cart is empty</div>
@@ -870,11 +914,8 @@ export async function renderWalkinCart() {
         `;
     }).join('');
 
-    // Disable submit button when cart is empty
-    const submitBtn = document.getElementById('walkinSubmitBtn');
-    if (submitBtn) submitBtn.disabled = items.length === 0;
-
     await loadLucide();
+    if (revision!==cartRevision) return;
     window.lucide.createIcons({ root: list });
 
     // Re-evaluate the auto discount when the cart total changed (a frozen amount
@@ -906,6 +947,7 @@ export async function renderWalkinCart() {
                 cart: nonCombo.map(i => ({ category: i.category, categories: i.categories, name: i.name, id: i.id })),
                 channel: 'pos'
             });
+            if (revision!==cartRevision) return;
             if (evalResult && evalResult.amount > 0) {
                 state.walkinAutoDiscount = { ...evalResult, subtotal };
                 discountValue = evalResult.amount;
@@ -920,6 +962,7 @@ export async function renderWalkinCart() {
         } catch (e) { console.warn('[POS] auto-discount eval failed:', e?.message || e); }
     }
 
+    if (revision!==cartRevision) return;
     // Tax & Service Charge from cached dineinSettings
     const de = _dineinSettings;
     const taxRates = (de.taxRates && Array.isArray(de.taxRates) && de.taxRates.length > 0) ? de.taxRates : (de.taxEnabled !== false ? [{ name: de.taxName || 'GST', rate: typeof de.taxRate === 'number' ? de.taxRate : 5 }] : []);
@@ -1015,7 +1058,7 @@ export function updateMobileCartSummaryState(count, total) {
 
         const countElem = document.getElementById('mobileCartCount');
         const totalElem = document.getElementById('mobileCartTotal');
-        if (countElem) countElem.innerText = `${count} Items`;
+        if (countElem) countElem.innerText = `${count} ${count===1?'item':'items'}`;
         if (totalElem) totalElem.innerText = `₹${total.toLocaleString()}`;
     } else {
         summary.classList.add('hidden');
@@ -1029,13 +1072,14 @@ export function updateMobileCartSummaryState(count, total) {
  */
 export async function toggleMobileCart() {
     // Switch to walkin tab first if not already there, so the cart sheet is visible
-    await switchTab('walkin');
+    if (!document.getElementById('tab-walkin')?.getClientRects().length) await switchTab('walkin');
 
     const cart = document.querySelector('.walkin-cart');
     if (!cart) return;
 
     haptic(10);
-    cart.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    cart.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth', block: 'start' });
+    document.getElementById('walkinBackToMenu')?.focus({preventScroll:true});
 }
 
 
@@ -1336,8 +1380,11 @@ export function applyOfferFromPanel(code) {
 
 export function selectWalkinPayment(method, el) {
     state.walkinPayMethod = method;
-    document.querySelectorAll('.walkin-pay-btn').forEach(c => c.classList.remove('active'));
-    if (el) el.classList.add('active');
+    document.querySelectorAll('.walkin-pay-btn').forEach(c => {
+        const selected=c.dataset.method===method;
+        c.classList.toggle('active',selected);
+        c.setAttribute('aria-pressed',String(selected));
+    });
 }
 
 /**
@@ -1403,6 +1450,7 @@ async function collectWalkinSale() {
 
     if (btn) {
         btn.disabled = true;
+        btn.setAttribute('aria-busy','true');
         btn.innerHTML = '<span class="spinner"></span> Processing...';
     }
 
@@ -1779,6 +1827,7 @@ async function collectWalkinSale() {
         }
     } finally {
         if (btn) {
+            btn.removeAttribute('aria-busy');
             // Respect the empty-cart rule from renderWalkinCart.
             btn.disabled = Object.keys(state.walkinCart).length === 0;
             btn.innerHTML = '\u2705 Record Sale';
@@ -1876,7 +1925,7 @@ export function loadWalkinCombos() {
     }).catch(() => { state.combos = []; });
 }
 
-function _comboTilesHtml() {
+function _comboTilesHtml(term='') {
     const combos = state.combos || [];
     if (!combos.length) return '';
     return combos.map(c => {
@@ -1884,6 +1933,7 @@ function _comboTilesHtml() {
             const d = state.allWalkinDishes.find(x => x.id === it.dishId);
             return `${d ? d.name : it.dishId} x${it.qty || 1}`;
         }).join(', ');
+        if(term && ![c.name,'combos',dishNames].some(value=>String(value||'').toLowerCase().includes(term)))return '';
         const disc = c.discountType === 'percentage' ? `${c.discountValue}% OFF` : `₹${c.discountValue} OFF`;
         const originalTotal = (c.items || []).reduce((s, it) => {
             const d = state.allWalkinDishes.find(x => x.id === it.dishId);
@@ -1891,12 +1941,12 @@ function _comboTilesHtml() {
         }, 0);
         const comboPrice = comboPriceTotal(originalTotal, c.discountType, c.discountValue);
         return `
-        <div class="pos-combo-tile" role="button" data-action="addComboToWalkinCart" data-id="${c.id}" style="grid-column:1/-1;display:flex;gap:12px;align-items:center;padding:12px;border:2px solid var(--accent);border-radius:12px;background:linear-gradient(135deg,#fff8f5,#fff);cursor:pointer;">
+        <div class="pos-combo-tile" tabindex="0" role="button" data-action="addComboToWalkinCart" data-id="${c.id}" style="grid-column:1/-1;display:flex;gap:12px;align-items:center;padding:12px;border:2px solid var(--accent);border-radius:12px;background:linear-gradient(135deg,#fff8f5,#fff);cursor:pointer;">
             <div style="flex-shrink:0;width:52px;height:52px;border-radius:10px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:22px;">🏷️</div>
             <div style="flex:1;min-width:0;">
                 <div style="font-weight:800;font-size:14px;">${escapeHtml(c.name)}</div>
                 <div style="font-size: 12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(dishNames)}</div>
-                <div style="display:flex;align-items:center;gap:8px;margin-top:3px;">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:3px;">
                     <span style="font-size: 12px;color:var(--text-muted);text-decoration:line-through;">₹${originalTotal}</span>
                     <span style="font-size:15px;font-weight:800;color:var(--accent);">₹${comboPrice}</span>
                     <span style="font-size: 12px;font-weight:700;background:#fff0e6;color:#b45309;border-radius:6px;padding:2px 6px;">${disc}</span>
@@ -2006,12 +2056,18 @@ export function _initPosKeyboardShortcuts() {
         const tag = el?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
 
+        if (el?.closest('dialog[open]') || tag==='SUMMARY') return;
+        if ((e.key==='Enter'||e.key===' ') && el?.matches('#walkinCategoryTabs [role="tab"], #walkinDishGrid [role="button"]')) {
+            e.preventDefault();
+            if(el.getAttribute('aria-disabled')!=='true') el.click();
+            return;
+        }
         // Let native activation win: Enter on #posAddBtn must add the dish,
         // not submit the sale from behind the modal.
         if (e.key === 'Enter' && (tag === 'BUTTON' || tag === 'A' || el?.getAttribute?.('role') === 'button')) return;
 
         // Arrow key navigation for POS category tabs (Left/Right)
-        const tabButtons = document.querySelectorAll('.category-tab[role="tab"][tabindex="0"]');
+        const tabButtons = document.querySelectorAll('#walkinCategoryTabs .category-tab[role="tab"]');
         if (tabButtons.length > 0 && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && tabButtons.length > 1) {
             const currentIndex = Array.from(tabButtons).indexOf(document.activeElement);
             if (currentIndex >= 0) {
@@ -2041,14 +2097,14 @@ export function _initPosKeyboardShortcuts() {
 
         // Arrow key navigation for POS dish grid
         const dishButtons = document.querySelectorAll('#walkinDishGrid .pos-dish-btn-v4[tabindex="0"]');
-        if (dishButtons.length > 0 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+        if (Array.from(dishButtons).includes(el) && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
             e.preventDefault();
             const currentIndex = Array.from(dishButtons).indexOf(document.activeElement);
             let nextIndex = currentIndex;
 
             // Calculate grid columns (approximate based on container width)
             const grid = document.getElementById('walkinDishGrid');
-            const columns = grid ? Math.max(1, Math.floor(grid.offsetWidth / 140)) : 4;
+            const columns = grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length : 4;
 
             switch (e.key) {
                 case 'ArrowRight':

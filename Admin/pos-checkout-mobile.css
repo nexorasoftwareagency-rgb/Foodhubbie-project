@@ -42,3 +42,28 @@
         display: none;
     }
 }
+
+#walkinBackToMenu { display:none; }
+#tab-walkin .walkin-pay-btn[aria-pressed="true"]::before { content:"✓ "; }
+#tab-walkin .pos-combo-tile { overflow-wrap:anywhere; }
+#tab-walkin :is(.pos-combo-tile,.category-tab,.walkin-pay-btn):focus-visible {
+    outline:3px solid #135a95 !important;
+    outline-offset:-3px;
+}
+@media (max-width: 1024px) {
+    #mobileCartSummary.pos-cart-visible { display:none !important; }
+    #tab-walkin .walkin-cart { scroll-margin-top:72px; }
+    #tab-walkin #walkinBackToMenu {
+        display:inline-flex;
+        align-items:center;
+        min-height:44px;
+        padding:8px 12px;
+        white-space:nowrap;
+    }
+    #tab-walkin .walkin-cart-item .identity-info-v4 { min-width:0; overflow-wrap:anywhere; }
+    #tab-walkin .walkin-cart-item .qty-btn { width:44px !important; height:44px !important; }
+    #tab-walkin .walkin-cart-item .btn-remove-v4 { min-height:44px; }
+    #tab-walkin .walkin-pay-btn { white-space:normal; overflow-wrap:anywhere; }
+    #tab-walkin #walkinDishSearch { min-height:44px !important; }
+    #tab-walkin .category-tab { min-height:44px; display:inline-flex; align-items:center; }
+}
