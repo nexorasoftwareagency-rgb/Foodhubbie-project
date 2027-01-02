@@ -309,3 +309,35 @@ test('actual live HTTP handler enforces pause, enrollment, origin and mode; sign
   Object.assign(process.env,savedEnv);
  }
 });
+
+
+// Hosted checkout must be able to load in the real Admin browser, not just
+// in a test harness that mocks the Cashfree SDK.
+test('Admin hosting CSP permits Cashfree checkout without widening other sites', () => {
+  const config = require('../firebase.json');
+  const admin = config.hosting.find(site => site.target === 'admin');
+  const policies = admin.headers.flatMap(rule => rule.headers)
+    .filter(header => header.key.toLowerCase() === 'content-security-policy');
+  assert.ok(policies.length > 0);
+  for (const {value} of policies) {
+    const directives = Object.fromEntries(value.split(';').map(rule => rule.trim().split(/\s+/))
+      .filter(parts => parts[0]).map(([name, ...sources]) => [name, sources]));
+    assert.ok(directives['script-src'].includes('https://sdk.cashfree.com'));
+    assert.ok(directives['style-src'].includes('https://sdk.cashfree.com'));
+    assert.ok(directives['connect-src'].includes('https://api.cashfree.com'));
+    assert.ok(directives['connect-src'].includes('https://*.cashfree.com'));
+    assert.ok(directives['frame-src'].includes('https://*.cashfree.com'));
+    assert.deepEqual(directives['object-src'], ["'none'"]);
+    assert.deepEqual(directives['frame-ancestors'], ["'none'"]);
+    assert.ok(!directives['script-src'].includes('https://*.cashfree.com'));
+  }
+  for (const site of config.hosting.filter(site => site.target !== 'admin')) {
+    for (const rule of site.headers || []) {
+      for (const header of rule.headers || []) {
+        if (header.key.toLowerCase() === 'content-security-policy') {
+          assert.ok(!header.value.includes('cashfree.com'));
+        }
+      }
+    }
+  }
+});
