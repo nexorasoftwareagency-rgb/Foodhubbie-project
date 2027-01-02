@@ -79,7 +79,7 @@ const ASSETS_TO_CACHE = [
   './js/auth.js',
   './js/firebase.js',
   './js/state.js',
-else if(p==='sw.js')replace('shell-v5.12.126','shell-v5.12.127')
+  './js/ui.js',
   './js/mobile-dashboard.js',
   './mobile-dashboard.css?v=1',
   './js/support-wa.js',
