@@ -60,8 +60,22 @@ try {
     assert.equal(await search.inputValue(),'');
     await page.evaluate(()=>selectWalkinPayment('UPI'));
     assert.equal(await page.locator('.walkin-pay-btn[aria-pressed="true"]').getAttribute('data-method'),'UPI');
-    for(const width of [320,390,768,1280]){
-      await page.setViewportSize({width,height:680});
+    await page.evaluate(()=>{
+      const grid=document.getElementById('walkinDishGrid');
+      const tile=grid.querySelector('.pos-dish-btn-v4');
+      for(let i=0;i<32;i++) grid.append(tile.cloneNode(true));
+    });
+    for(const width of [320,390,768,1025,1125,1280]){
+      await page.setViewportSize({width,height:width===1125?597:680});
+      const fit=await page.evaluate(()=>{
+        const box=id=>document.getElementById(id).getBoundingClientRect();
+        const grid=document.getElementById('walkinDishGrid');
+        const name=box('walkinCustName'),phone=box('walkinCustPhone'),table=box('walkinTableNo'),button=box('btnAssignNextTable');
+        return {widths:[name.width,phone.width,table.width],separate:table.right<=button.left && table.top>=phone.bottom-1,
+          menu:grid.clientHeight,content:grid.scrollHeight};
+      });
+      assert.ok(fit.widths.every(w=>w>=90)&&fit.separate,'Customer fields at '+width+JSON.stringify(fit));
+      if(width>=1025)assert.ok(fit.menu>680 && fit.content<=fit.menu+1,'Clipped menu at '+width+JSON.stringify(fit));
       assert.ok(await combo.evaluate(el=>el.clientWidth>0 && el.scrollWidth<=el.clientWidth+1),'Combo overflow at '+width);
     }
     await page.close();

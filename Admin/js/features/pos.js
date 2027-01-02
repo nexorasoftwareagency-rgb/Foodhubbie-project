@@ -80,20 +80,20 @@ async function _loadTablesForWalkin() {
 function _updateTableNoBadge() {
     const input = document.getElementById('walkinTableNo');
     if (!input) return;
-    // Remove any existing badge
-    const oldBadge = input.parentElement?.querySelector('.table-no-badge');
-    if (oldBadge) oldBadge.remove();
-
+    const badge = document.getElementById('tableNoBadge');
+    if (!badge) return;
     const val = input.value.trim();
-    if (!val) return;
-
+    if (!val) {
+        badge.className = 'table-no-badge';
+        badge.textContent = '';
+        badge.removeAttribute('title');
+        return;
+    }
     const t = _tablesByNumber[val];
     if (!t) {
-        const badge = document.createElement('span');
         badge.className = 'table-no-badge table-no-unknown';
         badge.title = 'Table not found';
-        badge.textContent = '❓ Unknown table';
-        input.parentElement?.appendChild(badge);
+        badge.textContent = 'Unknown table';
         return;
     }
 
@@ -104,11 +104,9 @@ function _updateTableNoBadge() {
         disabled: { label: 'Disabled', cls: 'table-no-disabled', emoji: '🚫' }
     }[t.status] || { label: 'Unknown', cls: 'table-no-unknown', emoji: '❓' };
 
-    const badge = document.createElement('span');
     badge.className = `table-no-badge ${meta.cls}`;
     badge.title = `Table ${t.number} — ${meta.label}`;
     badge.textContent = `${meta.emoji} ${meta.label}`;
-    input.parentElement?.appendChild(badge);
 }
 
 /**
@@ -118,12 +116,10 @@ function _wireTableNoValidation() {
     const input = document.getElementById('walkinTableNo');
     if (!input) return;
 
-    input.addEventListener('input', () => {
-        _updateTableNoBadge();
-    });
-
-    // Initial badge
     _updateTableNoBadge();
+    if (input.dataset.tableWired) return;
+    input.dataset.tableWired = '1';
+    input.addEventListener('input', _updateTableNoBadge);
 
     // Wire up the Assign Next Free Table button
     const btn = document.getElementById('btnAssignNextTable');
@@ -826,7 +822,10 @@ export async function clearWalkinCart({ confirm = true } = {}) {
     if (document.getElementById('counterCode')) document.getElementById('counterCode').value = '';
     if (document.getElementById('walkinCustPhone')) document.getElementById('walkinCustPhone').value = "";
     if (document.getElementById('walkinCustName')) document.getElementById('walkinCustName').value = "";
-    if (document.getElementById('walkinTableNo')) document.getElementById('walkinTableNo').value = "";
+    if (document.getElementById('walkinTableNo')) {
+        document.getElementById('walkinTableNo').value = "";
+        _updateTableNoBadge();
+    }
     if (document.getElementById('walkinCustNote')) document.getElementById('walkinCustNote').value = "";
     if (document.getElementById('walkinDiscountRow')) document.getElementById('walkinDiscountRow').classList.add('hidden');
     if (document.getElementById('walkinDiscountVal')) document.getElementById('walkinDiscountVal').innerText = "-₹0";

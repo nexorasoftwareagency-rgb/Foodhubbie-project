@@ -1,4 +1,4 @@
-/* Mobile POS checkout only. The existing method + submit actions stay intact. */
+/* Responsive POS menu and checkout. */
 @media (max-width: 1024px) {
     #tab-walkin .walkin-cart .walkin-pay-row {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -11,38 +11,118 @@
     }
 }
 
-@media (max-width: 480px) {
-    #tab-walkin .walkin-cart .flex-row:has(> #walkinCustName) {
-        display: grid !important;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        align-items: center;
-        gap: 8px;
+/* The menu follows the page. Keep a long checkout independently reachable. */
+@media (min-width:1025px) {
+    #tab-walkin .walkin-layout {
+        grid-template-columns:minmax(0,1fr) clamp(320px,30vw,380px);
+        align-items:start;
+        gap:18px;
     }
-
-    #tab-walkin .walkin-cart #walkinCustName,
-    #tab-walkin .walkin-cart #walkinTableNo,
-    #tab-walkin .walkin-cart #btnAssignNextTable {
-        width: 100% !important;
-        min-width: 0 !important;
-        min-height: 44px !important;
-        margin: 0 !important;
+    #tab-walkin .walkin-picker { min-width:0; }
+    #tab-walkin #walkinDishGrid {
+        max-height:none;
+        height:auto;
+        overflow:visible;
+        grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr));
+        align-content:start;
     }
-
-    #tab-walkin .walkin-cart #walkinCustName,
-    #tab-walkin .walkin-cart #tableNoBadge {
-        grid-column: 1 / -1;
+    #tab-walkin .walkin-cart {
+        position:sticky;
+        top:12px;
+        min-width:0;
+        max-height:calc(100dvh - 94px);
+        overflow-y:auto;
+        scrollbar-width:thin;
+        padding:0 6px 14px 0;
+        scroll-padding-block:12px;
     }
-
-    #tab-walkin .walkin-cart #tableNoBadge {
-        margin: 0 !important;
-        overflow-wrap: anywhere;
-    }
-
-    #tab-walkin .walkin-cart #tableNoBadge:empty {
-        display: none;
-    }
+    #tab-walkin .walkin-cart .sticky-cart { position:static; }
+    #tab-walkin #walkinCartItems { max-height:none; overflow:visible; }
+    #tab-walkin .walkin-picker .panel-header { flex-wrap:wrap; gap:8px; }
+    #tab-walkin #walkinDishSearch { min-width:130px; }
 }
-
+#tab-walkin .pos-guest {
+    background:#f8fafc;
+    border:1px solid #dce3ec;
+    border-radius:14px;
+    padding:12px;
+    color:#233548;
+    container-type:inline-size;
+}
+#tab-walkin .pos-guest h4 {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:4px;
+    margin:0 0 12px;
+    font-size:15px;
+}
+#tab-walkin .pos-guest h4 span { color:#536477; font-size:12px; font-weight:500; }
+#tab-walkin .pos-contact, #tab-walkin .pos-table-entry {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:9px;
+}
+#tab-walkin .pos-table-entry { grid-template-columns:minmax(0,1fr) auto; margin-top:10px; row-gap:5px; }
+#tab-walkin .pos-guest label {
+    display:block;
+    min-width:0;
+    font-size:12px;
+    font-weight:600;
+    color:#37495e;
+    line-height:1.5;
+}
+#tab-walkin .pos-guest .form-input {
+    display:block;
+    width:100% !important;
+    min-width:0;
+    height:44px;
+    box-sizing:border-box;
+    margin:4px 0 0;
+    border:1px solid #cdd7e2;
+    border-radius:9px;
+    padding:9px;
+    background:white;
+    color:#152c41;
+    line-height:1.4;
+    font-size:14px;
+    font-weight:400;
+}
+#tab-walkin .pos-guest :is(input,textarea,button,summary):focus-visible {
+    outline:2px solid #17588e;
+    outline-offset:1px;
+}
+#tab-walkin .pos-guest #walkinTableNo { margin:0; }
+#tab-walkin .pos-table-entry label, #tab-walkin #tableNoBadge { grid-column:1/-1; }
+#tab-walkin #tableNoBadge { justify-self:start; overflow-wrap:anywhere; max-width:100%; margin:0; }
+#tab-walkin #tableNoBadge:empty { display:none; }
+#tab-walkin #btnAssignNextTable {
+    margin:0;
+    padding:0 12px;
+    border:1px solid #efb798;
+    background:#fff4ec;
+    color:#9d3608;
+    border-radius:9px;
+    font:inherit;
+    font-size:13px;
+    font-weight:700;
+    min-height:44px;
+    cursor:pointer;
+}
+#tab-walkin #btnAssignNextTable:hover { background:#ffe6d4; }
+#tab-walkin .pos-guest details { margin:8px 0; border-block:1px solid #dce3ec; }
+#tab-walkin .pos-guest summary { cursor:pointer; font-size:14px; font-weight:600; line-height:44px; color:#224f73; }
+#tab-walkin .pos-guest small { display:block; line-height:1.4; margin:5px 0 10px; }
+#tab-walkin .pos-guest #walkinCustNote { min-height:56px; height:auto; resize:vertical; }
+@container (max-width:285px) {
+    #tab-walkin .pos-contact { grid-template-columns:minmax(0,1fr); }
+    #tab-walkin .pos-table-entry { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); }
+    #tab-walkin #btnAssignNextTable { padding:0 5px; }
+}
+@media (max-width:1024px) {
+    #tab-walkin .pos-guest .form-input { font-size:16px; }
+}
 #tab-walkin #walkinSubmitBtn {
     display:flex !important;
     align-items:center;

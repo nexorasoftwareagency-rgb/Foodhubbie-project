@@ -196,7 +196,7 @@
     <link rel="stylesheet" href="staff-workspace.css?v=1">
     <link rel="stylesheet" href="guided-setup.css?v=4">
     <link rel="stylesheet" href="kitchen-queue.css?v=1">
-    <link rel="stylesheet" href="pos-checkout-mobile.css?v=3">
+    <link rel="stylesheet" href="pos-checkout-mobile.css?v=4">
 
     <link rel="stylesheet" href="chat.css?v=5.3.36" fetchpriority="high">
 
@@ -4836,47 +4836,31 @@
 
 
                             <!-- Customer Info -->
-
-                            <div class="divider-top mb-14">
-
-                                <label class="form-label-small text-muted mb-8 d-block">Customer & Table Details
-
-                                     (optional)</label>
-
-                                <div class="flex-row flex-gap-10 mb-8">
-
-                                    <input type="text" id="walkinCustName" placeholder="Customer Name"
-
-                                        class="form-input flex-1" title="Customer Name">
-
-                                    <input type="text" id="walkinTableNo" placeholder="Table No." inputmode="numeric" maxlength="3"
-
-                                        class="form-input w-100" title="Table Number">
-                                    <button type="button" id="btnAssignNextTable" class="btn-primary btn-sm" title="Assign next free table"
-                                        style="margin-top:8px;padding:6px 10px;">Assign Next Free</button>
-                                    <span id="tableNoBadge" class="table-no-badge" style="margin-left:8px;"></span>
-
+                            <section class="pos-guest mb-14" aria-labelledby="posGuestTitle">
+                                <h4 id="posGuestTitle">Customer &amp; table <span>Optional</span></h4>
+                                <div class="pos-contact">
+                                    <label for="walkinCustName">Customer name
+                                        <input type="text" id="walkinCustName" placeholder="Guest" class="form-input" autocomplete="off">
+                                    </label>
+                                    <label for="walkinCustPhone">Phone number
+                                        <input type="tel" inputmode="tel" id="walkinCustPhone" placeholder="Mobile number" class="form-input" autocomplete="off">
+                                    </label>
                                 </div>
-
-                                <input type="text" id="walkinCustPhone" placeholder="Phone Number"
-
-                                    class="form-input mb-8" title="Customer Phone">
-
-                                <details style="margin:0 0 12px">
-                                    <summary style="cursor:pointer;padding:8px 0">Use a loyalty reward</summary>
-                                    <label for="counterCode">Guest's saved reward code</label>
+                                <div class="pos-table-entry">
+                                    <label for="walkinTableNo">Table number</label>
+                                    <input type="text" id="walkinTableNo" class="form-input" placeholder="Table no." inputmode="numeric" maxlength="3" aria-describedby="tableNoBadge">
+                                    <button type="button" id="btnAssignNextTable" title="Assign next free table">Assign next free</button>
+                                    <span id="tableNoBadge" class="table-no-badge" role="status"></span>
+                                </div>
+                                <details>
+                                    <summary>Use a loyalty reward</summary>
+                                    <label for="counterCode">Reward code</label>
                                     <input class="form-input" type="text" autocomplete="off" id="counterCode" maxlength="11" placeholder="LOYAL123456">
-                                    <small>Enter the guest's phone above. Review the amount to collect when you select Record Sale.</small>
+                                    <small>Enter the guest’s phone above. Review the amount when you select Record Sale.</small>
                                 </details>
-                                <textarea id="walkinCustNote" placeholder="Order notes / instructions .... (Optional)"
-
-                                    class="form-input mb-0 h-60 no-resize"
-
-                                    title="Order instructions for this sale"></textarea>
-
-                            </div>
-
-
+                                <label for="walkinCustNote">Order notes</label>
+                                <textarea id="walkinCustNote" class="form-input" rows="2" placeholder="Add instructions for the kitchen"></textarea>
+                            </section>
 
                             <!-- Payment Method -->
 

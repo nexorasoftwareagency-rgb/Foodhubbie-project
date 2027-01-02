@@ -24,7 +24,7 @@ const browser = await chromium.launch({
     args: ['--disable-background-networking', '--disable-sync'],
 });
 try {
-    for (const width of [320, 360, 390, 1280]) {
+    for (const width of [320, 360, 390, 1125, 1280]) {
         const context = await browser.newContext({
             viewport: { width, height: 720 }, reducedMotion: 'reduce', serviceWorkers: 'block',
         });
@@ -69,7 +69,7 @@ try {
         assert.equal(after.assignId, 'btnAssignNextTable');
         if (width <= 480) {
             assert.equal(after.scrollWidth, width);
-            assert.ok(after.name.w >= after.row.w - 1 && after.name.w > before.name.w * 2, 'name must have its full row');
+            assert.ok(after.name.w >= after.row.w - 1 && after.name.w >= 120, 'name must have its full row');
             assert.ok(after.name.bottom <= after.table.y && Math.abs(after.table.y - after.assign.y) <= 1, 'table and assign share the next row');
             assert.ok(after.badge.y >= after.assign.bottom && after.noBadge, 'only a filled badge consumes a row');
             assert.ok(after.table.h >= 44 && after.assign.h >= 44);
@@ -94,7 +94,9 @@ try {
             });
             assert.deepEqual(hits, [[true, true, true], [true, true, true]], 'payment and submit hit targets must stay reachable with the cart pill');
         } else {
-            assert.deepEqual(after, before, 'desktop checkout remains unchanged');
+            assert.ok(after.name.w>=120 && after.table.w>=100, 'Desktop customer fields are readable');
+            assert.ok(after.table.right<=after.assign.x && after.table.bottom<=after.badge.y && after.noBadge);
+            assert.ok(after.scrollWidth<=width,'Desktop POS fits viewport');
         }
         assert.equal(network, 0, 'no application or external network requests');
         console.log(width + 'px: Cash ' + Math.round(before.methods[0].w) + ' -> ' + Math.round(after.methods[0].w) +
