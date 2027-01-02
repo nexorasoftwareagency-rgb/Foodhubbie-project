@@ -1,7 +1,7 @@
 import { syncMobileActions } from './mobile-dashboard.js';
 import { syncAttention } from './features/dashboard-attention.js';
 import { planState, planAlerts } from '../../shared/plan-access.js';
-import { gateFeature, planGateTabs, settingsPlanGateTabs, renderPlanGate } from './plan-experience.js';
+import { gateFeature, planGateTabs, settingsPlanGateTabs, renderPlanGate, loyaltyNavVisible } from './plan-experience.js';
 import { MIN_TOPUP } from '../../shared/cost-math.js';
 import { haptic } from './utils.js';
 import { showToast, showConfirm } from './ui-utils.js';
@@ -761,7 +761,7 @@ window.addEventListener('resize', applyDataLabels);
 async function refreshNavVisibility() {
     const { state } = await import('./state.js');
     const expenseOn = state.features?.expense === true;
-    const loyaltyOn = state.features?.loyalty === true;
+    const loyaltyOn = loyaltyNavVisible(state.planAccess, planState(state.planAccess), state.features?.loyalty);
     TAB_DEFS.forEach(([tab]) => {
         const show = canAccessTab(tab) && (tab !== 'expenses' || expenseOn) && (tab !== 'loyalty' || loyaltyOn);
         if (MENU_GROUP.includes(tab)) return; // handled below: one shared entry
