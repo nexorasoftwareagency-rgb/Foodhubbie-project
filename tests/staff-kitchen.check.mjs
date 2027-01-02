@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { kitchenQueue } from '../Admin/js/kitchen-queue.js';
+import { kitchenQueue, kitchenReviewKey } from '../Admin/js/kitchen-queue.js';
 const now = Date.UTC(2026,11,30,10), cutoff = now - 43200000;
 const old = { status:'Ready', createdAt:cutoff };
 const orders = {
@@ -15,3 +15,13 @@ assert.deepEqual(active.map(o=>o.id).sort(),['confirmed','recent','resumed','tab
 assert.deepEqual(review.map(o=>o.id).sort(),['expired','missing','old']);
 assert.deepEqual(orders,before);
 console.log('Kitchen age, activity, session, final status and non-mutation checks passed');
+
+const cleared = Object.fromEntries(review.map(o=>[o.id,kitchenReviewKey(o)]));
+const after = kitchenQueue(orders,{}, {a:{status:'active'},b:{status:'active',expiresAt:now-1}},now,cleared);
+assert.deepEqual(after.review,[]);
+assert.deepEqual(after.active,active);
+assert.deepEqual(orders,before);
+assert.deepEqual(kitchenQueue({old}, {}, {}, now, {}).review.map(o=>o.id), ['old']);
+assert.deepEqual(kitchenQueue({old:{...old,status:'Confirmed'}},{},{},now,cleared).review.map(o=>o.id),['old']);
+assert.deepEqual(kitchenQueue({old:{...old,readyAt:now}},{},{},now,cleared).active.map(o=>o.id),['old']);
+assert.deepEqual(kitchenQueue({expired:orders.expired},{},{b:{status:'active'}},now,cleared).active.map(o=>o.id),['expired']);

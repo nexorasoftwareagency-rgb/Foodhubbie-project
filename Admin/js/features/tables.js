@@ -1,4 +1,4 @@
-import { kitchenQueue } from '../kitchen-queue.js';
+import { kitchenQueue, kitchenReviewKey } from '../kitchen-queue.js';
 /**
  * FoodHubbie ERP | TABLE MANAGEMENT MODULE  (Admin/js/features/tables.js)
  * ============================================================================
@@ -34,7 +34,7 @@ import { state } from '../state.js';
 import { showToast, showConfirm, showDeleteConfirm } from '../ui-utils.js';
 import { printOrderReceipt } from './printing.js';
 import { haptic, escapeHtml, playNotificationSound, logAudit, formatOrderId, gateManualDiscountPin, gateManagerPin } from '../utils.js';
-import { loadLucide, canAccessTab } from '../ui.js';
+import { loadLucide, canAccessTab, staffAccess } from '../ui.js';
 import { evaluateDiscount, recordDiscountUsage, getAllDiscounts, getEligibleOffersForDisplay } from './discount-evaluator.js';
 import { qrDataUri as _qrDataUri } from '../utils/qr.js';
 import { computeTenderPaise } from '../../shared/loyalty-math.js';
@@ -173,21 +173,107 @@ function _ordersForGroup(sessionId, groupId) {
  * work just like a table order. Matches the #badge-live count exactly
  * (Placed / Confirmed / Ready); terminal statuses never reach the kitchen.
  */
-function _kitchenQueue() { return kitchenQueue(_orders, _tables, _sessions); }
+function _kitchenQueue() { return kitchenQueue(_orders, _tables, _sessions, Date.now(), _clearedTickets); }
 function _kitchenOrders() { return _kitchenQueue().active; }
+
+let _reviewListener = null;
+let _clearedTickets = {};
+let _reviewBusy = false;
+const reviewRef = () => Outlet.ref('metadata/kitchenReviewCleared');
+function mayClearKitchen() {
+    return staffAccess(state.adminData) && !state.adminData?.isDemo &&
+        canAccessTab('orders') && (canAccessTab('live') || canAccessTab('tables'));
+}
+
+async function clearKitchenReview(rows, box) {
+    if (_reviewBusy || !rows.length || !mayClearKitchen()) return;
+    if (!isConnected()) return showToast('Connect to the internet before clearing tickets.', 'warning');
+    const target = reviewRef();
+    const sameOutlet = () => target.toString() === reviewRef().toString();
+    const count = rows.length;
+    const title = count === 1 ? 'Clear #' + formatOrderId(rows[0].orderId || rows[0].id) + ' from Kitchen?' :
+        'Clear all ' + count + ' earlier tickets?';
+    _reviewBusy = true;
+    try {
+        if (!await showConfirm('Remove from earlier tickets on all devices at this outlet? Orders, table bills and payments stay unchanged.', title)) return;
+        if (!sameOutlet() || !mayClearKitchen() || !isConnected()) {
+            showToast('Outlet, access or connection changed. Reopen Kitchen.', 'warning');
+            return;
+        }
+        const visible = new Map(_kitchenQueue().review.map(o => [o.id,kitchenReviewKey(o)]));
+        const changes = Object.fromEntries(rows.map(o => [o.id,kitchenReviewKey(o)]));
+        if (rows.some(o => visible.get(o.id) !== changes[o.id])) {
+            showToast('The list changed. Review the remaining tickets.', 'warning');
+            return;
+        }
+        await update(target, changes);
+        if (!sameOutlet()) return;
+        const notice = document.createElement('div');
+        notice.className = 'kds-clear-notice';
+        notice.setAttribute('role','status');
+        notice.textContent = count + (count === 1 ? ' ticket cleared' : ' tickets cleared') + ' from Kitchen. ';
+        const undo = document.createElement('button');
+        undo.type = 'button';
+        undo.textContent = 'Undo';
+        undo.onclick = async () => {
+            if (!sameOutlet() || !mayClearKitchen()) return;
+            undo.disabled = true;
+            try {
+                await runTransaction(target, current => {
+                    if (!current) return;
+                    const next = {...current};
+                    for (const [id,key] of Object.entries(changes)) if (next[id] === key) delete next[id];
+                    return next;
+                }, {applyLocally:false});
+                notice.remove();
+            } catch {
+                undo.disabled = false;
+                showToast('Could not restore tickets. Check your connection.', 'error');
+            }
+        };
+        notice.append(undo);
+        box.after(notice);
+        setTimeout(() => notice.remove(), 20000);
+    } catch (error) {
+        console.warn('[Kitchen] Could not clear review', error);
+        showToast('Could not clear tickets. Check your access and connection.', 'error');
+    } finally {
+        _reviewBusy = false;
+    }
+}
 
 function renderKitchenReview(review) {
     document.querySelectorAll('.kds-review').forEach(box => {
         box.hidden = !review.length;
         box.querySelector('summary').textContent = 'Earlier tickets to review (' + review.length + ')';
-        box.querySelector('.kds-review-list').innerHTML = review.map(order => {
+        const canClear = mayClearKitchen();
+        const list = box.querySelector('.kds-review-list');
+        let all = box.querySelector('.kds-clear-all');
+        if (!all) {
+            all = document.createElement('button');
+            all.className = 'kds-clear-all';
+            all.type = 'button';
+            list.before(all);
+        }
+        all.hidden = !canClear || !review.length;
+        all.textContent = 'Clear all (' + review.length + ')';
+        all.onclick = () => clearKitchenReview(review, box);
+        list.innerHTML = review.map((order, index) => {
             const when = order.createdAt ? new Date(order.createdAt).toLocaleString('en-IN', {
                 day:'numeric', month:'short', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Kolkata'
             }) : 'Time unavailable';
             const label = '#' + escapeHtml(formatOrderId(order.orderId || order.id)) + ' · ' + escapeHtml(order.status) + ' · ' + escapeHtml(when);
-            return canAccessTab('orders') ? '<button type="button" data-action="openOrderDrawer" data-id="' +
+            const details = canAccessTab('orders') ? '<button type="button" data-action="openOrderDrawer" data-id="' +
                 escapeHtml(order.id) + '">' + label + ' →</button>' : '<span>' + label + '</span>';
+            if (!canClear) return details;
+            return '<div class="kds-review-row">' + details + '<button type="button" class="kds-clear-one" data-clear-index="' +
+                index + '" aria-label="Clear ticket #' + escapeHtml(formatOrderId(order.orderId || order.id)) + '">Clear</button></div>';
         }).join('');
+        list.onclick = event => {
+            const button = event.target.closest('.kds-clear-one');
+            const row = button && review[Number(button.dataset.clearIndex)];
+            if (row) clearKitchenReview([row], box);
+        };
     });
 }
 
@@ -2846,7 +2932,13 @@ function _releaseAllExtraSessions() {
 function _attachListeners() {
     if (_tablesListener) { _tablesListener(); _tablesListener = null; }
     if (_sessionsListener) { _sessionsListener(); _sessionsListener = null; }
-    if (_ordersListener) { _ordersListener(); _ordersListener = null; }
+    if (_ordersListener) { _ordersListener(); _ordersListener = null; _ordersListenerAttached = false; }
+    if (_reviewListener) _reviewListener();
+    _clearedTickets = {};
+    _reviewListener = onValue(reviewRef(), snap => {
+        _clearedTickets = snap.val() || {};
+        renderKitchenReview(_kitchenQueue().review);
+    }, err => console.warn('[Kitchen] Review state unavailable', err));
     if (_requestsListener) { _requestsListener(); _requestsListener = null; }
 
     _tablesListener = onValue(_tblRef(), (snap) => {
@@ -2922,6 +3014,9 @@ function _attachListeners() {
 }
 
 export function cleanupTables() {
+    if (_reviewListener) { _reviewListener(); _reviewListener = null; }
+    _clearedTickets = {};
+    document.querySelectorAll('.kds-clear-notice').forEach(node => node.remove());
     if (_tablesListener) { _tablesListener(); _tablesListener = null; }
     if (_sessionsListener) { _sessionsListener(); _sessionsListener = null; }
     if (_ordersListener) { _ordersListener(); _ordersListener = null; _ordersListenerAttached = false; }

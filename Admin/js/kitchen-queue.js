@@ -1,6 +1,11 @@
 // Hide stale tickets from production counts without completing or cancelling a sale.
 const KITCHEN_WINDOW = 12 * 60 * 60 * 1000;
-export function kitchenQueue(_orders, _tables = {}, _sessions = {}, now = Date.now()) {
+// Only the reviewed version of a ticket is hidden. Never hide an active order.
+export function kitchenReviewKey(o) {
+    return JSON.stringify([o.status,o.createdAt,o.timestamp,o.confirmedAt,o.readyAt,o.statusUpdatedAt,o.sessionId,o.tableId]);
+}
+
+export function kitchenQueue(_orders, _tables = {}, _sessions = {}, now = Date.now(), cleared = {}) {
     const active = [], review = [];
     const millis = value => typeof value === "number" ? value : new Date(value || 0).getTime();
     const time = v => {
@@ -17,7 +22,8 @@ export function kitchenQueue(_orders, _tables = {}, _sessions = {}, now = Date.n
             (!session.expiresAt || session.expiresAt > now) &&
             (o.sessionId || Object.values(session.orders || {}).includes(id) || Object.values(session.orderGroups || {}).some(g => g.orders?.includes(id)));
         const ticket = { ...o, id, createdAt: created || latest || null };
-        (open || (latest && now - latest < KITCHEN_WINDOW) ? active : review).push(ticket);
+        if (open || (latest && now - latest < KITCHEN_WINDOW)) active.push(ticket);
+        else if (cleared[id] !== kitchenReviewKey(ticket)) review.push(ticket);
     }
     const newest = (a,b) => b.createdAt - a.createdAt;
     return { active: active.sort(newest), review: review.sort(newest) };
