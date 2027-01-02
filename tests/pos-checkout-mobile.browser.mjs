@@ -41,18 +41,13 @@ try {
             const pay = $('.walkin-pay-row');
             const methods = [...pay.querySelectorAll('button')].map(e => ({ ...box(e), method: e.dataset.method }));
             const name = $('#walkinCustName');
-            const table = $('#walkinTableNo');
-            const assign = $('#btnAssignNextTable');
-            const badge = $('#tableNoBadge');
-            badge.textContent = 'Table 12 is ready';
-            const badgeBox = box(badge);
-            badge.textContent = '';
-            const noBadge = getComputedStyle(badge).display === 'none';
+            const send = $('#posSendTable');
+            send.hidden=false;
             const submit = $('#walkinSubmitBtn');
             return {
-                name: box(name), table: box(table), assign: box(assign), badge: badgeBox, noBadge,
+                name: box(name), send: box(send),
                 row: box(name.parentElement), pay: box(pay), methods, scrollWidth: document.documentElement.scrollWidth,
-                submitAction: submit.dataset.action, assignId: assign.id,
+                submitAction: submit.dataset.action, sendAction: send.dataset.action,
             };
         });
         const baseline = async () => {
@@ -66,18 +61,16 @@ try {
         const after = await measure();
         assert.deepEqual(after.methods.map(m => m.method), ['Cash', 'UPI']);
         assert.equal(after.submitAction, 'submitWalkinSale');
-        assert.equal(after.assignId, 'btnAssignNextTable');
+        assert.equal(after.sendAction, 'sendToTable');
         if (width <= 480) {
             assert.equal(after.scrollWidth, width);
             assert.ok(after.name.w >= after.row.w - 1 && after.name.w >= 120, 'name must have its full row');
-            assert.ok(after.name.bottom <= after.table.y && Math.abs(after.table.y - after.assign.y) <= 1, 'table and assign share the next row');
-            assert.ok(after.badge.y >= after.assign.bottom && after.noBadge, 'only a filled badge consumes a row');
-            assert.ok(after.table.h >= 44 && after.assign.h >= 44);
+            assert.ok(after.send.h>=44 && after.send.w>=120);
             assert.ok(after.methods.every(m => m.h >= 48 && m.w > before.methods[0].w + 30));
             assert.ok(Math.abs(after.methods[0].w - after.methods[1].w) <= 1);
             assert.ok(Math.abs(after.methods[1].right - after.pay.right) <= 1);
             const hits = await page.evaluate(async () => {
-                const selectors = ['.walkin-pay-btn[data-method="Cash"]', '.walkin-pay-btn[data-method="UPI"]', '#walkinSubmitBtn'];
+                const selectors = ['.walkin-pay-btn[data-method="Cash"]', '.walkin-pay-btn[data-method="UPI"]', '#posSendTable', '#walkinSubmitBtn'];
                 const expected = selectors.map(selector => document.querySelector(selector));
                 const check = async demo => {
                     document.documentElement.classList.toggle('demo-mode', demo);
@@ -92,10 +85,9 @@ try {
                 };
                 return [await check(false), await check(true)];
             });
-            assert.deepEqual(hits, [[true, true, true], [true, true, true]], 'payment and submit hit targets must stay reachable with the cart pill');
+            assert.deepEqual(hits, [[true, true, true, true], [true, true, true, true]], 'payment and submit hit targets must stay reachable with the cart pill');
         } else {
-            assert.ok(after.name.w>=120 && after.table.w>=100, 'Desktop customer fields are readable');
-            assert.ok(after.table.right<=after.assign.x && after.table.bottom<=after.badge.y && after.noBadge);
+            assert.ok(after.name.w>=120 && after.send.w>=100, 'Desktop customer fields are readable');
             assert.ok(after.scrollWidth<=width,'Desktop POS fits viewport');
         }
         assert.equal(network, 0, 'no application or external network requests');

@@ -70,12 +70,14 @@ try {
       const fit=await page.evaluate(()=>{
         const box=id=>document.getElementById(id).getBoundingClientRect();
         const grid=document.getElementById('walkinDishGrid');
-        const name=box('walkinCustName'),phone=box('walkinCustPhone'),table=box('walkinTableNo'),button=box('btnAssignNextTable');
+        const name=box('walkinCustName'),phone=box('walkinCustPhone');
+        document.getElementById('posSendTable').hidden=false;
+        const button=box('posSendTable');
         const bill=document.querySelector('.pos-bill');
         const code=box('walkinCouponCode'),apply=box('walkinCouponApplyBtn'),discount=box('walkinDiscount');
         return {billFits:bill.scrollWidth<=bill.clientWidth+1 && code.width>=80 && code.right<=apply.left+1 &&
           apply.height>=44 && discount.width>=80 && discount.bottom<=box('walkinTotal').top+1,
-          widths:[name.width,phone.width,table.width],separate:table.right<=button.left && table.top>=phone.bottom-1,
+          widths:[name.width,phone.width,button.width],separate:button.height>=44 && !document.getElementById('walkinTableNo'),
           menu:grid.clientHeight,content:grid.scrollHeight};
       });
       assert.ok(fit.billFits,'Bill layout at '+width+JSON.stringify(fit));

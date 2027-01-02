@@ -364,7 +364,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 case 'runImageMigration': logger.warn('CATALOG', 'Run image migration'); (await useMod('catalog')).runImageMigration(); break;
                 case 'clearWalkinCart': logger.info('POS', 'Clear walkin cart'); (await useMod('pos')).clearWalkinCart(); break;
                 case 'endShift': logger.info('POS', 'End shift'); (await useMod('pos')).endShift(); break;
-                case 'submitWalkinSale': logger.info('POS', 'Submit walkin sale'); (await useMod('pos')).submitWalkinSale(); break;
+                case 'sendToTable': (await useMod('pos')).sendToTable(); break;
+            case 'submitWalkinSale': logger.info('POS', 'Submit walkin sale'); (await useMod('pos')).submitWalkinSale(); break;
                 case 'addCategory': logger.info('CATALOG', 'Add category'); (await useMod('catalog')).addCategory(); break;
 
                 case 'openPromotionsGuide': {

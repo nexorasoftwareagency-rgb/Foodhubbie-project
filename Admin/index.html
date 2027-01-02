@@ -4844,12 +4844,6 @@
                                         <input type="tel" inputmode="tel" id="walkinCustPhone" placeholder="Mobile number" class="form-input" autocomplete="off">
                                     </label>
                                 </div>
-                                <div class="pos-table-entry">
-                                    <label for="walkinTableNo">Table number</label>
-                                    <input type="text" id="walkinTableNo" class="form-input" placeholder="Table no." inputmode="numeric" maxlength="3" aria-describedby="tableNoBadge">
-                                    <button type="button" id="btnAssignNextTable" title="Assign next free table">Assign next free</button>
-                                    <span id="tableNoBadge" class="table-no-badge" role="status"></span>
-                                </div>
                                 <details>
                                     <summary>Use a loyalty reward</summary>
                                     <label for="counterCode">Reward code</label>
@@ -4884,6 +4878,10 @@
 
                             <!-- Submit -->
 
+                            <button id="posSendTable" type="button" hidden disabled data-action="sendToTable"
+                                style="width:100%;min-height:48px;border-radius:12px;background:#eef6ff;border:1px solid #97bce6;color:#174980;font-weight:700;margin:6px 0">
+                                Send to Table · Pay later
+                            </button>
                             <button id="walkinSubmitBtn" disabled data-action="submitWalkinSale"
 
                                 class="btn-primary w-full btn-checkout">
