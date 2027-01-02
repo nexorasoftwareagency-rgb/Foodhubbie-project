@@ -1,6 +1,7 @@
 import { syncMobileActions } from './mobile-dashboard.js';
 import { syncAttention } from './features/dashboard-attention.js';
 import { planState, planAlerts } from '../../shared/plan-access.js';
+import { gateFeature, planGateTabs, settingsPlanGateTabs, renderPlanGate } from './plan-experience.js';
 import { MIN_TOPUP } from '../../shared/cost-math.js';
 import { haptic } from './utils.js';
 import { showToast, showConfirm } from './ui-utils.js';
@@ -347,56 +348,48 @@ export async function loadTabData(tabId) {
     }
 }
 
+function currentPlanGate(tabId) {
+    return gateFeature(tabId, state.planAccess, planState(state.planAccess));
+}
 export function planNotice(tabId) {
-    const a = state.planAccess;
-    if (a?.version !== 2) return '';
-    const p = planState(a);
-    if (tabId === 'chat' && !p.whatsapp) return 'WhatsApp ordering requires its own paid add-on.';
-    if ((['riders','riderAnalytics','liveTracker'].includes(tabId) && !p.riders) || (['loyalty','feedback','website'].includes(tabId) && !p.growth))
-        return 'Upgrade to Growth to use this feature.';
-    if (!p.pos && ['walkin'].includes(tabId)) return 'FoodHubbie has suspended this channel. Contact support.';
+    const gate = currentPlanGate(tabId);
+    if (gate) return gate.suspended ? 'FoodHubbie has suspended this channel. Contact support.' : gate.whatsapp ? 'WhatsApp ordering requires its own paid add-on.' : 'Activate Growth to use this feature.';
+    if (state.planAccess?.version === 2 && !planState(state.planAccess).pos && tabId === 'walkin') return 'FoodHubbie has suspended this channel. Contact support.';
     return '';
 }
-// Channel-specific guidance stays on the relevant tab so a restaurant can
-// manage existing tables, view its setup/history and understand how to resume.
+function managePlan(product) {
+    return switchTab('costs').then(() => {
+        // Costs subscribes to RTDB; wait briefly for the real plan card.
+        let attempts=0;
+        const reveal=()=>{
+            if(state.currentActiveTab!=='costs') return;
+            const card=document.querySelector('[data-plan-buy="'+product+'"]');
+            if(card) card.scrollIntoView({block:'center',behavior:'auto'});
+            else if(++attempts<20) setTimeout(reveal,100);
+        };
+        reveal();
+    });
+}
+function drawGate(host, tabId) {
+    return renderPlanGate(host,currentPlanGate(tabId),{
+        canManage:canAccessTab('costs'), onActivate:managePlan,
+        activeStarter:state.planAccess?.plan==='starter' && planState(state.planAccess).status==='active'
+    });
+}
 export function renderOrderingPlanNotice(tabId) {
-    const channel = tabId === 'customer-app' ? 'app' : ['tables','qr-menu-offer'].includes(tabId) ? 'qr' : null;
-    if (!channel) return;
-    const host = tabId === 'qr-menu-offer' ? document.querySelector('[data-settings-section="qr-menu-offer"]') : document.getElementById('tab-' + tabId);
-    if (!host) return;
-    host.querySelector('[data-ordering-plan-notice]')?.remove();
-    const a = state.planAccess;
-    if (a?.version !== 2) return;
-    const p = planState(a), name = channel === 'qr' ? 'QR ordering' : 'Customer App ordering';
-    const paused = !p[channel], suspended = a.stoppedChannels?.[channel] === true;
-    const notice = document.createElement('section');
-    notice.dataset.orderingPlanNotice = channel;
-    notice.setAttribute('role', paused ? 'alert' : 'status');
-    notice.style.cssText = 'margin:0 0 16px;padding:16px 18px;border:1px solid '+(paused?'#e9b567':'#a7d8be')+';border-radius:12px;background:'+(paused?'#fff4df':'#eaf8f0')+';color:'+(paused?'#854d0e':'#164d34')+';display:grid;gap:8px;text-align:left';
-    const title = document.createElement('strong');
-    title.textContent = paused ? name + ' paused' : name + (p.status === 'trial' ? ' · free setup trial' : ' · Growth');
-    const detail = document.createElement('p'); detail.style.margin = '0';
-    detail.textContent = suspended ? 'FoodHubbie has manually suspended this channel. Contact support to restore ordering.' : paused ? (a.plan === 'trial' ? 'Your five-day free trial has ended. ' : 'Starter does not include this ordering channel. ') + 'New customer orders are paused. POS, existing orders and your saved data remain available.' : p.status === 'trial' ? 'Explore without usage charges during your five-day setup trial. Activate Growth before the trial ends to keep new orders flowing.' : 'QR and Customer App orders use your prepaid Growth credit at 1% of the eligible item subtotal.';
-    notice.append(title, detail);
-    if (!suspended && (paused || p.status === 'trial')) {
-        const cost = document.createElement('p'); cost.style.margin = '0';
-        cost.textContent = 'Choose Growth in Costs: ₹300/month + 1% per eligible QR/App order, with ₹1,000 initial usage credit. Ordering resumes after verified activation.' + (a.ledgerEnabled === true ? '' : ' Online payments are not available yet; contact FoodHubbie for assistance.');
-        notice.append(cost);
-        if (canAccessTab('costs')) {
-            const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn-primary btn-sm';
-            btn.style.justifySelf = 'start'; btn.textContent = 'Activate Growth';
-            btn.onclick = async () => { await switchTab('costs'); document.querySelector('[data-plan-buy="growth"]')?.scrollIntoView({block:'center'}); };
-            notice.append(btn);
-        } else {
-            const hint = document.createElement('p'); hint.textContent = 'Ask your restaurant owner to activate Growth.'; notice.append(hint);
-        }
-    }
-    host.prepend(notice);
+    return drawGate(document.getElementById('tab-'+tabId),tabId);
+}
+export function renderSettingsPlanGate(tabId) {
+    return drawGate(document.querySelector('[data-settings-section="'+tabId+'"]'),tabId);
 }
 let planDeadlineTimer;
 export function renderPlanBanner() {
     clearTimeout(planDeadlineTimer);
-    for (const tab of ['tables','customer-app','qr-menu-offer']) renderOrderingPlanNotice(tab);
+    const active=state.currentActiveTab;
+    const wasLocked=!!document.getElementById('tab-'+active)?.classList.contains('fh-plan-locked');
+    for (const tab of planGateTabs) renderOrderingPlanNotice(tab);
+    for (const tab of settingsPlanGateTabs) renderSettingsPlanGate(tab);
+    if (wasLocked && active && !currentPlanGate(active) && canAccessTab(active)) loadTabData(active).catch(e=>console.warn('[Plan] feature reload failed',e));
     let banner = document.getElementById('plan-trial-banner');
     if (state.planAccess?.version !== 2) { banner?.remove(); return; }
     const p = planState(state.planAccess);
@@ -431,13 +424,13 @@ export const switchTab = async (tabId, skipHistory = false) => {
         return;
     }
     const planMessage = planNotice(tabId);
-    if (planMessage) {
+    if (planMessage && !currentPlanGate(tabId)) {
         showToast(planMessage, 'warning');
         if (!state.currentActiveTab) return switchTab('dashboard', true);
         if (canAccessTab('costs')) return switchTab('costs');
         return;
     }
-    if (state.locked && !SETUP_TABS.includes(tabId)) {
+    if (state.locked && !SETUP_TABS.includes(tabId) && !currentPlanGate(tabId)) {
         if (!state.currentActiveTab) return switchTab('dashboard', true);
         showLockedScreen();
         return;
@@ -611,8 +604,7 @@ export const switchTab = async (tabId, skipHistory = false) => {
 // --- PHASE 3.25: DATA REFRESH ---
     window.__adminLogger?.data('TAB', `Loading data for: ${tabId}`);
     try {
-        await loadTabData(tabId);
-        renderOrderingPlanNotice(tabId);
+        if (!renderOrderingPlanNotice(tabId)) await loadTabData(tabId);
     } catch (loadErr) {
         window.__adminLogger?.error('TAB', `Load error for ${tabId}: ${loadErr.message}`, loadErr);
     }
