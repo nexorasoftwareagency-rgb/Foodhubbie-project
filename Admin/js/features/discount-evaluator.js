@@ -10,7 +10,7 @@
  * Firebase: caches, the feature flag, and usage recording.
  */
 
-import { Outlet, ref, get, runTransaction, push } from '../firebase.js';
+import { Outlet, ref, get, set, runTransaction, push } from '../firebase.js';
 import {
     discountAmount, evaluateDiscounts, isDiscountActiveNow, discountAllowsChannel,
     cartHasCategory, needsPinApproval,
@@ -196,10 +196,10 @@ export async function recordDiscountUsage({ discountId, orderId, customerPhone, 
                     lastUsedAt: Date.now()
                 };
             });
-            if (!reserved || !txResult.committed) { console.warn(`[Discounts] Redemption cap reached or tx failed for ${discountId}`); return; }
+            if (!reserved || !txResult.committed) { throw Error("Discount limit reached or counter not saved"); }
         }
         const usageId = push(Outlet.ref('discountsUsage')).key;
-        await Outlet.ref(`discountsUsage/${usageId}`).set({
+        await set(Outlet.ref(`discountsUsage/${usageId}`), {
             discountId, discountLabel: discountLabel || '',
             orderId: orderId || '', customerPhone: customerPhone || '',
             amountGiven: Math.round(Number(amountGiven) || 0),
@@ -212,5 +212,6 @@ export async function recordDiscountUsage({ discountId, orderId, customerPhone, 
         });
     } catch (e) {
         console.warn('[Discounts] Failed to record usage:', e?.message || e);
+        if (channel === 'pos') throw e;
     }
 }

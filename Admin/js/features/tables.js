@@ -191,61 +191,8 @@ function renderKitchenReview(review) {
     });
 }
 
-const _customerSyncedOrderIds = new Set();
-
-function _syncCustomersFromOrders(orders) {
-    Object.entries(orders).forEach(([id, o]) => {
-        if (_customerSyncedOrderIds.has(id)) return;
-        if (o.type !== 'Dine-in' || o.source !== 'QR') return;
-        const phone = String(o.customerPhone || '').replace(/[^\d]/g, '');
-        if (phone.length < 10) {
-            // Phone no longer stored on order (moved to tableSessionsContact for PII safety)
-            // Try async lookup from the restricted path — fire-and-forget to avoid blocking.
-            if (o.sessionId) {
-                get(Outlet.ref(`tableSessionsContact/${o.sessionId}`)).then(snap => {
-                    const contact = snap.val();
-                    if (!contact) return;
-                    const cp = String(contact.customerPhone || contact.guestPhone || '').replace(/[^\d]/g, '');
-                    if (cp.length < 10) return;
-                    _customerSyncedOrderIds.add(id);
-                    _syncCustomerFromOrder({ ...o, customerPhone: cp, id });
-                }).catch(() => {});
-            }
-            return;
-        }
-        _customerSyncedOrderIds.add(id);
-        _syncCustomerFromOrder({ ...o, customerPhone: phone, id });
-    });
-}
-
-async function _syncCustomerFromOrder(o) {
-    const phone = o.customerPhone;
-    const name = (o.customerName || '').trim();
-    const total = Number(o.total || 0);
-    const tableLabel = `QR Dine-In — Table ${o.table || ''}`.trim();
-    const custRef = Outlet.ref(`customers/${phone}`);
-    try {
-        await runTransaction(custRef, (c) => {
-            if (!c) {
-                return { name, phone, registeredAt: Date.now(), orderCount: 1, totalSpent: total, lastSeen: Date.now(), lastAddress: tableLabel };
-            }
-            return {
-                ...c,
-                name: name || c.name,
-                address: c.address || 'Walk-in',
-                mapsLink: c.mapsLink || '',
-                promotionalConsent: c.promotionalConsent !== undefined ? c.promotionalConsent : true,
-                orderCount: (c.orderCount || 0) + 1,
-                totalSpent: (c.totalSpent || 0) + total,
-                lastSeen: Date.now(),
-                lastAddress: tableLabel
-            };
-        });
-    } catch (e) {
-        console.warn('[Tables] Customer sync failed for order', o.id, e?.message || e);
-    }
-}
-
+// Opening a floor or kitchen view must never replay historical customer
+// spend or change consent. Customers reads its own order snapshot.
 function _sessionElapsedMinutes(sess) {
     if (!sess?.openedAt) return 0;
     return Math.floor((Date.now() - sess.openedAt) / 60000);
@@ -739,7 +686,7 @@ async function _renderTableDrawer() {
     const statusBadge = document.getElementById('tableDrawerStatusBadge');
     statusBadge.textContent = meta.label;
     statusBadge.className = `table-drawer-status-badge ${meta.cls}`;
-    document.getElementById('tableDrawerSessionState').textContent = sess ? (sess.status === 'billing' ? 'Billing requested' : sess.status === 'expired' ? 'Session expired' : 'Session active') : 'No active session';
+    document.getElementById('tableDrawerSessionState').textContent = sess ? (sess.posSettled ? 'Paid at POS' : sess.status === 'billing' ? 'Billing requested' : sess.status === 'expired' ? 'Session expired' : 'Session active') : 'No active session';
 
     document.getElementById('tableDrawerCapacity').textContent = t.capacity || '—';
     document.getElementById('tableDrawerSessionStarted').textContent = sess?.openedAt
@@ -804,7 +751,7 @@ async function _renderTableDrawer() {
     const runningTotal = _effectiveTotal(sess);
     totalWrap.innerHTML = `
         <div class="table-drawer-total-card">
-            <div><span class="table-drawer-total-label">Current Total</span><div class="text-muted-small">${ordersAll.length} Order${ordersAll.length !== 1 ? 's' : ''} · Pending Payment</div></div>
+            <div><span class="table-drawer-total-label">Current Total</span><div class="text-muted-small">${ordersAll.length} Order${ordersAll.length !== 1 ? 's' : ''} · ${sess.posSettled ? 'Paid at POS' : 'Pending Payment'}</div></div>
             <span class="table-drawer-total-amount">₹${Number(runningTotal).toLocaleString('en-IN')}</span>
         </div>`;
 
@@ -813,6 +760,13 @@ async function _renderTableDrawer() {
     const allServed = activeOrders.length > 0 && activeOrders.every(o => o.status === 'Served' || o.status === 'Delivered');
     const allGroupsPaid = groups.length > 0 && groups.every(g => g.status === 'paid');
 
+    if (sess.posSettled) {
+        actionsWrap.innerHTML = '<button class="btn-action-green btn-small" data-action="closeSessionForTable" data-id="' +
+            escapeHtml(t.id) + '">Free table · paid at POS</button>';
+        await loadLucide();
+        window.lucide?.createIcons({ root: drawer });
+        return;
+    }
     if (sess.status === 'expired') {
         btns.push(`<button class="btn-action-green btn-small" data-action="closeExpiredSession" data-id="${escapeHtml(t.id)}"><i data-lucide="check-check" class="icon-14"></i> Close & Free Table</button>`);
     } else if (groups.length > 1) {
@@ -1007,6 +961,30 @@ async function _closeSessionForTable(tableId) {
     const t = _tables[tableId];
     const sess = _sessionForTable(tableId);
     if (!t || !sess) return;
+    if (sess.posSettled) {
+        const sid = t.currentSession;
+        if (!sid || sid !== sess.sessionId || !Array.isArray(sess.orders) || sess.orders.length !== 1 ||
+            sess.orderGroups || sess.source !== 'POS' || !/^[\w-]+$/.test(sess.orders[0])) {
+            showToast('Check the POS receipt before releasing this table.', 'warning');
+            return;
+        }
+        const sessionRef = _sessRef(sid);
+        const tableRef = _tblRef(tableId);
+        try {
+            const paid = (await get(_ordersRef(sess.orders[0]))).val();
+            if (paid?.sessionId !== sid || paid.tableId !== tableId || paid.source !== 'POS' ||
+                paid.paymentStatus !== 'Paid' || !paid.receiptId) throw Error('Check the linked POS payment.');
+            const result = await runTransaction(tableRef, current => {
+                if (!current || current.currentSession !== sess.sessionId) return;
+                return { ...current, status: 'free', currentSession: null, updatedAt: Date.now() };
+            });
+            if (!result.committed) throw Error('Table assignment changed. Refresh the floor.');
+            await update(sessionRef, { status: 'closed', closedAt: Date.now() });
+            if (_drawerTableId === tableId) _closeTableDrawer();
+            showToast('Table freed. Payment already recorded.', 'success');
+        } catch (e) { showToast(e.message, 'warning'); }
+        return;
+    }
     const groups = _orderGroupsForSession(sess.sessionId || t.currentSession);
     const nonEmptyGroups = groups.filter(g => (sess.orderGroups?.[g.id]?.orders || []).length > 0);
     // If all non-empty groups paid, close without payment picker
@@ -2910,7 +2888,6 @@ function _attachListeners() {
     // (advanceTableOrder) immediately trigger a re-render.
     if (state.ordersMap && state.ordersMap.size > 0) {
         _orders = Object.fromEntries(state.ordersMap);
-        _syncCustomersFromOrders(_orders);
     }
     if (!_ordersListenerAttached) {
         _ordersListenerAttached = true;
@@ -2920,7 +2897,6 @@ function _attachListeners() {
         // session can outlive the window.
         _ordersListener = onValue(query(_ordersRef(), orderByChild('createdAt'), limitToLast(500)), (snap) => {
             _orders = snap.val() || {};
-            _syncCustomersFromOrders(_orders);
             _renderAll();
         }, (err) => {
             console.error('[Tables] Orders read error:', err);

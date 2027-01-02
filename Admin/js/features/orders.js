@@ -1409,9 +1409,26 @@ function renderDrawerContext(order, orderType) {
     </div>`;
 }
 
+let drawerRequest = 0;
 export async function openOrderDrawer(id) {
+    if (!id || /[.#$\[\]\/]/.test(id)) return;
+    const request = ++drawerRequest;
+    const scope = Outlet.ref('orders').toString();
+    const tab = state.currentActiveTab;
     logger.info('ORDERS', `Opening order drawer: ${id}`);
-    const order = state.ordersMap.get(id);
+    // KDS includes earlier tickets outside the date-filtered Orders snapshot.
+    let order = state.ordersMap.get(id);
+    if (!order) {
+        try {
+            const snapshot = await get(Outlet.ref('orders/' + id));
+            if (request !== drawerRequest || tab !== state.currentActiveTab || scope !== Outlet.ref('orders').toString()) return;
+            order = snapshot.val();
+        } catch (error) {
+            if (request === drawerRequest && tab === state.currentActiveTab && scope === Outlet.ref('orders').toString())
+                showToast('Could not load this ticket. Check your connection and order access.', 'error');
+            return;
+        }
+    }
     if (!order) {
         logger.warn('ORDERS', `Order not found: ${id}`);
         showToast("Order not found. It may have been removed.", "error");
@@ -1427,8 +1444,8 @@ export async function openOrderDrawer(id) {
     let items = [];
     if (Array.isArray(order.cart)) {
         items = order.cart;
-    } else if (order.items) {
-        items = Array.isArray(order.items) ? order.items : Object.values(order.items);
+    } else if (order.items || order.cart) {
+        items = Object.values(order.items || order.cart).filter(Boolean);
     } else if (order.item) {
         items = [{
             name: order.item,

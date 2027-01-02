@@ -46,32 +46,34 @@ async function assertWalletGate() {
 
 /**
  * Loads the tables node and builds a number->table map for assign-table validation.
- * Also sets up a live listener so status changes (occupied/billing) are reflected instantly.
+ * Rechecked on checkout before collecting payment.
  */
 async function _loadTablesForWalkin() {
-    const { Outlet, get, onValue } = await import('../firebase.js');
+    const scope = Outlet.ref('tables');
+    _tablesByNumber = {};
     try {
-        const snap = await get(Outlet.ref("tables"));
-        const tables = snap.val() || {};
-        _tablesByNumber = {};
-        Object.values(tables).forEach(t => {
-            if (t && t.number) _tablesByNumber[String(t.number)] = t;
-        });
-        logger.info('POS', `Loaded ${Object.keys(_tablesByNumber).length} tables for assign-table validation`);
+        const snap = await get(scope);
+        if (scope.toString() !== Outlet.ref('tables').toString()) return;
+        for (const [id, t] of Object.entries(snap.val() || {})) {
+            if (t?.number) _tablesByNumber[String(t.number)] = { ...t, id };
+        }
+        _updateTableNoBadge();
     } catch (e) {
         logger.warn('POS', 'Failed to load tables for validation', e);
     }
+}
 
-    // Live listener: refresh status badges if table status changes while POS is open
-    try {
-        const tSnap = await get(Outlet.ref("tables"));
-        const tables = tSnap.val() || {};
-        _tablesByNumber = {};
-        Object.values(tables).forEach(t => {
-            if (t && t.number) _tablesByNumber[String(t.number)] = t;
-        });
-        _updateTableNoBadge();
-    } catch (e) { /* best-effort */ }
+// RTDB can first call the transaction with null, even for an existing row.
+// Seed that first attempt only. A retry must respect deletion or reassignment.
+function claimPaidTable(seed, sessionId) {
+    let first = true;
+    return current => {
+        const row = first && current == null ? seed : current;
+        first = false;
+        if (!row || row.status !== 'free' || row.currentSession || row.active === false ||
+            row.number !== seed.number || row.token !== seed.token) return;
+        return { ...row, status: 'occupied', currentSession: sessionId, updatedAt: Date.now() };
+    };
 }
 
 /**
@@ -956,6 +958,7 @@ export async function renderWalkinCart() {
                 // another terminal, window closed) — drop it rather than show a
                 // discount submit will refuse.
                 state.walkinPinnedDiscountId = null;
+                ui.showToast('Offer unavailable for this cart. Review the total.', 'warning');
                 console.warn('[POS] Pinned offer no longer applies:', pinnedId);
             }
         } catch (e) { console.warn('[POS] auto-discount eval failed:', e?.message || e); }
@@ -1123,8 +1126,13 @@ export function setDiscountPct(pct) {
  * offer through evaluateDiscount, so maxCap / category scope / limits / windows
  * are enforced. Tapping the active chip removes it.
  */
+let lastPreset;
 export function setPinnedDiscount(id) {
-    if (!id) return;
+    if (!id || collectingSale) return;
+    const now = Date.now();
+    const repeated = lastPreset?.id === id && now - lastPreset.time < 500;
+    lastPreset = { id, time: now };
+    if (repeated) return;
     state.walkinPinnedDiscountId = state.walkinPinnedDiscountId === id ? null : id;
     state.walkinDiscount = 0;
     state.walkinDiscountPct = 0;
@@ -1136,7 +1144,18 @@ export function setPinnedDiscount(id) {
     if (hint) hint.classList.add('hidden');
     const clear = document.getElementById('walkinCouponClearBtn');
     if (clear) clear.classList.add('hidden');
-    renderWalkinCart();
+    const selected = state.walkinPinnedDiscountId;
+    renderWalkinCart().then(() => {
+        if (selected !== state.walkinPinnedDiscountId) return;
+        const offer = state.walkinAutoDiscount;
+        ui.showToast(selected && offer ? 'Offer selected · ₹' + offer.amount + ' off' :
+            'Automatic pricing restored', 'info');
+    }).catch(e => logger.warn('POS', e.message));
+}
+
+function matchesCoupon(result, code) {
+    return (result?.allApplied || [result?.discount]).some(d =>
+        d?.type === 'coupon' && String(d.couponCode || '').toUpperCase() === code.toUpperCase());
 }
 
 export async function applyWalkinCoupon() {
@@ -1145,6 +1164,8 @@ export async function applyWalkinCoupon() {
     const clear = document.getElementById('walkinCouponClearBtn');
     if (!input) return;
     const code = (input.value || '').trim();
+    const startRevision = cartRevision;
+    const scope = Outlet.ref('discounts').toString();
     if (!code) {
         if (hint) { hint.classList.remove('hidden'); hint.innerText = 'Enter a code first.'; }
         return;
@@ -1177,7 +1198,10 @@ export async function applyWalkinCoupon() {
             cart: nonCombo.map(i => ({ category: i.category, categories: i.categories, name: i.name, id: i.id })),
             channel: 'pos'
         });
-        if (!evalResult) {
+        if (startRevision !== cartRevision || collectingSale || input.value.trim() !== code ||
+            scope !== Outlet.ref('discounts').toString()) return;
+        if (!matchesCoupon(evalResult, code)) {
+            ui.showToast('Coupon did not apply. Check the offer terms.', 'warning');
             state.walkinAutoDiscount = null;
             state.walkinCouponCode = null;
             if (hint) { hint.classList.remove('hidden'); hint.innerText = `❌ Code "${code}" is not valid or doesn't apply to this cart.`; }
@@ -1187,6 +1211,7 @@ export async function applyWalkinCoupon() {
         }
         state.walkinAutoDiscount = { ...evalResult, subtotal };
         state.walkinCouponCode = code;
+        ui.showToast('Coupon applied · ₹' + evalResult.amount + ' total discount', 'success');
         state.walkinPinnedDiscountId = null; // coupon takes over from any pinned offer
         if (hint) {
             hint.classList.remove('hidden');
@@ -1287,7 +1312,7 @@ export async function _renderDiscountPresets() {
                     aria-pressed="${active ? 'true' : 'false'}"
                     title="${escapeHtml(d.name || '')}${cap}${min}${disabled ? ' — add more to cart to qualify' : active ? ' — applied (tap to remove)' : ' — tap to apply'}"
                     ${disabled ? 'disabled' : ''}>
-                    ${label}${cap}
+                    ${active ? '✓ ' : ''}${label}${cap}
                 </button>`;
         })
         .join('');
@@ -1398,6 +1423,7 @@ export async function submitWalkinSale() {
 }
 
 async function collectWalkinSale() {
+    const initialOutlet = Outlet.ref('orders').toString();
     // Wallet gate validation (D4): prevent orders when wallet is closed
     try {
         await assertWalletGate();
@@ -1423,15 +1449,18 @@ async function collectWalkinSale() {
     const note = document.getElementById("walkinCustNote").value.trim() || "";
     const combinedNote = tableNo ? `[Table: ${tableNo}] ${note}` : note;
     
-    // Validate table assignment if a table number is provided
+    // Check fresh availability before collecting payment.
     if (tableNo) {
+        const tableScope = Outlet.ref('tables').toString();
+        await _loadTablesForWalkin();
+        if (tableScope !== Outlet.ref('tables').toString()) return;
         const t = _getTableByNumber(tableNo);
         if (!t) {
             ui.showToast("Table " + tableNo + " not found", "error");
             return;
         }
-        if (t.status !== 'free') {
-            const meta = { occupied: 'Occupied', billing: 'Billing', disabled: 'Disabled' }[t.status] || t.status;
+        if (t.status !== 'free' || t.currentSession || t.active === false) {
+            const meta = { occupied: 'Occupied', billing: 'Billing', disabled: 'Disabled' }[t.status] || 'unavailable';
             ui.showToast("Table " + tableNo + " is " + meta.toLowerCase(), "error");
             return;
         }
@@ -1535,6 +1564,7 @@ async function collectWalkinSale() {
         let discountLabel = null;
         let discountSource = 'none';
         let discountGlobalLimit = null;
+        let couponConfirmed = false;
         if (state.walkinDiscount > 0) {
             discountValue = state.walkinDiscount;
             discountSource = 'manual:flat';
@@ -1563,6 +1593,7 @@ async function collectWalkinSale() {
                     cart: nonCombo.map(i => ({ category: i.category, categories: i.categories, name: i.name, id: i.id })),
                     channel: 'pos'
                 });
+                couponConfirmed = !!state.walkinCouponCode && matchesCoupon(evalResult, state.walkinCouponCode);
                 if (evalResult && evalResult.amount > 0) {
                     discountValue = evalResult.amount;
                     discountId = evalResult.discount.id;
@@ -1574,6 +1605,11 @@ async function collectWalkinSale() {
                 }
             } catch (e) {
                 console.warn('[POS] auto-discount evaluation failed:', e?.message || e);
+            }
+            if (state.walkinCouponCode && !couponConfirmed) {
+                clearWalkinCoupon();
+                ui.showToast('Coupon no longer applies. Review the total before recording the sale.', 'warning');
+                return;
             }
             // A pinned offer that no longer qualifies must stop the sale, not
             // silently re-price it to a different (or no) discount.
@@ -1603,6 +1639,7 @@ async function collectWalkinSale() {
 
         const total = totals.total;
         const code = document.getElementById('counterCode')?.value.trim().toUpperCase();
+        if (initialOutlet !== Outlet.ref('orders').toString()) throw Error('Outlet changed. Review the sale.');
         const saleOutlet = Outlet.current;
         const method = state.walkinPayMethod || 'Cash';
         const counter = async (action, extra = {}) => {
@@ -1717,39 +1754,42 @@ async function collectWalkinSale() {
         if (Outlet.current===saleOutlet) cashier.receiptActions(receipt,null,ui.showToast);
         logger.firebase('POS', `Order saved: ${orderId}`);
 
-        // 1b. Table assignment: mark table occupied + create tableSessions entry
+        // Payment is final. Link the paid visit without replacing table metadata.
+        if (Outlet.current !== saleOutlet) throw Error('Outlet changed. Check the saved receipt.');
         if (tableNo) {
+            const t = _getTableByNumber(tableNo);
+            const sid = push(Outlet.ref('tableSessions')).key;
+            const tableRef = t && Outlet.ref('tables/' + t.id);
+            const root = tenantRef(saleOutlet);
+            let claimed = false;
             try {
-                const t = _getTableByNumber(tableNo);
-                if (!t || t.status !== 'free') throw Error('Table unavailable');
-
-                // ATOMIC claim: only claim if still free (RTDB transaction prevents double-booking)
-                const txResult = await runTransaction(Outlet.ref(`tables/${t.id}`), (current) => {
-                    if (!current || current.status !== 'free') return; // Abort - table taken by another cashier
-                    return { status: 'occupied', updatedAt: Date.now() };
+                if (!t) throw Error('Table unavailable');
+                const seed = (await get(tableRef)).val();
+                if (!seed || String(seed.number) !== tableNo || seed.token !== t.token) throw Error('Table changed');
+                const tx = await runTransaction(tableRef, claimPaidTable(seed, sid), { applyLocally: false });
+                if (!tx.committed) throw Error('Table no longer free');
+                claimed = true;
+                await update(root, {
+                    ['tableSessions/' + sid]: {
+                        sessionId: sid, tableId: t.id, tableNumber: tableNo, orders: [orderId],
+                        source: 'POS', status: 'billing', posSettled: true, paidAmount: total,
+                        grandTotal: total, openedAt: serverTimestamp(), paidAt: serverTimestamp()
+                    },
+                    ['orders/' + orderId + '/tableId']: t.id,
+                    ['orders/' + orderId + '/sessionId']: sid
                 });
-
-                if (!txResult.committed) throw Error('Table already taken');
-
-                // Create table session linked to this order
-                const sessRef = push(Outlet.ref('tableSessions'));
-                await set(sessRef, {
-                    id: sessRef.key,
-                    tableId: t.id,
-                    tableNumber: tableNo,
-                    orders: { [orderId]: true },
-                    status: 'active',
-                    openedAt: serverTimestamp(),
-                    source: 'POS'
-                });
-                // Link session back to the order
-                await update(Outlet.ref(`orders/${orderId}`), { tableId: t.id, sessionId: sessRef.key });
-                logger.firebase('POS', 'Table ' + tableNo + ' marked occupied, session ' + sessRef.key + ' created');
+                t.status = 'occupied';
+                t.currentSession = sid;
             } catch (e) {
+                if (claimed) await runTransaction(tableRef, row => {
+                    if (row?.currentSession !== sid) return;
+                    return { ...row, status: 'free', currentSession: null, updatedAt: Date.now() };
+                }).catch(err => logger.warn('POS', 'Check table release: ' + err.message));
                 logger.warn('POS', 'Table session creation failed: ' + e.message);
-                ui.showToast('Sale saved. Table assignment needs review. Do not charge again.', 'warning');
+                ui.showToast('Sale saved. Check table ' + tableNo + '. Do not charge again.', 'warning');
             }
         }
+        if (Outlet.current !== saleOutlet) throw Error('Outlet changed. Check the saved receipt.');
 
         // 2. Auto-deduct inventory
         logger.info('POS', 'Auto-deducting stock...');
