@@ -57,6 +57,7 @@
     transform:none !important;
     opacity:1 !important;
     cursor:not-allowed;
+    transition:none !important;
 }
 #walkinBackToMenu { display:none; }
 #tab-walkin .walkin-pay-btn[aria-pressed="true"]::before { content:"✓ "; }
