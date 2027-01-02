@@ -707,6 +707,7 @@ assert.throws(()=>template.tableOrder([null],{},{}));
   p.on('pageerror',e=>errors.push(e.message));
   await p.addScriptTag({content:`{
     const planState=()=>({status:'active'}), purchaseQuote=()=>({amountPaise:30000});
+    const ensurePlanExperienceStyles=()=>{};
     const auth={currentUser:{getIdToken:async()=>'synthetic-token'}};
     window.billingCalls=[];
     const fetch=async (url,options)=>{

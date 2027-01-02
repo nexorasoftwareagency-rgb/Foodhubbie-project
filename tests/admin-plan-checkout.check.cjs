@@ -9,7 +9,7 @@ async function setup({project='foodhubbie-10',billing=trial,checkout=true,search
  const calls=[], sdkCalls=[], status=el(), notice=el(), buttons=['starter','growth','growth-credit','whatsapp'].map(x=>({...el(),dataset:{planBuy:x}}));
  let replaced=null;
  const endpoint='https://us-central1-'+project+'.cloudfunctions.net/tenantPlanBilling';
- const context={console,URLSearchParams,Date,Map,Number,Error,auth:{currentUser:{getIdToken:async()=> 'mock-token'}},
+ const context={console,URLSearchParams,Date,Map,Number,Error,ensurePlanExperienceStyles:()=>{},auth:{currentUser:{getIdToken:async()=> 'mock-token'}},
   window:{firebaseConfig:{projectId:project},FOODHUBBIE_PLAN_BILLING_ENDPOINT:override||endpoint,location:{search,pathname:'/index.html',hash:'#costs'},Cashfree:(o)=>({checkout:async(b)=>sdkCalls.push({o,b})})},
   document:{createElement:()=>el()},history:{replaceState:(_,__,u)=>replaced=u},
   fetch:async(url,opts)=>{let route=url.split('/tenantPlanBilling')[1];calls.push({url,route,body:JSON.parse(opts.body)});

@@ -34,6 +34,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Check dashboard order cards on desktop and mobile
         run: node tests/order-card.browser.mjs
+      - name: Verify Growth feature gates and responsive plan billing
+        run: node tests/plan-ordering-notice.browser.mjs
       - name: Test guided setup and Settings navigation
         run: node tests/guided-setup.browser.mjs
       - name: Check kitchen queue and Staff Management in Chromium
