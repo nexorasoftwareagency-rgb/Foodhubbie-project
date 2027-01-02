@@ -1,3 +1,4 @@
+import { syncMobileActions } from './mobile-dashboard.js';
 import { syncAttention } from './features/dashboard-attention.js';
 import { planState, planAlerts } from '../../shared/plan-access.js';
 import { MIN_TOPUP } from '../../shared/cost-math.js';
@@ -545,12 +546,13 @@ export const switchTab = async (tabId, skipHistory = false) => {
         item.classList.remove('active');
         if (item.getAttribute('data-tab') === tabId) {
             item.classList.add('active');
-            const label = item.querySelector('span');
+            const label = item.querySelector('span:not(.nav-icon)');
             if (label) mobileLabel = label.textContent;
         }
     });
     // Most tabs are not in the bottom bar at all, so without this fallback the
     // header kept the previous tab's name (e.g. "Orders" while on Promotions).
+    document.getElementById('mobileMoreBtn')?.classList.toggle('active', !mobileLabel || (tabId === 'live' && canAccessTab('dashboard')));
     if (!mobileLabel) mobileLabel = mainItem?.querySelector('span')?.textContent?.trim() || null;
     if (mobileTitle && mobileLabel) mobileTitle.textContent = mobileLabel;
 
@@ -776,6 +778,7 @@ async function refreshNavVisibility() {
         document.querySelectorAll(`.nav-item[data-tab="${tab}"]`).forEach(b => b.style.display = show ? '' : 'none');
     });
     refreshMenuGroupNav();
+    syncMobileActions(canAccessTab);
 }
 
 // Menu / Categories / Combos: one sidebar entry, shown if the role can reach any of the three,

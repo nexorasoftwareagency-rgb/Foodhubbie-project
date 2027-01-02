@@ -59,7 +59,7 @@ firebase.messaging().onBackgroundMessage((payload) => {
 // (settings subtab race fix + boot preload removal so settings.js evaluates
 // post-auth: js/ui.js). App code is network-first, so the bump mainly resets
 // the offline fallback.
-const CACHE_NAME = 'foodhubbie-erp-shell-v5.12.126';
+const CACHE_NAME = 'foodhubbie-erp-shell-v5.12.127';
 const ASSETS_TO_CACHE = [
   './index.html',
   './style.css?v=5.4.20',
@@ -79,7 +79,9 @@ const ASSETS_TO_CACHE = [
   './js/auth.js',
   './js/firebase.js',
   './js/state.js',
-  './js/ui.js',
+else if(p==='sw.js')replace('shell-v5.12.126','shell-v5.12.127')
+  './js/mobile-dashboard.js',
+  './mobile-dashboard.css?v=1',
   './js/support-wa.js',
   './js/ui-utils.js',
   './js/utils.js',

@@ -1,0 +1,55 @@
+/* Phone dashboard and module picker */
+#fhQuick, #fhModules:not([open]), #fhKitchenFallback[hidden],
+#fhQuick [hidden], #fhModules [hidden] { display:none !important }
+@media screen and (max-width:1024px) {
+  #mobileAppHeader { padding-inline:6px!important;gap:2px!important }
+  #mobileAppHeader .mobile-header-center { flex:1 1 0!important;min-width:0!important;padding:0!important;margin:0!important }
+  #mobileAppHeader .mobile-header-right, #mobileAppHeader .flex-row { gap:2px!important; margin:0!important }
+  #mobileAppHeader #mobileTabTitle { font-size:16px!important;line-height:20px!important;max-width:100%!important }
+  #mobileAppHeader :is(#mobileHamburger,#fhGuideMobile,.notif-bell-container) { width:44px!important;height:44px!important;min-width:44px!important;display:grid;place-items:center;margin:0!important }
+  #mobileAppHeader :is(#mobileOutletBadge,#outletSwitcherMobile) {max-width:clamp(68px,24vw,170px)!important;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+  #mobileAppHeader #outletSwitcherMobile {min-height:44px}
+  #tab-dashboard:not(.hidden) {display:flex; flex-direction:column; gap:12px}
+  #tab-dashboard > * {flex-shrink:0;min-width:0}
+  #tab-dashboard #promoKillWidget {order:5;margin:0!important;padding:12px!important}
+  #tab-dashboard .kpi-strip {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:1px!important;padding:0!important;margin:0!important;border-radius:16px!important;background:#e1e5ea!important}
+  #tab-dashboard .kpi-stat {display:flex!important;flex-direction:column;align-items:flex-start;gap:3px!important;min-width:0;min-height:0!important;padding:12px 14px!important;background:var(--fh-surface,#fff);border:0!important}
+  #tab-dashboard .kpi-stat__label {order:-1;font-size:12px!important;line-height:16px!important;letter-spacing:.3px!important}
+  #tab-dashboard .kpi-stat__value {font-size:clamp(20px,5.9vw,26px)!important;line-height:1.18!important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
+  #tab-dashboard .kpi-stat__delta {font-size:12px!important;margin:0!important;line-height:16px!important}
+  #tab-dashboard .kpi-stat--primary {background:#19332f!important}
+  #tab-dashboard .kpi-strip .kpi-stat.kpi-stat--primary :is(.kpi-stat__value,.kpi-stat__label,.kpi-stat__delta) {color:#fff!important}
+  #tab-dashboard #fhQuick:not([hidden]) {display:block!important}
+  #fhQuick h3,#fhModules h3 {font-size:15px!important;line-height:22px;margin:0 0 8px;font-weight:700}
+  #fhQuick > div,#fhModuleList section {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+  #fhQuick button,#fhModuleList button {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;position:relative;background:var(--fh-surface,#fff);border:1px solid #8594a52e;color:inherit;border-radius:13px;padding:9px 2px;min-height:66px;font-family:inherit;line-height:1.2;cursor:pointer;overflow-wrap:anywhere;text-align:center;font-size:12px!important;font-weight:600}
+  #fhQuick :is(svg,i),#fhModuleList svg {width:22px!important;height:22px!important;color:#d74a0a}
+  #fhQuick .nav-icon {position:relative;display:flex}
+  #fhQuick #badge-live-mobile {position:absolute;top:-6px;left:16px;right:auto;font-size:12px!important}
+  #fhQuick button:active,#fhModuleList button:active,#fhModuleList button[aria-current] {background:#fff0e4;color:#a93400;border-color:#ffad7b}
+  #tab-dashboard .dashboard-grid,#tab-dashboard .dashboard-main {margin:0!important;gap:12px!important;min-width:0}
+  #tab-dashboard .priority-section {padding:12px!important;margin:0!important;min-height:0!important}
+  #tab-dashboard .priority-section .mb-15 {margin-bottom:6px!important}
+  #tab-dashboard #priorityOrderList {min-height:0!important;margin:0!important}
+  #tab-dashboard .recent-section {margin-top:10px!important}
+  .bottom-nav .nav-item[data-tab="walkin"] {color:#fff!important;background:#cb4307!important;border-radius:16px!important;max-width:72px;height:53px!important;box-shadow:0 3px 9px #b637092e}
+  .bottom-nav .nav-item[data-tab="walkin"] :is(svg,span) {color:white!important}
+  .bottom-nav .nav-item[data-tab="walkin"]::before {display:none!important}
+  .bottom-nav .nav-item[data-tab="walkin"].active {background:#982f04!important}
+  #fhModules {color:inherit;background:var(--fh-surface,#fff);width:min(100%,560px);max-width:100%;max-height:92dvh;margin:auto auto 0;padding:0;border:0;border-radius:22px 22px 0 0}
+  #fhModules::backdrop {background:#111d2e80}
+  #fhModules .fh-sheet {display:flex;flex-direction:column;gap:12px;max-height:88dvh;box-sizing:border-box;padding:10px 14px calc(14px + env(safe-area-inset-bottom))}
+  #fhModules header {display:flex;align-items:center;justify-content:space-between;font-size:19px}
+  #fhModules header button {background:transparent;color:inherit;border:0;font-size:26px;min-width:44px;height:44px}
+  #fhModuleSearch {font-size:16px;width:100%;min-height:44px;padding:8px 12px;box-sizing:border-box;border:1px solid #8b96a580;border-radius:12px;color:inherit;background:transparent}
+  #fhModuleList {overflow-y:auto;overscroll-behavior:contain}
+  #fhModuleList section {grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 16px}
+  #fhModuleList h3 {grid-column:1/-1;margin:0}
+  [data-theme="dark"] {--fh-surface:#202937}
+}
+@media screen and (max-width:359px) {
+  #mobileAppHeader #mobileTabTitle {font-size:14px!important}
+  #mobileAppHeader :is(#mobileOutletBadge,#outletSwitcherMobile) {max-width:62px!important}
+  #fhQuick > div {gap:4px}
+  #tab-dashboard .kpi-stat {padding:10px!important}
+}

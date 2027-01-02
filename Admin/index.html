@@ -193,6 +193,7 @@
     <link rel="stylesheet" href="style.css?v=5.4.20" fetchpriority="high">
 
     <link rel="stylesheet" href="mobile-overrides.css?v=5.4.30" fetchpriority="high">
+    <link rel="stylesheet" href="mobile-dashboard.css?v=1">
     <link rel="stylesheet" href="staff-workspace.css?v=1">
     <link rel="stylesheet" href="guided-setup.css?v=4">
     <link rel="stylesheet" href="kitchen-queue.css?v=1">
@@ -1055,6 +1056,20 @@
                 </div>
 
 
+
+                <section id="fhQuick" aria-label="Quick actions" hidden>
+                    <h3>Quick actions</h3>
+                    <div>
+                        <button type="button" hidden data-shortcut="live" data-action="switchTab"><span class="nav-icon"><i data-lucide="chef-hat"></i></span>Kitchen</button>
+                        <button type="button" hidden data-shortcut="menu" data-action="switchTab"><span class="nav-icon"><i data-lucide="utensils"></i></span>Menu</button>
+                        <button type="button" hidden data-shortcut="inventory" data-action="switchTab"><span class="nav-icon"><i data-lucide="package"></i></span>Stock</button>
+                        <button type="button" hidden data-shortcut="reports" data-action="switchTab"><span class="nav-icon"><i data-lucide="bar-chart-3"></i></span>Reports</button>
+                        <button type="button" hidden data-shortcut="staff-management" data-action="switchTab"><span class="nav-icon"><i data-lucide="users"></i></span>Staff</button>
+                        <button type="button" hidden data-shortcut="customers" data-action="switchTab"><span class="nav-icon"><i data-lucide="contact"></i></span>Guests</button>
+                        <button type="button" hidden data-shortcut="payments" data-action="switchTab"><span class="nav-icon"><i data-lucide="wallet"></i></span>Payments</button>
+                        <button type="button" hidden data-shortcut="discounts" data-action="switchTab"><span class="nav-icon"><i data-lucide="percent"></i></span>Offers</button>
+                    </div>
+                </section>
 
                 <div class="dashboard-grid">
 
@@ -7158,13 +7173,22 @@
 
     <!-- BOTTOM NAVIGATION (MOBILE ONLY) -->
 
+    <dialog id="fhModules" aria-labelledby="fhModulesTitle">
+        <div class="fh-sheet">
+            <header><strong id="fhModulesTitle">All modules</strong><button type="button" autofocus aria-label="Close modules">×</button></header>
+            <input id="fhModuleSearch" type="search" placeholder="Search modules" aria-label="Search modules">
+            <div id="fhModuleList"></div>
+            <p id="fhNoModules" role="status" hidden>No matching modules</p>
+        </div>
+    </dialog>
+
     <nav class="bottom-nav mobile-only" role="navigation" aria-label="Main Navigation">
 
-        <button class="nav-item active" data-tab="dashboard" data-action="switchTab" title="Main Dashboard" aria-label="Dashboard">
+        <button class="nav-item active" data-tab="dashboard" data-action="switchTab" title="Main Dashboard" aria-label="Home">
 
             <i data-lucide="layout-dashboard"></i>
 
-            <span>Dashboard</span>
+            <span>Home</span>
 
         </button>
 
@@ -7176,7 +7200,7 @@
 
         </button>
 
-        <button class="nav-item" data-tab="live" data-action="switchTab" title="Kitchen" aria-label="Kitchen">
+        <button hidden id="fhKitchenFallback" class="nav-item" data-tab="live" data-action="switchTab" title="Kitchen" aria-label="Kitchen">
 
             <span class="nav-icon"><i data-lucide="chef-hat"></i><span id="badge-live-mobile" class="mobile-count-badge hidden" aria-label="Kitchen order count">0</span></span>
 
@@ -7184,11 +7208,11 @@
 
         </button>
 
-        <button class="nav-item" data-tab="walkin" data-action="switchTab" title="Point of Sale" aria-label="Walk-in">
+        <button class="nav-item" data-tab="walkin" data-action="switchTab" title="Point of Sale" aria-label="POS">
 
             <i data-lucide="shopping-cart"></i>
 
-            <span>Walk-in</span>
+            <span>POS</span>
 
         </button>
 
